@@ -30,12 +30,19 @@ TopRep V1 is one product made of several independently testable capabilities. On
 - **Backend:** Supabase (Auth, Postgres with RLS, sync via supabase-kt). No custom server.
 - **Offline-first:** Room is the local source of truth; every write works offline and syncs later; client-generated IDs; sync details belong to the `foundation` spec.
 - **PR rules:** warm-up sets excluded; Best Set Volume = weight × reps of one working set.
-- **Accounts:** Google Sign-In for v1.
+- **Accounts:** Google Sign-In only for v1 (no email/password).
+- **Units:** kg only in v1.
+- **Library media:** built-in entries include images/demos (openly licensed media only; attribution where required).
+- **Spend:** zero budget — no paid services, no Play Console fee unless this constraint changes.
+- **Name:** `TopRep` for now; application id `app.toprep` (provisional).
+- **Supabase free tier:** accepted; projects pause after a week of inactivity — recorded as a launch risk.
 
-## Open questions
+## Decisions
 
-1. **Built-in library depth:** text data only (name, primary muscles, equipment, default scheme), or also images/demos? No-budget v1 suggests text only.
-2. **Sign-in methods:** Google only, or also email/password fallback?
-3. **Default weight unit:** kg, lb, or ask during onboarding?
-4. **Name and store setup:** confirm the name `TopRep` and application id `app.toprep`; Play developer account ($25) and privacy policy hosting still need to be arranged.
-5. **Supabase free tier:** projects pause after a week of inactivity — accept, or add a minimal keep-alive?
+- 2026-12-22 — Capability map approved; module boundaries, dependencies, and build order unchanged. Open questions answered: images/demos, Google-only, kg, zero budget, accept free-tier pause.
+
+## Remaining open questions (stack pass, before module specs)
+
+1. **Media source:** choose an openly licensed exercise dataset (e.g. free-exercise-db, Everkinetic) and verify its license terms before bundling; fall back to original placeholder art if none is clean.
+2. **Zero-budget distribution:** Play Store requires a one-time $25 developer fee. Unless that gets paid later, "live on the Play Store" in the intent becomes free distribution (e.g. GitHub Releases APK; F-Droid later).
+3. **Library stack sign-off:** confirm the proposed library set (Kotlin/Compose, Hilt, Room, supabase-kt + Ktor, WorkManager sync, Coil, Vico, DataStore).
