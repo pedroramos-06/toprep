@@ -1,0 +1,41 @@
+# Capability Map: TopRep — V1
+
+_Status: proposed — awaiting review. No module spec is written until this map is approved._
+
+TopRep V1 is one product made of several independently testable capabilities. Once this map is approved, each module below gets its own spec at `spec/SPEC-<module-id>.md`.
+
+| Module id | Responsibility | Depends on |
+|---|---|---|
+| `foundation` | Android app shell (Kotlin, Compose, Material 3, navigation), shared domain types, Supabase client configuration, Room database, offline-first sync engine, app settings (unit, default rep style) | — |
+| `identity` | Google Sign-In via Supabase Auth, session lifecycle, sign-out, account deletion | `foundation` |
+| `exercise-library` | Seeded built-in library + custom exercises; search/filter; exercise detail | `foundation` |
+| `routines` | Create/edit/delete routines; ordered exercise slots (sets, rep range, weight increment); rep-style defaults and per-slot overrides | `exercise-library` |
+| `progression-coach` | Pure double-progression engine: ladders keyed by exercise + rep range, next-target suggestions with reasons, hold/deload rules, increment rounding | `foundation` |
+| `workout-logging` | Start a session from a routine, pre-filled coach targets, fast set logging, offline draft autosave, finish/save, history | `routines`, `exercise-library`, `progression-coach` |
+| `progress-records` | Heaviest Weight and Best Set Volume PRs, estimated 1RM, per-exercise progression chart data | `exercise-library`, `workout-logging` |
+| `session-share` | End-of-session summary (PRs, deltas, next targets) and shareable summary image via Android share sheet | `workout-logging`, `progress-records`, `progression-coach` |
+
+**Build order:** `foundation` → `identity`, `exercise-library` → `routines` → `progression-coach` → `workout-logging` → `progress-records` → `session-share`
+
+## Boundary notes
+
+- `foundation` owns persistence and sync; feature modules never talk to Supabase directly.
+- `progression-coach` and `progress-records` are pure Kotlin logic: no Android imports, no I/O, deterministic, unit-tested.
+- `progression-coach` ladder identity = exercise + rep range. The same exercise with the same range shares one ladder across routines; different ranges are separate ladders. When a ladder has no history, the first session is a baseline. PRs and charts stay all-time per exercise.
+- `session-share` renders data already computed by logging/records/coach; it owns no training rules.
+
+## Shared V1 constraints (inherited by every module spec)
+
+- **Platform:** native Android only, Kotlin + Jetpack Compose, minSdk 26.
+- **Backend:** Supabase (Auth, Postgres with RLS, sync via supabase-kt). No custom server.
+- **Offline-first:** Room is the local source of truth; every write works offline and syncs later; client-generated IDs; sync details belong to the `foundation` spec.
+- **PR rules:** warm-up sets excluded; Best Set Volume = weight × reps of one working set.
+- **Accounts:** Google Sign-In for v1.
+
+## Open questions
+
+1. **Built-in library depth:** text data only (name, primary muscles, equipment, default scheme), or also images/demos? No-budget v1 suggests text only.
+2. **Sign-in methods:** Google only, or also email/password fallback?
+3. **Default weight unit:** kg, lb, or ask during onboarding?
+4. **Name and store setup:** confirm the name `TopRep` and application id `app.toprep`; Play developer account ($25) and privacy policy hosting still need to be arranged.
+5. **Supabase free tier:** projects pause after a week of inactivity — accept, or add a minimal keep-alive?
