@@ -36,6 +36,9 @@ TopRep V1 is one product made of several independently testable capabilities. On
 - **Spend:** zero budget — no paid services, no Play Console fee unless this constraint changes.
 - **Name:** `TopRep` for now; application id `app.toprep` (provisional).
 - **Supabase free tier:** accepted; projects pause after a week of inactivity — recorded as a launch risk.
+- **Front-end design:** visual direction, palette, type, and tokens come from `impeccable` (Operate mode) → `DESIGN.md`; UI is Material 3 + a small in-house design-system layer, one open icon family as vector drawables, one bundled OFL font.
+- **Live-app verification:** "done" for user-facing features includes evidence from the project-local `verify-toprep` skill (created with `create-verification-skill` once the first runnable slice exists, kept current with `maintain-verification-skill`).
+- **Formal verification:** `create-formal-verification-skill` targets the offline sync protocol first (TLA+ model check, read via `statechart`); the progression/PR rules are the second candidate (property-based tests over pure Kotlin functions). The sync protocol is designed as a pure state machine with a thin Android/WorkManager adapter so the model stays true to the code.
 
 ## Decisions
 
