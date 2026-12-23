@@ -2,7 +2,7 @@
 
 Source spec: `spec/SPEC-foundation.md`
 
-Task list is tracked as GitHub Issues in `pedroramos-06/toprep` (milestone `foundation`, labels `task`/`checkpoint` + `module:foundation`) on Project `TopRep` (#2). Native GitHub issue relationships are used: every task/checkpoint has its `blocked by` links, issue types are set (`Task` for work/gates, `Feature` for the umbrella), and [#23 Foundation module tracking](https://github.com/pedroramos-06/toprep/issues/23) is the parent issue with #3-#22 as sub-issues. The Task List below is the ordered index; acceptance criteria, verification steps, dependencies, and likely files live on each issue. **When the tracker is GitHub, always use the native relationship tools** (`gh issue edit --add-blocked-by` / `--add-blocking`, `--parent` / `--add-sub-issue`, and `--type`) rather than only writing dependency text in issue bodies.
+Task list is tracked as GitHub Issues in `pedroramos-06/toprep` (milestone `foundation`, labels `task`/`checkpoint` + `module:foundation`) on Project `TopRep` (#2). Native GitHub issue relationships are used: every task/checkpoint has its `blocked by` links, issue types are set (`Task` for work/gates, `Feature` for the umbrella), and [#23 Foundation module tracking](https://github.com/pedroramos-06/toprep/issues/23) is the parent issue with #3-#22 as sub-issues. The Task List below is the ordered index; acceptance criteria, verification steps, dependencies, and likely files live on each issue.
 
 ## Overview
 
