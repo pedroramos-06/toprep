@@ -30,3 +30,8 @@ semgrep-results.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Kotlin / Gradle
+.kotlin/
+*.apk
+*.aab
