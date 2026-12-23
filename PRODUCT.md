@@ -32,7 +32,7 @@ Durable constraints: solo developer, part-time, zero budget — no paid services
 
 ## Brand Commitments
 
-Name: TopRep (provisional; application id `app.toprep`). Tagline: "Hit the top. Add the weight." No logo, app icon, palette, or typeface is committed yet. (Name, id, and tagline confirmed in `README.md`, `docs/intent/gym-app.md`, and `spec/capability-map.md`; absence of visual assets confirmed in the repo.)
+Name: TopRep (provisional; application id `app.toprep`). Tagline: "Hit the top. Add the weight." The visual direction ("Meet attempt board"), palette, and Archivo typeface are recorded in `DESIGN.md` and approved (2026-12-23); no logo or app icon asset exists yet. (Name, id, and tagline confirmed in `README.md`, `docs/intent/gym-app.md`, and `spec/capability-map.md`; absence of logo/icon assets confirmed in the repo; visual direction approved from the impeccable direction round.)
 
 ## Evidence on Hand
 
