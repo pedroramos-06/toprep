@@ -76,13 +76,17 @@ fun applyPullPage(
             }
         }
     }
-    val maxRemote = remoteRecords.maxOfOrNull { it.version.updatedAt }
-    val watermark =
-        if (maxRemote != null && (currentWatermark == null || maxRemote > currentWatermark)) {
-            effects += SyncEffect.AdvanceWatermark(kind = kind, watermark = maxRemote)
-            maxRemote
+    val currentWatermarks =
+        if (currentWatermark == null) {
+            SyncWatermarks()
         } else {
-            currentWatermark
+            SyncWatermarks(mapOf(kind to currentWatermark))
         }
+    val maxRemote = remoteRecords.maxOfOrNull { it.version.updatedAt }
+    val watermarks = maxRemote?.let { currentWatermarks.withAdvanced(kind, it) } ?: currentWatermarks
+    val watermark = watermarks.since(kind)
+    if (watermark != null && watermark != currentWatermark) {
+        effects += SyncEffect.AdvanceWatermark(kind = kind, watermark = watermark)
+    }
     return PullTransition(watermark = watermark, effects = effects)
 }

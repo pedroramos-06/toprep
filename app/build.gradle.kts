@@ -1,3 +1,10 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.ScopedArtifacts
+import org.gradle.api.file.Directory
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.InputFiles
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -126,30 +133,71 @@ jacoco {
     toolVersion = libs.versions.jacoco.get()
 }
 
+abstract class TopRepJacocoReport : JacocoReport() {
+    @get:InputFiles
+    abstract val compiledClassJars: ListProperty<RegularFile>
+
+    @get:InputFiles
+    abstract val compiledClassDirs: ListProperty<Directory>
+}
+
+val jacocoClassExcludes =
+    listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/*_GeneratedInjector.class",
+        "**/Hilt_*.class",
+        "**/*_HiltComponents*.class",
+        "**/Dagger*HiltComponents*.class",
+        "**/*_ComponentTreeDeps.class",
+        "dagger/hilt/internal/**",
+    )
+
+val jacocoTestReport =
+    tasks.register<TopRepJacocoReport>("jacocoTestReport") {
+        dependsOn("testDebugUnitTest")
+        reports {
+            xml.required.set(true)
+            html.required.set(true)
+            html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/test/html"))
+            xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml"))
+        }
+        classDirectories.setFrom(
+            compiledClassJars.map { jars ->
+                jars.map { jar ->
+                    zipTree(jar.asFile).matching { jacocoClassExcludes.forEach { exclude(it) } }
+                }
+            },
+            compiledClassDirs.map { dirs ->
+                dirs.map { dir ->
+                    fileTree(dir.asFile).matching { jacocoClassExcludes.forEach { exclude(it) } }
+                }
+            },
+        )
+        sourceDirectories.setFrom(files("src/main/java"))
+        executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
+    }
+
 tasks.withType<Test>().configureEach {
     extensions.configure<JacocoTaskExtension> {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")
     }
+    finalizedBy(jacocoTestReport)
 }
 
-tasks.register<JacocoReport>("jacocoTestReport") {
-    dependsOn("testDebugUnitTest")
-    reports {
-        xml.required.set(true)
-        html.required.set(true)
-        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/test/html"))
-        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml"))
+androidComponents {
+    onVariants { variant ->
+        if (variant.name == "debug") {
+            variant.artifacts
+                .forScope(ScopedArtifacts.Scope.PROJECT)
+                .use(jacocoTestReport)
+                .toGet(
+                    ScopedArtifact.CLASSES,
+                    { task -> task.compiledClassJars },
+                    { task -> task.compiledClassDirs },
+                )
+        }
     }
-    classDirectories.setFrom(
-        fileTree(layout.buildDirectory.dir("intermediates/classes/debug/transformDebugClassesWithAsm")) {
-            exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*", "**/*_GeneratedInjector.class", "**/Hilt_*.class")
-        },
-    )
-    sourceDirectories.setFrom(files("src/main/java"))
-    executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
-}
-
-tasks.withType<Test>().configureEach {
-    finalizedBy(tasks.named("jacocoTestReport"))
 }

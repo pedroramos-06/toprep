@@ -59,7 +59,7 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun planPushResultForEmptyChecklist() {
+    fun planPushForEmptyRowsIsEmpty() {
         assertThat(planPush(emptyList())).isEmpty()
     }
 
@@ -130,16 +130,19 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun applyPushResultRepeatedFromSameInputIsIdempotent() {
+    fun applyPushResultRetryAfterTransitionConvergesWithNoDuplicateEffects() {
         val local = record()
         val canonical = record(updatedAt = baseTime.plusSeconds(10), deviceId = "device-b")
-        val input = pending(local)
         val result = PushResult.Accepted(canonical)
 
-        val first = applyPushResult(input, result)
-        val second = applyPushResult(input, result)
+        val first = applyPushResult(pending(local), result)
+        val retryState = LocalRecord(canonical, first.localState)
+        val second = applyPushResult(retryState, result)
 
-        assertThat(second).isEqualTo(first)
+        assertThat(first.effects).containsExactly(SyncEffect.OverwriteLocal(canonical, markSynced = true))
+        assertThat(first.localState).isEqualTo(LocalSyncState.SYNCED)
+        assertThat(second.effects).isEmpty()
+        assertThat(second.localState).isEqualTo(LocalSyncState.SYNCED)
     }
 
     @Test
@@ -331,15 +334,42 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun pullRepeatedFromSameInputIsIdempotent() {
+    fun pullRetryAfterApplyingTransitionConvergesWithNoDuplicateEffects() {
         val local = record()
         val remote = record(updatedAt = baseTime.plusSeconds(5), deviceId = "device-b")
         val locals = mapOf(local.id to pending(local))
 
         val first = applyPullPage(AggregateKind.ROUTINES, null, locals, listOf(remote))
-        val second = applyPullPage(AggregateKind.ROUTINES, null, locals, listOf(remote))
+        val retryLocals = mapOf(remote.id to LocalRecord(remote, LocalSyncState.SYNCED))
+        val second =
+            applyPullPage(
+                kind = AggregateKind.ROUTINES,
+                currentWatermark = first.watermark,
+                localById = retryLocals,
+                remoteRecords = listOf(remote),
+            )
 
-        assertThat(second).isEqualTo(first)
+        assertThat(first.effects)
+            .containsExactly(
+                SyncEffect.OverwriteLocal(remote, markSynced = true),
+                SyncEffect.AdvanceWatermark(kind = AggregateKind.ROUTINES, watermark = remote.version.updatedAt),
+            ).inOrder()
+        assertThat(second.effects).isEmpty()
+        assertThat(second.watermark).isEqualTo(first.watermark)
+    }
+
+    @Test
+    fun pullEmptyPageWithNullWatermarkKeepsNull() {
+        val transition =
+            applyPullPage(
+                kind = AggregateKind.SESSIONS,
+                currentWatermark = null,
+                localById = emptyMap(),
+                remoteRecords = emptyList(),
+            )
+
+        assertThat(transition.watermark).isNull()
+        assertThat(transition.effects).isEmpty()
     }
 
     @Test

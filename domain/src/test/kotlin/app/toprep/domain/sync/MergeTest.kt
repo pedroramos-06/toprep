@@ -31,12 +31,30 @@ class MergeTest {
     }
 
     @Test
-    fun recordVersionCompareToNormalizesLargeTimestampDifferences() {
+    fun recordVersionCompareToOrdersMultiDayTimestampGap() {
         val older = RecordVersion(baseTime, "device-a")
         val muchNewer = RecordVersion(baseTime.plusSeconds(86_400 * 10), "device-a")
 
         assertThat(muchNewer.compareTo(older)).isEqualTo(1)
         assertThat(older.compareTo(muchNewer)).isEqualTo(-1)
+    }
+
+    @Test
+    fun recordVersionCompareToNormalizesSameSecondSubsecondDifference() {
+        val older = RecordVersion(baseTime.plusMillis(100), "device-a")
+        val newer = RecordVersion(baseTime.plusMillis(500), "device-a")
+
+        assertThat(newer.compareTo(older)).isEqualTo(1)
+        assertThat(older.compareTo(newer)).isEqualTo(-1)
+    }
+
+    @Test
+    fun resolveMergeTakesRemoteWithNewerSameSecondSubsecondTimestamp() {
+        val local = record(updatedAt = baseTime.plusMillis(100), data = """{"name":"Squat"}""")
+        val remote = record(updatedAt = baseTime.plusMillis(500), data = """{"name":"Bench"}""")
+
+        assertThat(resolveMerge(local, remote)).isEqualTo(MergeOutcome.TakeRemote(remote))
+        assertThat(resolveMerge(remote, local)).isEqualTo(MergeOutcome.KeepLocal)
     }
 
     @Test

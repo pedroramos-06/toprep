@@ -17,6 +17,6 @@ class MainActivityTest {
 
     @Test
     fun displaysAppName() {
-        composeRule.onNodeWithText("TopRep").assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.app_name)).assertIsDisplayed()
     }
 }

@@ -99,6 +99,6 @@ Ordering follows the vertical path at each phase: scaffold and prove pure sync f
 ## Open Questions
 
 - Supabase project `<ref>`, URL, and anon key must be created before #13/#14 can run against the hosted project; #13 includes the CLI link/setup prerequisite.
-- Final pinned compile/target SDK and JDK against current Play requirements at scaffold time (#3).
+- Resolved at scaffold time (#3): `compileSdk` 37.1, `targetSdk` 36, `buildTools` 37.0.0, and JDK 17 toolchain; rationale is recorded in [README](../../README.md).
 - Font and icon licenses chosen in #6 must be recorded in `docs/licensing.md`.
 - Human approval of `DESIGN.md` (#6) and of Supabase migrations (#13) before dependent work proceeds.
