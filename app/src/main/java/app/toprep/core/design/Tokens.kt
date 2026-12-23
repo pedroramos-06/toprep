@@ -59,3 +59,8 @@ object TopRepSpacing {
     val xxl: Dp = 32.dp
     val xxxl: Dp = 48.dp
 }
+
+object TopRepStroke {
+    val hairline: Dp = 1.dp
+    val emphasis: Dp = 2.dp
+}
