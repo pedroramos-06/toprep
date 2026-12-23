@@ -1,0 +1,3 @@
+# Generated Gradle wrapper scripts; semgrep's shell parser cannot parse them (PartialParsing).
+/gradlew
+/gradlew.bat
