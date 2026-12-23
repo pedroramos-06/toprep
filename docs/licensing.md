@@ -12,7 +12,7 @@ Third-party assets bundled or consumed by TopRep V1. License texts shipped with 
 
 | Asset | Author / Source | License | License text |
 |---|---|---|---|
-| **Phosphor Icons** (regular weight; fill weight for selected top-level navigation) imported as Android vector drawables under `app/src/main/res/drawable/ic_*.xml` | Phosphor Icons — https://phosphoricons.com | MIT License, Copyright (c) 2023 Phosphor Icons | `app/src/main/assets/licenses/Phosphor-MIT.txt` |
+| **Phosphor Icons** (`@phosphor-icons/core` 2.1.1 assets; regular weight, fill weight for selected top-level navigation) imported as Android vector drawables under `app/src/main/res/drawable/ic_*.xml` | Phosphor Icons — https://phosphoricons.com | MIT License, Copyright (c) 2023 Phosphor Icons | `app/src/main/assets/licenses/Phosphor-MIT.txt` |
 
 Icon drawable mapping (drawable → Phosphor source name):
 

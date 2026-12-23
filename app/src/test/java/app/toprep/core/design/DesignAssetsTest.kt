@@ -1,6 +1,10 @@
 package app.toprep.core.design
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ApplicationProvider
@@ -11,9 +15,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DesignAssetsTest {
     @Test
     fun bundledFontAndIconLicensesAreShippedInAssets() {
@@ -75,6 +81,17 @@ class DesignAssetsTest {
             val drawable = requireNotNull(ContextCompat.getDrawable(context, id)) { "${field.name} did not inflate" }
             assertWithMessage("${field.name} width").that(drawable.intrinsicWidth).isGreaterThan(0)
             assertWithMessage("${field.name} height").that(drawable.intrinsicHeight).isGreaterThan(0)
+            assertWithMessage("${field.name} rendered pixels").that(countRenderedPixels(drawable)).isGreaterThan(16)
         }
+    }
+
+    private fun countRenderedPixels(drawable: Drawable): Int {
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(Canvas(bitmap))
+        val pixels = IntArray(size * size)
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+        return pixels.count { Color.alpha(it) > 0 }
     }
 }
