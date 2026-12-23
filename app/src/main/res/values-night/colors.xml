@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN.md dark `background` token; splash runs before Compose theme resolution. -->
+    <color name="toprep_splash_background">#0E1011</color>
+    <!-- DESIGN.md dark `on-background` token so the splash icon stays visible on the dark ground. -->
+    <color name="toprep_splash_icon">#E8E6DF</color>
+</resources>

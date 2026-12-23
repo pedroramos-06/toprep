@@ -14,6 +14,7 @@ Read only the relevant slice for the task; do not load every spec at once.
 
 | Need | File |
 |---|---|
+| Product summary (positioning, constraints, accessibility) | `PRODUCT.md` |
 | Product intent, V1 scope, out-of-scope | `docs/intent/gym-app.md` |
 | Module boundaries, dependencies, build order, shared stack | `spec/capability-map.md` |
 | Current module requirements (pick one) | `spec/SPEC-<module-id>.md` |
@@ -136,3 +137,4 @@ Do not bypass hooks with `--no-verify`; CI is the backstop. If a check fails, fi
 - Follow the spec for the module you are touching; if requirements are missing or conflict with existing code, stop and ask rather than inventing behavior.
 - Do not implement out-of-scope V1 features listed in `docs/intent/gym-app.md` or the module spec.
 - Open items to resolve at implementation time are listed in `spec/capability-map.md` (media license, Supabase/OAuth setup, `DESIGN.md` pass).
+- **Device-backed checks:** any task whose Verification includes `installDebug`, `connectedDebugAndroidTest`, or a manual launch needs a physical Android phone. Ask the user to connect it via USB (File transfer mode, USB debugging authorized; `adb devices` must show `device`) **before launching the task** — do not spin up an emulator or hand off to another machine unless the user asks. `adb` lives in the Android SDK `platform-tools` directory; no Android Studio is needed. Run the checks on that device, then record the device model, Android/API level, exact commands and results, and a launch screenshot for UI work on the task/checkpoint issue. Check only the gates actually verified; if no phone is connected, leave those boxes unchecked, report the gap, and let #18 (`verify-toprep`) own any live-evidence follow-up.

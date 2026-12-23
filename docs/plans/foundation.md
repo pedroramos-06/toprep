@@ -2,7 +2,7 @@
 
 Source spec: `spec/SPEC-foundation.md`
 
-Task list is tracked as GitHub Issues in `pedroramos-06/toprep` (milestone `foundation`, labels `task`/`checkpoint` + `module:foundation`) on Project `TopRep` (#2). Native GitHub issue relationships are used: every task/checkpoint has its `blocked by` links, issue types are set (`Task` for work/gates, `Feature` for the umbrella), and [#23 Foundation module tracking](https://github.com/pedroramos-06/toprep/issues/23) is the parent issue with #3-#22 as sub-issues. The Task List below is the ordered index; acceptance criteria, verification steps, dependencies, and likely files live on each issue.
+Task list is tracked as GitHub Issues in `pedroramos-06/toprep` (milestone `foundation`, labels `task`/`checkpoint` + `module:foundation`) on Project `TopRep` (#2). Native GitHub issue relationships are used: every task/checkpoint has its `blocked by` links, issue types are set (`Task` for work/gates, `Feature` for the umbrella), and hierarchy is three levels — [#23 Foundation module tracking](https://github.com/pedroramos-06/toprep/issues/23) is the parent of the four checkpoint gates, and each checkpoint is the parent of its phase tasks (#3-#5 under #19, #6-#9 under #20, #10-#16 under #21, #17-#18 under #22). The Task List below is the ordered index; acceptance criteria, verification steps, dependencies, and likely files live on each issue.
 
 ## Overview
 
@@ -51,19 +51,20 @@ Ordering follows the vertical path at each phase: scaffold and prove pure sync f
 ## Task List
 
 ### Phase 1: Scaffold and pure sync core
+Checkpoint parent: [#19 Checkpoint: Scaffold and pure sync core](https://github.com/pedroramos-06/toprep/issues/19)
 - [#3 Scaffold Gradle multi-module Android project and quality gates](https://github.com/pedroramos-06/toprep/issues/3)
 - [#4 Implement pure sync versioning and LWW merge in :domain](https://github.com/pedroramos-06/toprep/issues/4)
 - [#5 Implement pure sync state machine in :domain/sync](https://github.com/pedroramos-06/toprep/issues/5)
-- Checkpoint: [#19 Checkpoint: Scaffold and pure sync core](https://github.com/pedroramos-06/toprep/issues/19)
 
 ### Phase 2: Design and app shell
+Checkpoint parent: [#20 Checkpoint: Design and app shell](https://github.com/pedroramos-06/toprep/issues/20)
 - [#6 Produce DESIGN.md with impeccable (Operate mode)](https://github.com/pedroramos-06/toprep/issues/6)
 - [#7 Implement design tokens, light/dark theme, bundled font, and vector icons](https://github.com/pedroramos-06/toprep/issues/7)
 - [#8 Implement shared design-system components with UI tests](https://github.com/pedroramos-06/toprep/issues/8)
 - [#9 Build app shell, splash, navigation, and signed-out/signed-in placeholders](https://github.com/pedroramos-06/toprep/issues/9)
-- Checkpoint: [#20 Checkpoint: Design and app shell](https://github.com/pedroramos-06/toprep/issues/20)
 
 ### Phase 3: Data, sync, and settings
+Checkpoint parent: [#21 Checkpoint: Data, sync, and settings complete](https://github.com/pedroramos-06/toprep/issues/21)
 - [#10 Persist app settings in DataStore and wire Settings screen](https://github.com/pedroramos-06/toprep/issues/10)
 - [#11 Add Room aggregate mirrors, sync_state, DAOs, and exported schema](https://github.com/pedroramos-06/toprep/issues/11)
 - [#12 Add local aggregate repository with pending writes and tombstones](https://github.com/pedroramos-06/toprep/issues/12)
@@ -71,12 +72,11 @@ Ordering follows the vertical path at each phase: scaffold and prove pure sync f
 - [#14 Add Supabase client and sync remote data source](https://github.com/pedroramos-06/toprep/issues/14)
 - [#15 Build sync engine adapter around the pure state machine](https://github.com/pedroramos-06/toprep/issues/15)
 - [#16 Add WorkManager sync worker, scheduler, triggers, and retry policy](https://github.com/pedroramos-06/toprep/issues/16)
-- Checkpoint: [#21 Checkpoint: Data, sync, and settings complete](https://github.com/pedroramos-06/toprep/issues/21)
 
 ### Phase 4: Verification hooks
+Checkpoint parent: [#22 Checkpoint: Foundation complete](https://github.com/pedroramos-06/toprep/issues/22)
 - [#17 Create TLA+ sync formal-verification harness and skill](https://github.com/pedroramos-06/toprep/issues/17)
 - [#18 Create verify-toprep live-app verification skill and first evidence](https://github.com/pedroramos-06/toprep/issues/18)
-- Checkpoint: [#22 Checkpoint: Foundation complete](https://github.com/pedroramos-06/toprep/issues/22)
 
 ## Parallelization Opportunities
 

@@ -184,6 +184,7 @@ tasks.withType<Test>().configureEach {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")
     }
+    systemProperty("toprep.repoRoot", rootProject.layout.projectDirectory.asFile.absolutePath)
     finalizedBy(jacocoTestReport)
 }
 
