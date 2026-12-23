@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 sealed interface SettingsUiState {
@@ -39,7 +40,11 @@ class SettingsViewModel
 
         fun selectDefaultRepStyle(style: RepStyle) {
             viewModelScope.launch {
-                settingsRepository.setDefaultRepStyle(style)
+                try {
+                    settingsRepository.setDefaultRepStyle(style)
+                } catch (_: IOException) {
+                    mutableUiState.value = SettingsUiState.Error
+                }
             }
         }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
 import app.toprep.core.design.TopRepTheme
@@ -22,6 +23,8 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -32,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -102,6 +106,21 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun writeFailureTransitionsToErrorState() {
+        val viewModel = SettingsViewModel(SettingsRepository(FailingWriteDataStore()))
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreenRoute(viewModel = viewModel)
+            }
+        }
+
+        waitForText(string(R.string.settings_default_rep_style_title))
+        composeRule.runOnIdle { viewModel.selectDefaultRepStyle(RepStyle.STRENGTH) }
+        waitForText(string(R.string.settings_load_error))
+        composeRule.onNodeWithText(string(R.string.settings_load_error)).assertIsDisplayed()
+    }
+
+    @Test
     fun showsLoadingState() {
         composeRule.setContent {
             TopRepTheme {
@@ -144,4 +163,11 @@ class SettingsScreenTest {
     }
 
     private fun string(resId: Int): String = context.getString(resId)
+}
+
+private class FailingWriteDataStore : DataStore<Preferences> {
+    override val data: Flow<Preferences> = flowOf(emptyPreferences())
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+        throw IOException("settings write failed")
 }
