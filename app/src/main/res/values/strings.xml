@@ -6,4 +6,18 @@
     <string name="state_loading">Loading content</string>
     <string name="status_selected">Selected</string>
     <string name="offline_banner_message">Offline — changes will sync when you\'re back online</string>
+    <string name="nav_routines">Routines</string>
+    <string name="nav_history">History</string>
+    <string name="nav_exercises">Exercises</string>
+    <string name="nav_settings">Settings</string>
+    <string name="signed_out_title">Sign in coming soon</string>
+    <string name="signed_out_message">TopRep will use Google Sign-In to sync your lifts across devices.</string>
+    <string name="routines_placeholder_title">Routines are coming soon</string>
+    <string name="routines_placeholder_message">You\'ll plan and follow your lifting routines here.</string>
+    <string name="history_placeholder_title">History is coming soon</string>
+    <string name="history_placeholder_message">Your finished workouts will show up here.</string>
+    <string name="exercises_placeholder_title">The exercise library is coming soon</string>
+    <string name="exercises_placeholder_message">You\'ll browse built-in and custom lifts here.</string>
+    <string name="settings_placeholder_title">Settings are coming soon</string>
+    <string name="settings_placeholder_message">Choose your default rep style and sync preferences here.</string>
 </resources>

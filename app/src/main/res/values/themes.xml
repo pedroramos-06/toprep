@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TopRep" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.TopRep.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/toprep_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_routines_filled</item>
+        <item name="postSplashScreenTheme">@style/Theme.TopRep</item>
+    </style>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN.md light `background` token; splash runs before Compose theme resolution. -->
+    <color name="toprep_splash_background">#F4F2EC</color>
+</resources>

@@ -16,7 +16,8 @@ class MainActivityTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun displaysAppName() {
+    fun launchesToSignedOutEntryAfterSplash() {
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.app_name)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.signed_out_title)).assertIsDisplayed()
     }
 }
