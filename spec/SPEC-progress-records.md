@@ -1,6 +1,6 @@
 # Spec: Progress & Records — TopRep V1
 
-_Module id: `progress-records` · Depends on: `exercise-library`, `workout-logging` · Status: proposed_
+_Module id: `progress-records` · Depends on: `exercise-library`, `workout-logging` · Status: approved (2026-12-23)_
 
 ## Objective
 

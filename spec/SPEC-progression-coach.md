@@ -1,6 +1,6 @@
 # Spec: Progression Coach — TopRep V1
 
-_Module id: `progression-coach` · Depends on: `foundation` (domain model) · Status: proposed_
+_Module id: `progression-coach` · Depends on: `foundation` (domain model) · Status: approved (2026-12-23)_
 
 ## Objective
 

@@ -1,6 +1,6 @@
 # Spec: Session Summary & Sharing — TopRep V1
 
-_Module id: `session-share` · Depends on: `workout-logging`, `progress-records`, `progression-coach` · Status: proposed_
+_Module id: `session-share` · Depends on: `workout-logging`, `progress-records`, `progression-coach` · Status: approved (2026-12-23)_
 
 ## Objective
 

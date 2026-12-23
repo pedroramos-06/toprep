@@ -1,6 +1,6 @@
 # Spec: Routines — TopRep V1
 
-_Module id: `routines` · Depends on: `exercise-library` · Status: proposed_
+_Module id: `routines` · Depends on: `exercise-library` · Status: approved (2026-12-23)_
 
 ## Objective
 

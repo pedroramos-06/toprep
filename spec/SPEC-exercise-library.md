@@ -1,6 +1,6 @@
 # Spec: Exercise Library — TopRep V1
 
-_Module id: `exercise-library` · Depends on: `foundation` · Status: proposed_
+_Module id: `exercise-library` · Depends on: `foundation` · Status: approved (2026-12-23)_
 
 ## Objective
 
