@@ -1,0 +1,5 @@
+#!/bin/sh
+# Task-end gate: fast checks + unit tests + changed-line/sync coverage. Full security checks run in CI.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+npm run --silent check:task
