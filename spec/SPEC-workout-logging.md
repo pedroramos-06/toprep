@@ -1,6 +1,6 @@
 # Spec: Workout Logging — TopRep V1
 
-_Module id: `workout-logging` · Depends on: `routines`, `exercise-library`, `progression-coach` · Status: proposed_
+_Module id: `workout-logging` · Depends on: `routines`, `exercise-library`, `progression-coach` · Status: approved (2026-12-23)_
 
 ## Objective
 

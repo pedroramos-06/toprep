@@ -1,6 +1,6 @@
 # Capability Map: TopRep — V1
 
-_Status: approved (2026-12-22). Module specs are written alongside this map at `spec/SPEC-<module-id>.md` and are pending human review._
+_Status: approved (2026-12-22); module specs approved (2026-12-23) and live alongside this map at `spec/SPEC-<module-id>.md`._
 
 TopRep V1 is one product made of several independently testable capabilities. Each module below has its own spec; the map stays the index.
 
@@ -58,6 +58,7 @@ TopRep V1 is one product made of several independently testable capabilities. Ea
 - 2026-12-22 — Capability map approved; module boundaries, dependencies, and build order unchanged. Open questions answered: images/demos, Google-only, kg, zero budget, accept free-tier pause.
 - 2026-12-22 — Stack approved with icons (one open family as vector drawables), M3 + in-house design-system layer, bundled OFL font; zero-budget distribution via GitHub Releases; `impeccable` owns `DESIGN.md`; live-app and formal verification skills adopted (sync protocol first, coach/PR invariants second).
 - 2026-12-22 — Module specs written; pending human review before planning.
+- 2026-12-23 — Module specs approved by Pedro; planning can start with `foundation`.
 
 ## Open items at implementation time
 

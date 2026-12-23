@@ -1,6 +1,6 @@
 # Spec: Identity — TopRep V1
 
-_Module id: `identity` · Depends on: `foundation` · Status: proposed_
+_Module id: `identity` · Depends on: `foundation` · Status: approved (2026-12-23)_
 
 ## Objective
 

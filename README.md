@@ -4,13 +4,13 @@
 
 TopRep is a native Android gym app that logs your lifts, tells you what to lift next, tracks PRs and progression, and turns each session into a shareable summary.
 
-**Status:** pre-implementation — V1 specs written, pending review.
+**Status:** pre-implementation — V1 specs approved.
 
 ## Documents
 
 - [Confirmed intent](docs/intent/gym-app.md)
 - [V1 capability map](spec/capability-map.md)
-- Module specs (pending review):
+- Module specs:
   - [foundation](spec/SPEC-foundation.md)
   - [identity](spec/SPEC-identity.md)
   - [exercise-library](spec/SPEC-exercise-library.md)

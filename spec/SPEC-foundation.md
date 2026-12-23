@@ -1,6 +1,6 @@
 # Spec: Foundation — TopRep V1
 
-_Module id: `foundation` · Depends on: — · Status: proposed_
+_Module id: `foundation` · Depends on: — · Status: approved (2026-12-23)_
 
 ## Objective
 
