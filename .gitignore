@@ -14,6 +14,9 @@ local.properties
 *.ipr
 *.iws
 
+# Generated tooling output (duplicate source copies)
+bin/
+
 # Supabase local
 supabase/.branches/
 supabase/.temp/
@@ -30,3 +33,8 @@ semgrep-results.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Kotlin / Gradle
+.kotlin/
+*.apk
+*.aab
