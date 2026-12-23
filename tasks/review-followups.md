@@ -42,3 +42,7 @@
 - **N3 [Optional]** `app/src/test/java/app/toprep/core/design/DesignAssetsTest.kt:41-78` — test named `phosphorIconsAreBundledAs24dpVectorDrawables` never asserts the 24dp size (only `> 0`) and never validates path geometry, so F1 passed unnoticed. Suggested fix: assert the 24dp intrinsic size and render each drawable so icon corruption is caught.
 - **N4 [Nit]** `app/src/test/java/app/toprep/core/design/DesignTokensTest.kt:252` — resolves `../DESIGN.md` from the test working directory and fails if a runner changes `workingDir` or checks out the module alone. Suggested fix: pass the repo root via a Gradle system property or document the assumption.
 - **N5 [Nit]** `app/src/main/res/drawable/ic_arrow_left.xml`, `ic_caret_right.xml`, `ic_undo.xml` — directional icons lack `android:autoMirrored="true"`; harmless while layouts are LTR-only, but cheap to add for future RTL safety.
+
+## Task 7 (ea4a826)
+
+- **N6 [Optional]** `app/src/test/java/app/toprep/core/design/DesignAssetsTest.kt:82-84` — the new render check is a solid improvement, but `intrinsicWidth/Height > 0` still doesn't assert the 24dp size promised by the test name, and `> 16` out of 9216 pixels would pass a glyph that renders only a sliver. Suggested fix: assert `intrinsicWidth/Height == 24.dp` (from resources) and a small coverage floor (e.g. >1–2% of bitmap pixels for filled icons).
