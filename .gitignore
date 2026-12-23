@@ -18,6 +18,9 @@ local.properties
 supabase/.branches/
 supabase/.temp/
 
+# Orchestrate workflow local scratch (review-followups.md is committed on branches)
+tasks/.review-ledger.md
+
 # Environment / secrets
 .env
 .env.*
