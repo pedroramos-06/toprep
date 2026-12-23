@@ -61,19 +61,9 @@ fun applyPullPage(
             return@forEach
         }
         when (resolveMerge(local.record, remote)) {
-            MergeOutcome.KeepLocal -> {
-                Unit
-            }
-
-            is MergeOutcome.TakeRemote -> {
-                effects += SyncEffect.OverwriteLocal(remote, markSynced = true)
-            }
-
-            MergeOutcome.NoOp -> {
-                if (local.state == LocalSyncState.PENDING) {
-                    effects += SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
-                }
-            }
+            MergeOutcome.KeepLocal -> Unit
+            is MergeOutcome.TakeRemote -> effects += SyncEffect.OverwriteLocal(remote, markSynced = true)
+            MergeOutcome.NoOp -> markSyncedIfPending(local, effects)
         }
     }
     val currentWatermarks =
@@ -89,4 +79,13 @@ fun applyPullPage(
         effects += SyncEffect.AdvanceWatermark(kind = kind, watermark = watermark)
     }
     return PullTransition(watermark = watermark, effects = effects)
+}
+
+private fun markSyncedIfPending(
+    local: LocalRecord,
+    effects: MutableList<SyncEffect>,
+) {
+    if (local.state == LocalSyncState.PENDING) {
+        effects += SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
+    }
 }
