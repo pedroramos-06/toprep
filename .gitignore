@@ -14,6 +14,9 @@ local.properties
 *.ipr
 *.iws
 
+# Generated tooling output (duplicate source copies)
+bin/
+
 # Supabase local
 supabase/.branches/
 supabase/.temp/
