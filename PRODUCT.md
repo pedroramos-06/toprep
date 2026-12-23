@@ -49,4 +49,4 @@ Approved product intent and module specs under `docs/intent/` and `spec/`; Gradl
 
 ## Accessibility & Inclusion
 
-No formal accessibility standard is recorded yet. `spec/SPEC-session-share.md` requires the summary screen to be navigable with TalkBack and dynamic type, explicit button labels, and a descriptive content description for the share preview; PR celebration must not rely on color or animation alone.
+Accessibility follows `DESIGN.md`: WCAG AA contrast, 48×48dp touch targets with 8dp spacing, system font scale to 200%, explicit labels and content descriptions for TalkBack, and state/PR/verdict signals carried by text or icons rather than color or animation alone. `spec/SPEC-session-share.md` additionally requires the summary screen to be navigable with TalkBack and dynamic type, explicit button labels, and a descriptive content description for the share preview; PR celebration must not rely on color or animation alone.

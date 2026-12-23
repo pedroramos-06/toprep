@@ -5,7 +5,7 @@ import androidx.annotation.StringRes
 import app.toprep.R
 
 enum class TopLevelDestination(
-    val route: Any,
+    val route: TopLevelRoute,
     @StringRes val labelRes: Int,
     @DrawableRes val iconRes: Int,
     @DrawableRes val selectedIconRes: Int,

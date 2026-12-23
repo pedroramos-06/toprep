@@ -207,6 +207,9 @@ spacing:
   xl: "24dp"
   xxl: "32dp"
   xxxl: "48dp"
+stroke:
+  hairline: "1dp"
+  emphasis: "2dp"
 components:
   button-filled:
     backgroundColor: "{colors.primary}"
@@ -260,7 +263,7 @@ components:
   verdict-band:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
-    typography: "{typography.body-medium}"
+    typography: "{typography.label-medium}"
     rounded: "{rounded.md}"
     padding: "12dp 16dp"
   top-app-bar:
@@ -353,14 +356,14 @@ A committed, working palette: chalk-white paper and ink black carry the sheet, m
 | `inverse-primary` | `#FF8A80` | `#C8102E` | PR text and missed lights on the verdict band, snackbar action labels. |
 | `scrim` | `#000000` | `#000000` | Modal scrim. |
 
-Body, secondary, and large text pairs clear WCAG AA contrast in both schemes; placeholder and disabled text follow the state rules below. `outline-variant` is a hairline divider only and is never used for text or essential control boundaries.
+Body, secondary, and large text pairs clear WCAG AA contrast in both schemes; placeholder and disabled text follow the state rules below. `outline-variant` is a hairline divider only and is never used for text or essential control boundaries. Material 3 `surfaceTint` is pinned to `surface` so tonal elevation never washes meet red over content; `surfaceBright` and `surfaceDim` resolve from the surface-container ramp endpoints (`surface-container-lowest` and `surface-container-highest`, ordered by scheme) instead of library defaults.
 
 ### State vocabulary
 
 - **Default:** `on-surface` on `surface`; secondary text uses `on-surface-variant`.
 - **Pressed:** a 12% content-color state layer over the resting surface; **focus:** 16% state layer plus a 2dp `primary` focus ring; **active/selected:** `primary-container` fill with `on-primary-container` content plus a check or filled icon.
 - **Disabled:** 38% content color, 12% container; never the only signal that an action is unavailable.
-- **Loading:** tonal skeleton blocks (`surface-variant` / `surface-container-highest`) for content, inline `primary` progress for actions.
+- **Loading:** tonal skeleton blocks (`surface-variant` / `surface-container-highest`) for content; inline progress for actions uses the button's content color (`on-primary` on Filled, `primary` on Outlined/Text, and the matching content color on Tonal/Destructive) so it stays visible on filled buttons.
 - **Error:** `error` / `error-container` with an icon and corrective text; **warning:** `warning-container` banner for offline/pending sync; **success:** `success-container` with a check icon; **info:** `tertiary-container` with an info icon.
 
 **The Meet-Red Rule.** Meet red (`primary`) is reserved for the live `NEXT` attempt, primary actions, selected navigation, PR emphasis, and focus. It is never a background field, an inactive state, or decoration; errors use the distinct oxblood `error` role.
@@ -385,7 +388,7 @@ Body, secondary, and large text pairs clear WCAG AA contrast in both schemes; pl
   - **headline-small** (22sp/28, 700, -0.01em): dialog titles.
   - **title-large** (20sp/26, 600): top app bar title, detail screen title, `NEXT` attempt weight.
   - **title-medium** (16sp/22, 600): row titles (exercise name), `LAST` and `TODAY` attempt weights, card titles.
-  - **title-small** (14sp/20, 600): dense row titles, set numbers, verdict labels.
+  - **title-small** (14sp/20, 600): dense row titles, set numbers.
   - **body-large** (16sp/24, 400): primary text, form values, list lead text.
   - **body-medium** (14sp/20, 400): supporting text, banners, snackbars, helper copy.
   - **body-small** (12sp/16, 400): attempt reps line (`× 8/8/8`), timestamps, captions.
@@ -443,13 +446,13 @@ TopRep uses Material 3 components themed by the tokens above, plus one small in-
 - **Card**: `surface-container-low`, 1dp `outline-variant` border, `md` radius, 16dp padding, one level only; used for grouped summary blocks, verdict panels, and empty-state panels. Never nest cards, stretch a card across a list row, or fill a screen with a card grid.
 
 ### Attempt Strip (signature component)
-- **Anatomy:** a single exercise's attempt strip sits in its ruled row with 12dp padding on all sides. The exercise name is `title-medium` (or `title-small` in dense rows). Below it, three equal columns, `LAST`, `TODAY`, and `NEXT`, separated by 1dp `outline-variant` vertical rules. Each column has an uppercase `label-small` header and a two-line value: the load in `title-medium` `tnum` on the first line and reps in `body-small` `tnum` on the second (for example, `82.5 kg` over `× 8/8/8`). The `NEXT` column uses `primary` for both its header and its `title-large` weight (`700`) and is the only load in meet red; `LAST` uses `on-surface-variant`; `TODAY` uses `on-surface`. Empty history shows an em dash (`—`) with the spoken label "No previous session".
+- **Anatomy:** a single exercise's attempt strip sits in its ruled row with 12dp padding on all sides. The exercise name is `title-medium` (or `title-small` in dense rows). Below it, three equal columns, `LAST`, `TODAY`, and `NEXT`, separated by 1dp `outline-variant` vertical rules. Each column has an uppercase `label-small` header and a two-line value: the load in `title-medium` `tnum` on the first line and reps in `body-small` `tnum` on the second (for example, `82.5 kg` over `× 8/8/8`). The `NEXT` column uses `primary` for both its header and its `title-large` weight (600) and is the only load in meet red; `LAST` uses `on-surface-variant`; `TODAY` uses `on-surface`. Empty history shows an em dash (`—`) with the spoken label "No previous session".
 - **States:** non-interactive by default; when tappable, pressed 12% state layer and focus 2dp `primary` ring. A completed attempt shows a check icon plus its value, not color alone. Loading is not applicable; empty history and "no target" are explicit states.
 - **Responsive:** keep three columns on normal phone widths and font scales. At compact width (under 320dp) or font scale 1.5× and above, stack the three labeled values as three rows under the exercise name so weights never truncate or collide.
 - **Placement and accessibility:** used in routine and workout rows, exercise detail, the session summary, and the fixed-size share card (static there). Each strip carries a full spoken description such as "Bench Press. Last: 80 kilograms for 12, 12, 12 reps. Today: 80 kilograms for 8, 8, 8 reps. Next target: 82.5 kilograms for 8, 8, 8 reps."
 
 ### Three-Light Verdict (signature companion)
-- **Anatomy:** a horizontal `inverse-surface` / `inverse-on-surface` band with `md` 12dp radius, 12dp vertical padding and 16dp horizontal padding (matching the frontmatter `"12dp 16dp"` token). Three 10dp lights sit at the start, followed by a text label in `body-medium` or `title-small` (`"Set 1 logged"`, `"Good lift"`, `"Missed"`). A PR line, when present, uses `inverse-primary` (`title-medium`), for example `PR 100 kg × 5`.
+- **Anatomy:** a horizontal `inverse-surface` / `inverse-on-surface` band with `md` 12dp radius, 12dp vertical padding and 16dp horizontal padding (matching the frontmatter `"12dp 16dp"` token). Three 10dp lights sit at the start, followed by an uppercase `label-medium` text label (`"SET 1 LOGGED"`, `"GOOD LIFT"`, `"MISSED"`). A PR line, when present, uses `inverse-primary` (`title-medium`), for example `PR 100 kg × 5`.
 - **States:** good lift shows three `inverse-on-surface` lights; missed shows three `inverse-primary` lights; pending shows hollow outlined lights. Every state has its text label and a full content description; color is never the only signal.
 - **Placement:** set-logging confirmation and the session summary PR hero; the share card uses the same anatomy statically at fixed dimensions.
 

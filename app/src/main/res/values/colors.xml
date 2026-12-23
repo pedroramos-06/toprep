@@ -2,4 +2,6 @@
 <resources>
     <!-- DESIGN.md light `background` token; splash runs before Compose theme resolution. -->
     <color name="toprep_splash_background">#F4F2EC</color>
+    <!-- DESIGN.md light `on-background` token so the splash icon stays visible on the light ground. -->
+    <color name="toprep_splash_icon">#14171A</color>
 </resources>

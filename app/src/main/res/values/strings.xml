@@ -3,6 +3,7 @@
     <string name="app_name">TopRep</string>
     <string name="navigate_back">Back</string>
     <string name="action_loading">Loading</string>
+    <string name="action_retry">Retry</string>
     <string name="state_loading">Loading content</string>
     <string name="status_selected">Selected</string>
     <string name="offline_banner_message">Offline — changes will sync when you\'re back online</string>

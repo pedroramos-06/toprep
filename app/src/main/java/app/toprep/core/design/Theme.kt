@@ -48,6 +48,9 @@ val TopRepLightColorScheme: ColorScheme =
         inverseOnSurface = Color(0xFFF3F1EA),
         inversePrimary = Color(0xFFFF8A80),
         scrim = Color(0xFF000000),
+        surfaceTint = Color(0xFFFBFAF6),
+        surfaceBright = Color(0xFFFFFFFF),
+        surfaceDim = Color(0xFFE0DED7),
     )
 
 val TopRepDarkColorScheme: ColorScheme =
@@ -85,6 +88,9 @@ val TopRepDarkColorScheme: ColorScheme =
         inverseOnSurface = Color(0xFF2A2F33),
         inversePrimary = Color(0xFFC8102E),
         scrim = Color(0xFF000000),
+        surfaceTint = Color(0xFF121517),
+        surfaceBright = Color(0xFF30363A),
+        surfaceDim = Color(0xFF0A0C0D),
     )
 
 val TopRepShapes: Shapes =

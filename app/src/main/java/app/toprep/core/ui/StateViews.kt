@@ -22,10 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -45,7 +45,7 @@ private const val LOADING_PULSE_MILLIS = 800
 fun LoadingState(modifier: Modifier = Modifier) {
     val loadingDescription = stringResource(R.string.state_loading)
     val transition = rememberInfiniteTransition(label = "loading-skeleton")
-    val pulse by
+    val pulse =
         transition.animateFloat(
             initialValue = LOADING_MIN_ALPHA,
             targetValue = 1f,
@@ -72,7 +72,7 @@ fun LoadingState(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LoadingSkeletonRow(pulse: Float) {
+private fun LoadingSkeletonRow(pulse: State<Float>) {
     val colors = MaterialTheme.colorScheme
     val barShape = RoundedCornerShape(TopRepRadius.sm)
 
@@ -81,7 +81,7 @@ private fun LoadingSkeletonRow(pulse: Float) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = TopRepSpacing.xxxl + TopRepSpacing.sm)
-                .alpha(pulse),
+                .graphicsLayer { alpha = pulse.value },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TopRepSpacing.md),
     ) {
@@ -164,11 +164,12 @@ fun EmptyState(
 @Composable
 fun ErrorState(
     message: String,
-    retryLabel: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    retryLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val resolvedRetryLabel = retryLabel ?: stringResource(R.string.action_retry)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -201,7 +202,7 @@ fun ErrorState(
                 )
             }
             TopRepButton(
-                text = retryLabel,
+                text = resolvedRetryLabel,
                 onClick = onRetry,
                 modifier = Modifier.align(Alignment.End),
                 style = TopRepButtonStyle.Outlined,

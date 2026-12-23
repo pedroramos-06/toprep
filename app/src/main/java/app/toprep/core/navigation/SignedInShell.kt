@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -22,6 +23,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.toprep.core.design.components.TopRepTopAppBar
 import app.toprep.core.ui.OfflineBanner
+
+internal const val TOP_APP_BAR_TEST_TAG = "topAppBar"
 
 @Composable
 fun SignedInShell(
@@ -45,7 +48,10 @@ fun SignedInShell(
         containerColor = colors.background,
         topBar = {
             Column {
-                TopRepTopAppBar(title = stringResource(currentDestination.labelRes))
+                TopRepTopAppBar(
+                    title = stringResource(currentDestination.labelRes),
+                    modifier = Modifier.testTag(TOP_APP_BAR_TEST_TAG),
+                )
                 OfflineBanner(
                     isOffline = isOffline,
                     hasPendingSync = hasPendingSync,

@@ -80,16 +80,15 @@ class StateViewsTest {
     }
 
     @Test
-    fun errorStateRendersCauseAndInvokesRetry() {
+    fun errorStateRendersCauseAndRetriesWithDefaultLabel() {
         var retries = 0
         val message = "Could not load your routines."
-        val retryLabel = "Retry"
+        val retryLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.action_retry)
 
         composeRule.setContent {
             TopRepTheme {
                 ErrorState(
                     message = message,
-                    retryLabel = retryLabel,
                     onRetry = { retries += 1 },
                 )
             }
@@ -101,12 +100,34 @@ class StateViewsTest {
     }
 
     @Test
-    fun uiStateVariantsCarryTheirPayload() {
+    fun errorStateUsesCustomRetryLabelWhenProvided() {
+        var retries = 0
+        val message = "Could not load your routines."
+        val retryLabel = "Try again"
+
+        composeRule.setContent {
+            TopRepTheme {
+                ErrorState(
+                    message = message,
+                    onRetry = { retries += 1 },
+                    retryLabel = retryLabel,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(message).assertIsDisplayed()
+        composeRule.onNodeWithText(retryLabel).assertIsDisplayed().performClick()
+        assertThat(retries).isEqualTo(1)
+    }
+
+    @Test
+    fun uiStateVariantsCarryTheirPayloadAndStayDistinct() {
         val content: UiState<String> = UiState.Content("routines")
 
-        assertThat(UiState.Loading).isSameInstanceAs(UiState.Loading)
-        assertThat(UiState.Empty).isSameInstanceAs(UiState.Empty)
         assertThat((content as UiState.Content).data).isEqualTo("routines")
         assertThat(UiState.Error("offline")).isEqualTo(UiState.Error("offline"))
+        assertThat(UiState.Loading).isNotEqualTo(UiState.Empty)
+        assertThat(UiState.Loading).isNotEqualTo(UiState.Error("offline"))
+        assertThat(UiState.Empty).isNotEqualTo(content)
     }
 }

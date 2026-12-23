@@ -11,9 +11,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -60,12 +63,16 @@ class ShellNavigationTest {
         composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.routines_placeholder_message)).assertIsDisplayed()
         composeRule.onNode(hasText(string(R.string.nav_routines)) and hasClickAction()).assertIsDisplayed()
+        assertSelectedTab(R.string.nav_routines)
         clickTab(R.string.nav_history)
         composeRule.onNodeWithText(string(R.string.history_placeholder_title)).assertIsDisplayed()
+        assertSelectedTab(R.string.nav_history)
         clickTab(R.string.nav_exercises)
         composeRule.onNodeWithText(string(R.string.exercises_placeholder_title)).assertIsDisplayed()
+        assertSelectedTab(R.string.nav_exercises)
         clickTab(R.string.nav_settings)
         composeRule.onNodeWithText(string(R.string.settings_placeholder_title)).assertIsDisplayed()
+        assertSelectedTab(R.string.nav_settings)
     }
 
     @Test
@@ -79,18 +86,22 @@ class ShellNavigationTest {
         clickTab(R.string.nav_history)
         composeRule.onNodeWithText(string(R.string.history_placeholder_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertDoesNotExist()
+        assertSelectedTab(R.string.nav_history)
 
         clickTab(R.string.nav_exercises)
         composeRule.onNodeWithText(string(R.string.exercises_placeholder_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.history_placeholder_title)).assertDoesNotExist()
+        assertSelectedTab(R.string.nav_exercises)
 
         clickTab(R.string.nav_settings)
         composeRule.onNodeWithText(string(R.string.settings_placeholder_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.exercises_placeholder_title)).assertDoesNotExist()
+        assertSelectedTab(R.string.nav_settings)
 
         clickTab(R.string.nav_routines)
         composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.settings_placeholder_title)).assertDoesNotExist()
+        assertSelectedTab(R.string.nav_routines)
     }
 
     @Test
@@ -164,14 +175,14 @@ class ShellNavigationTest {
         }
 
         val bannerText = string(R.string.offline_banner_message)
-        val topBarTitle = composeRule.onNode(hasText(string(R.string.nav_routines)) and !hasClickAction())
+        val appBar = composeRule.onNodeWithTag(TOP_APP_BAR_TEST_TAG)
         val banner = composeRule.onNodeWithText(bannerText).assertIsDisplayed()
         val contentTitle = composeRule.onNodeWithText(string(R.string.routines_placeholder_title))
 
-        val topBarBounds = topBarTitle.fetchSemanticsNode().boundsInRoot
+        val appBarBounds = appBar.fetchSemanticsNode().boundsInRoot
         val bannerBounds = banner.fetchSemanticsNode().boundsInRoot
         val contentBounds = contentTitle.fetchSemanticsNode().boundsInRoot
-        assertThat(bannerBounds.top).isAtLeast(topBarBounds.bottom)
+        assertThat(bannerBounds.top).isAtLeast(appBarBounds.bottom)
         assertThat(bannerBounds.top).isLessThan(contentBounds.top)
 
         clickTab(R.string.nav_settings)
@@ -199,6 +210,19 @@ class ShellNavigationTest {
         @StringRes labelRes: Int,
     ) {
         composeRule.onNode(hasText(string(labelRes)) and hasClickAction()).performClick()
+    }
+
+    private fun assertSelectedTab(
+        @StringRes selectedLabelRes: Int,
+    ) {
+        TopLevelDestination.entries.forEach { destination ->
+            val tab = composeRule.onNode(hasText(string(destination.labelRes)) and hasClickAction())
+            if (destination.labelRes == selectedLabelRes) {
+                tab.assertIsSelected()
+            } else {
+                tab.assertIsNotSelected()
+            }
+        }
     }
 
     private fun pressBack() {

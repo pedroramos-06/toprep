@@ -14,6 +14,7 @@ Read only the relevant slice for the task; do not load every spec at once.
 
 | Need | File |
 |---|---|
+| Product summary (positioning, constraints, accessibility) | `PRODUCT.md` |
 | Product intent, V1 scope, out-of-scope | `docs/intent/gym-app.md` |
 | Module boundaries, dependencies, build order, shared stack | `spec/capability-map.md` |
 | Current module requirements (pick one) | `spec/SPEC-<module-id>.md` |

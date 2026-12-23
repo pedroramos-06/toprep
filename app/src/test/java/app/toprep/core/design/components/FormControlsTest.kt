@@ -64,7 +64,6 @@ class FormControlsTest {
 
     @Test
     fun selectorShowsSelectedOptionAndEmitsSelection() {
-        val selectedLabel = "Selected option"
         val selectedDescription =
             ApplicationProvider.getApplicationContext<Context>().getString(R.string.status_selected)
         val options = listOf("Strength", "Hypertrophy", "Endurance")
@@ -87,7 +86,8 @@ class FormControlsTest {
         }
 
         composeRule.onNodeWithText("Default rep style").assertIsDisplayed()
-        composeRule.onNodeWithText(selectedLabel).assertDoesNotExist()
+        composeRule.onNodeWithText("Strength").assertDoesNotExist()
+        composeRule.onNodeWithText("Endurance").assertDoesNotExist()
         composeRule.onNodeWithText("Hypertrophy").assertIsDisplayed()
 
         composeRule.onNodeWithText("Default rep style").performClick()

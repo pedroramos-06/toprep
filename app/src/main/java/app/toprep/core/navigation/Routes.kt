@@ -2,14 +2,17 @@ package app.toprep.core.navigation
 
 import kotlinx.serialization.Serializable
 
-@Serializable
-data object RoutinesRoute
+/** Compile-time contract for the serializable routes of the four top-level destinations. */
+sealed interface TopLevelRoute
 
 @Serializable
-data object HistoryRoute
+data object RoutinesRoute : TopLevelRoute
 
 @Serializable
-data object ExercisesRoute
+data object HistoryRoute : TopLevelRoute
 
 @Serializable
-data object SettingsRoute
+data object ExercisesRoute : TopLevelRoute
+
+@Serializable
+data object SettingsRoute : TopLevelRoute

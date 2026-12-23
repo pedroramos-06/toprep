@@ -9,10 +9,10 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.toprep.testing.RepoRoot
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
-import java.io.File
 
 class DesignTokensTest {
     private val frontmatter: String = readDesignFrontmatter()
@@ -103,6 +103,33 @@ class DesignTokensTest {
         assertThat(TopRepSpacing.xl).isEqualTo(expected.getValue("xl").dp)
         assertThat(TopRepSpacing.xxl).isEqualTo(expected.getValue("xxl").dp)
         assertThat(TopRepSpacing.xxxl).isEqualTo(expected.getValue("xxxl").dp)
+    }
+
+    @Test
+    fun strokeTokensMatchDesignBorderWidths() {
+        val expected = parseDimensions("stroke")
+
+        assertThat(expected.keys).containsExactly("hairline", "emphasis")
+        assertThat(TopRepStroke.hairline).isEqualTo(expected.getValue("hairline").dp)
+        assertThat(TopRepStroke.emphasis).isEqualTo(expected.getValue("emphasis").dp)
+    }
+
+    @Test
+    fun colorSchemesPinSurfaceTintAndDeriveSurfaceBrightDimFromDesignRamp() {
+        val colors = parseColors()
+        val light = colors.filterKeys { !it.startsWith("dark-") }
+        val dark = colors.filterKeys { it.startsWith("dark-") }.mapKeys { it.key.removePrefix("dark-") }
+
+        listOf(TopRepLightColorScheme to light, TopRepDarkColorScheme to dark).forEach { (scheme, expected) ->
+            assertWithMessage("surfaceTint").that(scheme.surfaceTint).isEqualTo(expected.getValue("surface"))
+            assertWithMessage("surfaceTint must not be primary")
+                .that(scheme.surfaceTint)
+                .isNotEqualTo(expected.getValue("primary"))
+        }
+        assertThat(TopRepLightColorScheme.surfaceBright).isEqualTo(light.getValue("surface-container-lowest"))
+        assertThat(TopRepLightColorScheme.surfaceDim).isEqualTo(light.getValue("surface-container-highest"))
+        assertThat(TopRepDarkColorScheme.surfaceBright).isEqualTo(dark.getValue("surface-container-highest"))
+        assertThat(TopRepDarkColorScheme.surfaceDim).isEqualTo(dark.getValue("surface-container-lowest"))
     }
 
     @Test
@@ -249,8 +276,8 @@ class DesignTokensTest {
     }
 
     private fun readDesignFrontmatter(): String {
-        val design = listOf(File("../DESIGN.md"), File("DESIGN.md")).firstOrNull { it.isFile }
-        checkNotNull(design) { "DESIGN.md not found from working directory ${File(".").absolutePath}" }
+        val design = RepoRoot.file("DESIGN.md")
+        check(design.isFile) { "DESIGN.md not found at ${design.absolutePath}" }
         val text = design.readText()
         check(text.startsWith("---\n")) { "DESIGN.md must start with YAML frontmatter" }
         return text.removePrefix("---\n").substringBefore("\n---")
