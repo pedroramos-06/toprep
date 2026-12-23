@@ -1,0 +1,2 @@
+# Paths the floor guard does not scan for code patterns (one glob per line).
+scripts/floor-guard.mjs

@@ -29,3 +29,5 @@ TopRep is a native Android gym app that logs your lifts, tells you what to lift 
 ## Development
 
 No code yet. Build/test commands will be added by the `foundation` spec.
+
+Quality gates live in [CONSTRAINTS.md](CONSTRAINTS.md). After cloning, run `npm run hooks:install` to enable the git hooks; use `npm run check:fast`, `check:task`, or `check:full` manually. CI runs `check:fast` and `check:full` on every PR.

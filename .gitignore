@@ -22,6 +22,7 @@ supabase/.temp/
 .env
 .env.*
 *.log
+semgrep-results.json
 
 # OS
 .DS_Store
