@@ -16,7 +16,6 @@ export default Plugin.define({
         cwd,
         encoding: "utf8",
         timeout: 60_000,
-        shell: process.platform === "win32",
         env: { ...process.env, NO_COLOR: "1" },
       })
       if (result.status === 0) return

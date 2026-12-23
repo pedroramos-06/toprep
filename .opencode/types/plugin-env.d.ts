@@ -38,7 +38,6 @@ declare module "@opencode/plugin" {
 }
 
 declare const process: {
-  platform: string
   env: Record<string, string | undefined>
 }
 
