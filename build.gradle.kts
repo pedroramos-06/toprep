@@ -16,6 +16,41 @@ plugins {
 }
 
 apply(plugin = "com.diffplug.spotless")
+apply(plugin = "jacoco")
+
+tasks.register("test") {
+    group = "verification"
+    description = "Runs JVM unit tests in all modules and writes merged coverage."
+    dependsOn(":app:test", ":domain:test")
+    finalizedBy("jacocoTestReport")
+}
+
+tasks.register<org.gradle.testing.jacoco.tasks.JacocoReport>("jacocoTestReport") {
+    group = "verification"
+    description = "Generates the merged JaCoCo XML report consumed by check-coverage.mjs."
+    dependsOn(":app:testDebugUnitTest", ":domain:test")
+    reports {
+        xml.required.set(true)
+        html.required.set(false)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml"))
+    }
+    classDirectories.setFrom(
+        fileTree("$rootDir/app/build/intermediates/classes/debug/transformDebugClassesWithAsm") {
+            exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
+            exclude("**/*_GeneratedInjector.class", "**/Hilt_*.class")
+        },
+        fileTree("$rootDir/domain/build/classes/kotlin/main") {
+            include("**/*.class")
+        },
+    )
+    sourceDirectories.setFrom(files("$rootDir/app/src/main/java", "$rootDir/domain/src/main/kotlin"))
+    executionData.setFrom(
+        fileTree(rootDir) {
+            include("app/build/jacoco/*.exec")
+            include("domain/build/jacoco/*.exec")
+        },
+    )
+}
 
 configure<com.diffplug.gradle.spotless.SpotlessExtension> {
     kotlinGradle {
