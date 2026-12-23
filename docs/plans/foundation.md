@@ -45,6 +45,7 @@ Ordering follows the vertical path at each phase: scaffold and prove pure sync f
 - `DESIGN.md` from the `impeccable` Operate pass is a blocking predecessor for UI tokens/components, with human review of the visual direction.
 - Version catalog pins all dependency versions; no dynamic versions, `material-icons-extended`, or third-party component kit.
 - WorkManager uses a unique debounced job with a network constraint, triggered on app start and via sign-in hooks; the UI never blocks on sync.
+- Supabase CLI + SQL migrations committed in `supabase/migrations/` are the source of truth; project setup/linking is a prerequisite inside #13. An MCP server is optional for inspection/advisors or applying reviewed migrations, never a replacement for repo migrations or a place for ad-hoc schema changes.
 - Constraints checks activate with Gradle (`check:fast` -> types/lint, `check:task` -> tests+coverage, `check:full` adds Android Lint/Semgrep/deps).
 
 ## Task List
@@ -97,7 +98,7 @@ Ordering follows the vertical path at each phase: scaffold and prove pure sync f
 
 ## Open Questions
 
-- Supabase project `<ref>`, URL, and anon key must be created before #13/#14 can run against the hosted project; local Supabase is optional.
+- Supabase project `<ref>`, URL, and anon key must be created before #13/#14 can run against the hosted project; #13 includes the CLI link/setup prerequisite. MCP setup is optional and not required for the module.
 - Final pinned compile/target SDK and JDK against current Play requirements at scaffold time (#3).
 - Font and icon licenses chosen in #6 must be recorded in `docs/licensing.md`.
 - Human approval of `DESIGN.md` (#6) and of Supabase migrations (#13) before dependent work proceeds.
