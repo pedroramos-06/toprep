@@ -136,7 +136,7 @@ const content = readFileSync(reportPath, 'utf8');
 
 if (reportPath.endsWith('.xml')) {
   const pkgRe = /<package\s+name="([^"]*)"[^>]*>([\s\S]*?)<\/package>/g;
-  const sourcefileRe = /<sourcefile\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/sourcefile>/g;
+  const sourcefileRe = /<sourcefile\s+name="([^"]+)"(?:\/>|>([\s\S]*?)<\/sourcefile>)/g;
   const lineRe = /<line\s+nr="(\d+)"\s+mi="(\d+)"\s+ci="(\d+)"(?:\s+mb="(\d+)"\s+cb="(\d+)")?/g;
   let pm;
   while ((pm = pkgRe.exec(content))) {
@@ -148,7 +148,7 @@ if (reportPath.endsWith('.xml')) {
       const lines = new Map();
       lineRe.lastIndex = 0;
       let lm;
-      while ((lm = lineRe.exec(sm[2]))) {
+      while ((lm = lineRe.exec(sm[2] ?? ''))) {
         const nr = Number(lm[1]);
         const ci = Number(lm[3]);
         lines.set(nr, ci > 0);

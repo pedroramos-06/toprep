@@ -21,4 +21,13 @@
     <string name="exercises_placeholder_message">You\'ll browse built-in and custom lifts here.</string>
     <string name="settings_placeholder_title">Settings are coming soon</string>
     <string name="settings_placeholder_message">Choose your default rep style and sync preferences here.</string>
+    <string name="settings_default_rep_style_title">Default rep style</string>
+    <string name="settings_default_rep_style_supporting">Sets the rep range suggested for your lifts.</string>
+    <string name="settings_weight_unit_title">Weight unit</string>
+    <string name="settings_weight_unit_value">kg</string>
+    <string name="settings_weight_unit_supporting">TopRep uses kilograms for every weight.</string>
+    <string name="settings_load_error">Couldn\'t load your settings.</string>
+    <string name="rep_style_strength">Strength</string>
+    <string name="rep_style_hypertrophy">Hypertrophy</string>
+    <string name="rep_style_endurance">Endurance</string>
 </resources>

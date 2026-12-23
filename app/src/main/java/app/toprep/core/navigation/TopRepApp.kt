@@ -9,6 +9,9 @@ fun TopRepApp(
     isOffline: Boolean = false,
     hasPendingSync: Boolean = false,
     modifier: Modifier = Modifier,
+    destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
+        DefaultDestinationContent(destination = destination)
+    },
 ) {
     when (authState) {
         AuthState.SignedOut -> {
@@ -20,6 +23,7 @@ fun TopRepApp(
                 modifier = modifier,
                 isOffline = isOffline,
                 hasPendingSync = hasPendingSync,
+                destinationContent = destinationContent,
             )
         }
     }

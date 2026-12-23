@@ -33,7 +33,7 @@ fun SignedInShell(
     hasPendingSync: Boolean = false,
     navController: NavHostController = rememberNavController(),
     destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
-        FeaturePlaceholder(destination = destination)
+        DefaultDestinationContent(destination = destination)
     },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()

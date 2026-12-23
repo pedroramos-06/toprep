@@ -56,7 +56,10 @@ class ShellNavigationTest {
     fun signedInShellExposesFourTopLevelDestinationsWithPlaceholders() {
         composeRule.setContent {
             TopRepTheme {
-                TopRepApp(authState = AuthState.SignedIn)
+                TopRepApp(
+                    authState = AuthState.SignedIn,
+                    destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
+                )
             }
         }
 
@@ -79,7 +82,10 @@ class ShellNavigationTest {
     fun tabNavigationSwitchesVisiblePlaceholder() {
         composeRule.setContent {
             TopRepTheme {
-                TopRepApp(authState = AuthState.SignedIn)
+                TopRepApp(
+                    authState = AuthState.SignedIn,
+                    destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
+                )
             }
         }
 
@@ -108,7 +114,10 @@ class ShellNavigationTest {
     fun backFromTopLevelTabReturnsToRoutines() {
         composeRule.setContent {
             TopRepTheme {
-                TopRepApp(authState = AuthState.SignedIn)
+                TopRepApp(
+                    authState = AuthState.SignedIn,
+                    destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
+                )
             }
         }
 
@@ -163,6 +172,21 @@ class ShellNavigationTest {
     }
 
     @Test
+    fun defaultDestinationContentShowsPlaceholdersForNonSettingsTabs() {
+        composeRule.setContent {
+            TopRepTheme {
+                TopRepApp(authState = AuthState.SignedIn)
+            }
+        }
+
+        composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertIsDisplayed()
+        clickTab(R.string.nav_history)
+        composeRule.onNodeWithText(string(R.string.history_placeholder_title)).assertIsDisplayed()
+        clickTab(R.string.nav_exercises)
+        composeRule.onNodeWithText(string(R.string.exercises_placeholder_title)).assertIsDisplayed()
+    }
+
+    @Test
     fun offlineBannerIsPlacedUnderTopAppBarAcrossTabs() {
         composeRule.setContent {
             TopRepTheme {
@@ -170,6 +194,7 @@ class ShellNavigationTest {
                     authState = AuthState.SignedIn,
                     isOffline = true,
                     hasPendingSync = true,
+                    destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
                 )
             }
         }
