@@ -120,9 +120,14 @@ class DesignTokensTest {
         val light = colors.filterKeys { !it.startsWith("dark-") }
         val dark = colors.filterKeys { it.startsWith("dark-") }.mapKeys { it.key.removePrefix("dark-") }
 
-        listOf(TopRepLightColorScheme to light, TopRepDarkColorScheme to dark).forEach { (scheme, expected) ->
-            assertWithMessage("surfaceTint").that(scheme.surfaceTint).isEqualTo(expected.getValue("surface"))
-            assertWithMessage("surfaceTint must not be primary")
+        listOf(
+            Triple("light", TopRepLightColorScheme, light),
+            Triple("dark", TopRepDarkColorScheme, dark),
+        ).forEach { (schemeName, scheme, expected) ->
+            assertWithMessage("$schemeName surfaceTint")
+                .that(scheme.surfaceTint)
+                .isEqualTo(expected.getValue("surface"))
+            assertWithMessage("$schemeName surfaceTint must not be primary")
                 .that(scheme.surfaceTint)
                 .isNotEqualTo(expected.getValue("primary"))
         }

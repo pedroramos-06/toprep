@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ApplicationProvider
@@ -45,24 +47,56 @@ class DesignAssetsTest {
     }
 
     @Test
-    fun lightSplashIconUsesLightSchemeInkToken() {
+    fun lightSplashUsesLightSchemeInkTokenAndThemeIcon() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        assertThat(ContextCompat.getColor(context, R.color.toprep_splash_background))
-            .isEqualTo(Color.parseColor("#F4F2EC"))
-        assertThat(ContextCompat.getColor(context, R.color.toprep_splash_icon))
-            .isEqualTo(Color.parseColor("#14171A"))
+        assertSplashThemeIconResolvesToSplashDrawable(context)
+        assertSplashIconColors(context, backgroundHex = "#F4F2EC", inkHex = "#14171A")
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "night")
-    fun darkSplashIconUsesDarkSchemeInkToken() {
+    fun darkSplashUsesDarkSchemeInkTokenAndThemeIcon() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
+        assertSplashThemeIconResolvesToSplashDrawable(context)
+        assertSplashIconColors(context, backgroundHex = "#0E1011", inkHex = "#E8E6DF")
+    }
+
+    private fun assertSplashThemeIconResolvesToSplashDrawable(context: Context) {
+        val splashIconAttr =
+            context.resources.getIdentifier("windowSplashScreenAnimatedIcon", "attr", context.packageName)
+        assertWithMessage("windowSplashScreenAnimatedIcon attr").that(splashIconAttr).isNotEqualTo(0)
+
+        val themedContext = ContextThemeWrapper(context, R.style.Theme_TopRep_Starting)
+        val value = TypedValue()
+        val resolved = themedContext.theme.resolveAttribute(splashIconAttr, value, true)
+        assertWithMessage("windowSplashScreenAnimatedIcon resolved").that(resolved).isTrue()
+        assertWithMessage("windowSplashScreenAnimatedIcon drawable")
+            .that(value.resourceId)
+            .isEqualTo(R.drawable.ic_splash)
+    }
+
+    private fun assertSplashIconColors(
+        context: Context,
+        backgroundHex: String,
+        inkHex: String,
+    ) {
         assertThat(ContextCompat.getColor(context, R.color.toprep_splash_background))
-            .isEqualTo(Color.parseColor("#0E1011"))
+            .isEqualTo(Color.parseColor(backgroundHex))
         assertThat(ContextCompat.getColor(context, R.color.toprep_splash_icon))
-            .isEqualTo(Color.parseColor("#E8E6DF"))
+            .isEqualTo(Color.parseColor(inkHex))
+
+        val drawable =
+            requireNotNull(ContextCompat.getDrawable(context, R.drawable.ic_splash)) {
+                "ic_splash did not inflate"
+            }
+        val pixels = renderPixels(drawable)
+        val opaquePixels = pixels.filter { Color.alpha(it) == 255 }
+        assertWithMessage("ic_splash opaque pixel count").that(opaquePixels).isNotEmpty()
+        assertWithMessage("ic_splash opaque pixel colors")
+            .that(opaquePixels.map { it and 0x00FFFFFF }.toSet())
+            .containsExactly(Color.parseColor(inkHex) and 0x00FFFFFF)
     }
 
     @Test
@@ -109,13 +143,15 @@ class DesignAssetsTest {
         }
     }
 
-    private fun countRenderedPixels(drawable: Drawable): Int {
+    private fun countRenderedPixels(drawable: Drawable): Int = renderPixels(drawable).count { Color.alpha(it) > 0 }
+
+    private fun renderPixels(drawable: Drawable): IntArray {
         val bitmap = Bitmap.createBitmap(RENDER_SIZE, RENDER_SIZE, Bitmap.Config.ARGB_8888)
         drawable.setBounds(0, 0, RENDER_SIZE, RENDER_SIZE)
         drawable.draw(Canvas(bitmap))
         val pixels = IntArray(RENDER_SIZE * RENDER_SIZE)
         bitmap.getPixels(pixels, 0, RENDER_SIZE, 0, 0, RENDER_SIZE, RENDER_SIZE)
-        return pixels.count { Color.alpha(it) > 0 }
+        return pixels
     }
 
     private companion object {
