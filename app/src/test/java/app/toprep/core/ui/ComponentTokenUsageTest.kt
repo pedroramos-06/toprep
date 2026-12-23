@@ -37,21 +37,49 @@ class ComponentTokenUsageTest {
     }
 
     @Test
-    fun scannerIgnoresCommentsStringsAndAllowedColorsButFlagsHardCodedTokens() {
-        val cleanSource =
+    fun scannerIgnoresCommentsWithoutChangingLineCount() {
+        val source =
             listOf(
                 "// 12.dp Color(0xFF000000) Color.Red",
                 "/* 16.sp Color.Blue */",
-                "val color = Color.Transparent",
-                "val other = Color.Unspecified",
+                "/* outer /* 8.dp Color.Green */ still 4.sp */",
+                "val size = 12.dp",
+            ).joinToString("\n")
+
+        assertThat(findTokenViolations(source)).containsExactly("4: val size = 12.dp")
+    }
+
+    @Test
+    fun scannerIgnoresStringsRawStringsAndCharLiterals() {
+        val source =
+            listOf(
                 "val label = \"Use 12.dp and Color(0xFF000000) in copy\"",
+                "val escaped = \"say \\\"12.sp\\\"\"",
+                "val quote = '\"'",
+                "val escapedQuote = '\\''",
+                "val backslash = '\\\\'",
                 "val raw = \"\"\"",
                 "    Color.Green 8.sp",
                 "\"\"\"",
+                "val size = 12.dp",
             ).joinToString("\n")
 
-        assertThat(findTokenViolations(cleanSource)).isEmpty()
+        assertThat(findTokenViolations(source)).containsExactly("9: val size = 12.dp")
+    }
 
+    @Test
+    fun scannerAllowsTransparentAndUnspecifiedColors() {
+        val source =
+            listOf(
+                "val transparent = Color.Transparent",
+                "val unspecified = Color.Unspecified",
+            ).joinToString("\n")
+
+        assertThat(findTokenViolations(source)).isEmpty()
+    }
+
+    @Test
+    fun scannerFlagsHardCodedTokenLiterals() {
         val dirtySource =
             listOf(
                 "val color = Color(0xFFC8102E)",
@@ -90,6 +118,7 @@ class ComponentTokenUsageTest {
         var inLineComment = false
         var inString = false
         var inRawString = false
+        var inChar = false
 
         fun blank(count: Int) {
             repeat(count) { out.append(' ') }
@@ -166,6 +195,26 @@ class ComponentTokenUsageTest {
                     }
                 }
 
+                inChar -> {
+                    when {
+                        current == '\\' && next != null -> {
+                            blank(2)
+                            index += 2
+                        }
+
+                        current == '\'' -> {
+                            blank(1)
+                            inChar = false
+                            index++
+                        }
+
+                        else -> {
+                            appendReplaced(current)
+                            index++
+                        }
+                    }
+                }
+
                 current == '/' && next == '/' -> {
                     inLineComment = true
                     blank(2)
@@ -187,6 +236,12 @@ class ComponentTokenUsageTest {
                 current == '"' -> {
                     blank(1)
                     inString = true
+                    index++
+                }
+
+                current == '\'' -> {
+                    blank(1)
+                    inChar = true
                     index++
                 }
 

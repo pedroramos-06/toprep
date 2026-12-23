@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import app.toprep.R
 import app.toprep.core.design.TopRepRadius
 import app.toprep.core.design.TopRepSpacing
@@ -45,6 +47,83 @@ enum class TopRepButtonStyle {
 private const val DISABLED_CONTAINER_ALPHA = 0.12f
 private const val DISABLED_CONTENT_ALPHA = 0.38f
 
+internal data class TopRepButtonBorder(
+    val color: Color,
+    val disabledColor: Color,
+    val width: Dp,
+)
+
+internal data class TopRepButtonTokens(
+    val containerColor: Color,
+    val contentColor: Color,
+    val disabledContainerColor: Color,
+    val disabledContentColor: Color,
+    val border: TopRepButtonBorder?,
+    val contentHorizontalPadding: Dp,
+    val focusRingColor: Color,
+    val focusRingWidth: Dp,
+)
+
+internal fun topRepButtonTokens(
+    style: TopRepButtonStyle,
+    colors: ColorScheme,
+): TopRepButtonTokens = when (style) {
+    TopRepButtonStyle.Filled -> {
+        buttonTokens(colors, colors.primary, colors.onPrimary)
+    }
+
+    TopRepButtonStyle.Tonal -> {
+        buttonTokens(colors, colors.primaryContainer, colors.onPrimaryContainer)
+    }
+
+    TopRepButtonStyle.Outlined -> {
+        buttonTokens(
+            colors = colors,
+            containerColor = colors.surface,
+            contentColor = colors.primary,
+            border =
+                TopRepButtonBorder(
+                    color = colors.outline,
+                    disabledColor = colors.outline.copy(alpha = DISABLED_CONTENT_ALPHA),
+                    width = TopRepStroke.hairline,
+                ),
+        )
+    }
+
+    TopRepButtonStyle.Text -> {
+        buttonTokens(
+            colors = colors,
+            containerColor = Color.Transparent,
+            contentColor = colors.primary,
+            contentHorizontalPadding = TopRepSpacing.md,
+            disabledContainerColor = Color.Transparent,
+        )
+    }
+
+    TopRepButtonStyle.Destructive -> {
+        buttonTokens(colors, colors.error, colors.onError)
+    }
+}
+
+private fun buttonTokens(
+    colors: ColorScheme,
+    containerColor: Color,
+    contentColor: Color,
+    contentHorizontalPadding: Dp = TopRepSpacing.xl,
+    border: TopRepButtonBorder? = null,
+    disabledContainerColor: Color = colors.onSurface.copy(alpha = DISABLED_CONTAINER_ALPHA),
+    disabledContentColor: Color = colors.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA),
+): TopRepButtonTokens = TopRepButtonTokens(
+    containerColor = containerColor,
+    contentColor = contentColor,
+    disabledContainerColor = disabledContainerColor,
+    disabledContentColor = disabledContentColor,
+    border = border,
+    contentHorizontalPadding = contentHorizontalPadding,
+    focusRingColor = colors.primary,
+    focusRingWidth = TopRepStroke.emphasis,
+)
+
 @Composable
 fun TopRepButton(
     text: String,
@@ -55,6 +134,7 @@ fun TopRepButton(
     loading: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = topRepButtonTokens(style, colors)
     val shape = RoundedCornerShape(TopRepRadius.full)
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -63,26 +143,17 @@ fun TopRepButton(
             .heightIn(min = TopRepSpacing.xxxl)
             .then(
                 if (focused) {
-                    Modifier.border(TopRepStroke.emphasis, colors.primary, shape)
+                    Modifier.border(tokens.focusRingWidth, tokens.focusRingColor, shape)
                 } else {
                     Modifier
                 },
             )
     val contentPadding =
         PaddingValues(
-            horizontal = if (style == TopRepButtonStyle.Text) TopRepSpacing.md else TopRepSpacing.xl,
+            horizontal = tokens.contentHorizontalPadding,
             vertical = TopRepSpacing.sm,
         )
-    val disabledContainer = colors.onSurface.copy(alpha = DISABLED_CONTAINER_ALPHA)
-    val disabledContent = colors.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
-    val contentColor =
-        when (style) {
-            TopRepButtonStyle.Filled -> colors.onPrimary
-            TopRepButtonStyle.Tonal -> colors.onPrimaryContainer
-            TopRepButtonStyle.Outlined, TopRepButtonStyle.Text -> colors.primary
-            TopRepButtonStyle.Destructive -> colors.onError
-        }
-    val indicatorColor = if (enabled) contentColor else disabledContent
+    val indicatorColor = if (enabled) tokens.contentColor else tokens.disabledContentColor
     val handleClick = { if (!loading && enabled) onClick() }
 
     when (style) {
@@ -94,10 +165,10 @@ fun TopRepButton(
                 shape = shape,
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        disabledContainerColor = disabledContainer,
-                        disabledContentColor = disabledContent,
+                        containerColor = tokens.containerColor,
+                        contentColor = tokens.contentColor,
+                        disabledContainerColor = tokens.disabledContainerColor,
+                        disabledContentColor = tokens.disabledContentColor,
                     ),
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
@@ -114,10 +185,10 @@ fun TopRepButton(
                 shape = shape,
                 colors =
                     ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
-                        disabledContainerColor = disabledContainer,
-                        disabledContentColor = disabledContent,
+                        containerColor = tokens.containerColor,
+                        contentColor = tokens.contentColor,
+                        disabledContainerColor = tokens.disabledContainerColor,
+                        disabledContentColor = tokens.disabledContentColor,
                     ),
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
@@ -134,16 +205,18 @@ fun TopRepButton(
                 shape = shape,
                 colors =
                     ButtonDefaults.outlinedButtonColors(
-                        containerColor = colors.surface,
-                        contentColor = colors.primary,
-                        disabledContainerColor = disabledContainer,
-                        disabledContentColor = disabledContent,
+                        containerColor = tokens.containerColor,
+                        contentColor = tokens.contentColor,
+                        disabledContainerColor = tokens.disabledContainerColor,
+                        disabledContentColor = tokens.disabledContentColor,
                     ),
                 border =
-                    BorderStroke(
-                        width = TopRepStroke.hairline,
-                        color = if (enabled) colors.outline else colors.outline.copy(alpha = DISABLED_CONTENT_ALPHA),
-                    ),
+                    tokens.border?.let { border ->
+                        BorderStroke(
+                            width = border.width,
+                            color = if (enabled) border.color else border.disabledColor,
+                        )
+                    },
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
@@ -159,8 +232,10 @@ fun TopRepButton(
                 shape = shape,
                 colors =
                     ButtonDefaults.textButtonColors(
-                        contentColor = colors.primary,
-                        disabledContentColor = disabledContent,
+                        containerColor = tokens.containerColor,
+                        contentColor = tokens.contentColor,
+                        disabledContainerColor = tokens.disabledContainerColor,
+                        disabledContentColor = tokens.disabledContentColor,
                     ),
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
@@ -177,10 +252,10 @@ fun TopRepButton(
                 shape = shape,
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = colors.error,
-                        contentColor = colors.onError,
-                        disabledContainerColor = disabledContainer,
-                        disabledContentColor = disabledContent,
+                        containerColor = tokens.containerColor,
+                        contentColor = tokens.contentColor,
+                        disabledContainerColor = tokens.disabledContainerColor,
+                        disabledContentColor = tokens.disabledContentColor,
                     ),
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
