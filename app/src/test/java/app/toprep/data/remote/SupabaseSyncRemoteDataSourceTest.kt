@@ -364,7 +364,7 @@ class SupabaseSyncRemoteDataSourceTest {
     fun rejectsNonPositivePageSize() {
         val provider =
             SupabaseClientProvider(
-                SupabaseConfig(url = "https://example.supabase.co", anonKey = TEST_ANON_KEY),
+                SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_ANON_KEY),
             )
 
         listOf(0, -1).forEach { size ->
@@ -396,7 +396,7 @@ class SupabaseSyncRemoteDataSourceTest {
         var engineCreated = false
         val provider =
             SupabaseClientProvider(
-                config = SupabaseConfig(url = "", anonKey = ""),
+                config = SupabaseConfig(url = "", publishableKey = ""),
                 httpEngineFactory = {
                     engineCreated = true
                     FakeHttpEngine { StubResponse() }
@@ -406,7 +406,7 @@ class SupabaseSyncRemoteDataSourceTest {
         val expected =
             RemoteResult.Failure(
                 RemoteError.NotConfigured(
-                    listOf(RemoteConfigError.MissingUrl, RemoteConfigError.MissingAnonKey),
+                    listOf(RemoteConfigError.MissingUrl, RemoteConfigError.MissingPublishableKey),
                 ),
             )
 
@@ -572,7 +572,7 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     private fun dataSource(
-        config: SupabaseConfig = SupabaseConfig(url = "https://example.supabase.co", anonKey = TEST_ANON_KEY),
+        config: SupabaseConfig = SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_ANON_KEY),
         pageSize: Int = 1000,
         respond: (RecordedRequest) -> StubResponse,
     ): Pair<SupabaseSyncRemoteDataSource, FakeHttpEngine> {

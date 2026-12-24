@@ -425,7 +425,7 @@ class SyncWorkerTest {
     fun supabaseUserProviderReturnsNullWhenClientIsNotConfigured(): Unit = runBlocking {
         val provider =
             SupabaseSyncUserProvider(
-                SupabaseClientProvider(SupabaseConfig(url = "", anonKey = "")),
+                SupabaseClientProvider(SupabaseConfig(url = "", publishableKey = "")),
             )
 
         assertThat(provider.currentUserId()).isNull()

@@ -51,7 +51,11 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", buildConfigString(localConfigValue("SUPABASE_URL")))
-        buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localConfigValue("SUPABASE_ANON_KEY")))
+        buildConfigField(
+            "String",
+            "SUPABASE_PUBLISHABLE_KEY",
+            buildConfigString(localConfigValue("SUPABASE_PUBLISHABLE_KEY")),
+        )
         buildConfigField(
             "String",
             "GOOGLE_SERVER_CLIENT_ID",

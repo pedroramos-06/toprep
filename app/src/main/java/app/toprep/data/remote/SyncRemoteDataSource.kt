@@ -7,7 +7,7 @@ import java.time.Instant
 sealed interface RemoteConfigError {
     data object MissingUrl : RemoteConfigError
 
-    data object MissingAnonKey : RemoteConfigError
+    data object MissingPublishableKey : RemoteConfigError
 
     data object InvalidUrl : RemoteConfigError
 

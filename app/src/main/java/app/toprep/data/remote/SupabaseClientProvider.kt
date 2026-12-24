@@ -20,11 +20,11 @@ import java.util.Base64
 
 data class SupabaseConfig(
     val url: String,
-    val anonKey: String,
+    val publishableKey: String,
 ) {
     fun normalized(): SupabaseConfig = SupabaseConfig(
         url = url.trim().trimEnd('/'),
-        anonKey = anonKey.trim(),
+        publishableKey = publishableKey.trim(),
     )
 
     fun validationErrors(): List<SupabaseConfigError> {
@@ -35,9 +35,9 @@ data class SupabaseConfig(
         } else if (!isValidUrl(normalized.url)) {
             errors += SupabaseConfigError.InvalidUrl
         }
-        if (normalized.anonKey.isBlank()) {
-            errors += SupabaseConfigError.MissingAnonKey
-        } else if (isServiceRoleKey(normalized.anonKey)) {
+        if (normalized.publishableKey.isBlank()) {
+            errors += SupabaseConfigError.MissingPublishableKey
+        } else if (isServiceRoleKey(normalized.publishableKey)) {
             errors += SupabaseConfigError.ServiceRoleKeyNotAllowed
         }
         return errors
@@ -67,12 +67,12 @@ data class SupabaseConfig(
         return role == "service_role"
     }
 
-    override fun toString(): String = "SupabaseConfig(url=$url, anonKey=<redacted>)"
+    override fun toString(): String = "SupabaseConfig(url=$url, publishableKey=<redacted>)"
 
     companion object {
         fun fromBuildConfig(): SupabaseConfig = SupabaseConfig(
             url = BuildConfig.SUPABASE_URL,
-            anonKey = BuildConfig.SUPABASE_ANON_KEY,
+            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
         )
     }
 }
@@ -80,7 +80,7 @@ data class SupabaseConfig(
 sealed interface SupabaseConfigError {
     data object MissingUrl : SupabaseConfigError
 
-    data object MissingAnonKey : SupabaseConfigError
+    data object MissingPublishableKey : SupabaseConfigError
 
     data object InvalidUrl : SupabaseConfigError
 
@@ -102,9 +102,11 @@ sealed interface SupabaseClientState {
 /**
  * Creates the single Supabase client from local build config.
  *
- * The URL and anon key come from `BuildConfig`, populated from the gitignored local `.env` (or
- * environment) at build time. A service-role key is rejected; logging is disabled so session and
- * ID tokens are never written to logs. Feature/UI code must use a data source, not this client.
+ * The URL and publishable key come from `BuildConfig`, populated from the gitignored local `.env`
+ * (or environment) at build time. A service-role/secret key is rejected; logging is disabled so
+ * session and ID tokens are never written to logs. Auth persists and auto-refreshes sessions, with
+ * `autoLoadFromStorage`, `autoSaveToStorage`, and `alwaysAutoRefresh` enabled. Feature/UI code must
+ * use a data source, not this client.
  */
 class SupabaseClientProvider(
     private val config: SupabaseConfig = SupabaseConfig.fromBuildConfig(),
@@ -131,12 +133,16 @@ private fun createDefaultClient(
     serializer: SupabaseSerializer,
 ): SupabaseClient = createSupabaseClient(
     supabaseUrl = config.url,
-    supabaseKey = config.anonKey,
+    supabaseKey = config.publishableKey,
 ) {
     defaultLogLevel = LogLevel.NONE
     defaultSerializer = serializer
     httpEngine = engine
-    install(Auth)
+    install(Auth) {
+        autoLoadFromStorage = true
+        autoSaveToStorage = true
+        alwaysAutoRefresh = true
+    }
     install(Postgrest)
     install(Storage)
 }
