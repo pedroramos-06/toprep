@@ -3,66 +3,310 @@
 ## Task 3 (4949aa8)
 
 - **N1 [Optional]** `app/build.gradle.kts:122-133` — `classDirectories` hardcodes AGP internal path `intermediates/classes/debug/transformDebugClassesWithAsm` and excludes miss generated Hilt component classes (`TopRepApplication_HiltComponents*`, `DaggerTopRepApplication*`), which pollute the report and its totals (observed in `app/build/reports/jacoco/test/jacocoTestReport.xml`). Suggested fix: use the variant/`artifacts` API or broaden excludes; the hardcoded AGP internal path will break on an AGP internal layout change.
+  - **Decision:** Do — Fragile hardcoded AGP path already distorts coverage; fix via variant/artifacts API.
+  - **Applied:** 4ffddcf
 - **N2 [Nit]** `app/build.gradle.kts:123-126` and `:147-150` — two separate `tasks.withType<Test>().configureEach { ... }` blocks; merge into one.
+  - **Decision:** Do — Small merge of duplicate test config blocks.
+  - **Applied:** 4ffddcf
 - **N3 [Nit]** `build.gradle.kts:1-6` — `buildscript` classpath pins `kotlin-gradle-plugin` and `ksp-gradle-plugin` while the same plugins are also declared in `plugins { alias(...) apply false }`; redundant and risks classpath/plugin version drift. Suggested fix: drop the `buildscript` block.
+  - **Decision:** Do — Removes redundant pins and version-drift risk.
+  - **Applied:** 4ffddcf
 - **N4 [Optional]** `gradle/libs.versions.toml` — `androidx.hilt:hilt-work` is added but `androidx.hilt:hilt-compiler` is absent (needed for `@HiltWorker` in #16); `googleid` from SPEC-foundation's Credential Manager stack is also not in the catalog. Suggested fix: follow-up for #16 / identity work.
+  - **Decision:** Skip — hilt-compiler was added in #16; googleid belongs to the identity module.
 - **N5 [Nit]** `app/src/test/java/app/toprep/MainActivityTest.kt:20` — hard-codes `"TopRep"` instead of reading `R.string.app_name`; a string resource rename will break this test for no behavioral reason. Suggested fix: read `R.string.app_name`.
+  - **Decision:** Do — Tiny test cleanup to use the string resource.
+  - **Applied:** 4ffddcf
 - **N6 [Optional]** `docs/plans/foundation.md:102` — plan asks to document the pinned compile/target SDK and JDK 17 choice at scaffold time; no doc note is included in this change. Suggested fix: record the pinned compile/target SDK and JDK 17 rationale in docs.
+  - **Decision:** Skip — Rationale is already recorded in README.md:33.
 - **N7 [Optional]** `build.gradle.kts:33-41` — the root `jacocoTestReport` relies on the same hardcoded AGP internal path (`app/build/intermediates/classes/debug/transformDebugClassesWithAsm`) already flagged in N1, so an AGP layout change now breaks both reports. Suggested fix: one shared helper/constant or the variant artifacts API. (recurring — candidate for lint/check/test)
+  - **Decision:** Do — Same root cause as N1; fix both with one shared helper.
+  - **Applied:** 4ffddcf
 - **N8 [Optional]** `build.gradle.kts:19` — root applies `jacoco` without `jacoco { toolVersion = libs.versions.jacoco.get() }`; the merge task uses Gradle's bundled JaCoCo version while `:app`/`:domain` write exec data with 0.8.16. Suggested fix: set the same tool version at root for consistency.
+  - **Decision:** Do — Small consistency fix for JaCoCo tool version.
+  - **Applied:** 4ffddcf
 
 ## Task 4 (457d442)
 
 - **N1 [Optional]** `domain/src/test/kotlin/app/toprep/domain/sync/MergeTest.kt:34` — `recordVersionCompareToNormalizesLargeTimestampDifferences` uses `plusSeconds(86_400 * 10)`, but `Instant.compareTo` compares seconds via `Long.compare`, which already returns ±1 for any seconds difference. So this test passes with or without `.coerceIn(-1, 1)` at `RecordVersion.kt:10`. Mutation check: remove `.coerceIn(-1, 1)` → suite stays green, yet two records in the same second differing by milliseconds (e.g. `baseTime.plusMillis(100)` vs `baseTime.plusMillis(500)`) would return the raw nanosecond delta (e.g. `400_000_000`) from `compareTo`, and `resolveMerge`'s `when` (`1`/`-1`/`else`, `MergeOutcome.kt:16-20`) would misclassify them as `NoOp` — exactly the non-normalized case the coerce prevents, and timestamp comparison is at ms precision per spec. Suggested fix: rename/clarify the test and add a same-second sub-second test asserting `compareTo` returns 1/-1 and `resolveMerge` picks the newer record.
+  - **Decision:** Do — Test does not cover the coerceIn behavior it claims; add same-second sub-ms case.
+  - **Applied:** 4ffddcf
 
 ## Task 5 (53b2313)
 
 - **N1 [Optional]** `domain/src/test/kotlin/app/toprep/domain/sync/SyncStateMachineTest.kt:133` and `:334` — `applyPushResultRepeatedFromSameInputIsIdempotent` / `pullRepeatedFromSameInputIsIdempotent` call the same pure function twice with the same input, which can only prove determinism; it would stay green even if retries did not converge. The real convergence check lives in `crashBetweenRpcAndAckRetriesToSameSyncedDecision` (`:144`), which feeds the post-transition state back. Suggested fix: extend these tests to feed the transition's resulting `LocalRecord`/watermark back into a second transition (asserting the second pass emits no duplicate effects), or rename them to "deterministic".
+  - **Decision:** Do — Strengthen idempotency tests to feed resulting state back into the transition.
+  - **Applied:** 4ffddcf
 - **N2 [Optional]** `domain/src/main/kotlin/app/toprep/domain/sync/SyncStateMachine.kt:80-86` — `applyPullPage` duplicates the monotonic-watermark condition already encoded in `SyncWatermarks.withAdvanced` (`Effects.kt:20-30`), and `withAdvanced` is otherwise unused by the state machine. Suggested fix: a shared helper (or have `applyPullPage` accept/return `SyncWatermarks`) to remove two places that must agree on the watermark rule.
+  - **Decision:** Do — Small dedup of the watermark rule in pure code.
+  - **Applied:** 4ffddcf
 - **N3 [Nit]** `domain/src/main/kotlin/app/toprep/domain/sync/SyncStateMachine.kt:64-66` — `MergeOutcome.KeepLocal -> { Unit }` can be `MergeOutcome.KeepLocal -> Unit`.
+  - **Decision:** Do — Tiny simplification.
+  - **Applied:** 48dd37e
 - **N4 [Nit]** `domain/src/test/kotlin/app/toprep/domain/sync/SyncStateMachineTest.kt:62` — `planPushResultForEmptyChecklist` is misnamed: it tests `planPush(emptyList())`, not a `PushResult` or "checklist". Suggested fix: rename to match what it tests.
+  - **Decision:** Do — Tiny test rename to match behavior.
+  - **Applied:** 4ffddcf
 
 ## Task 6 (1cd4140)
 
 - **N1 [Optional]** `DESIGN.md:230` vs `DESIGN.md:434` — Frontmatter `button-outlined` sets `backgroundColor: "{colors.surface}"`, but the Buttons prose says "Outlined: 1dp `outline`, `primary` label, transparent fill." On a card (`surface-container-low`) or elevated surface these differ visibly, and the frontmatter is the token source for #7. Suggested fix: align both on one fill (transparent, or surface) before token generation.
+  - **Decision:** Do — Doc/token drift affects downstream UI implementation.
+  - **Applied:** 9730953
 - **N2 [Optional]** `DESIGN.md:259` / `DESIGN.md:265` vs `DESIGN.md:446` — Frontmatter `record-plate-next` / `record-plate-earned` give a single `padding: "8dp"`, while the Record Plate anatomy specifies "8dp vertical / 12dp horizontal padding". Suggested fix: express both values in the token (e.g. `"8dp 12dp"`) or match the prose to the token so #7/#8 do not diverge.
+  - **Decision:** Do — Doc/token padding mismatch; align before further UI work.
+  - **Applied:** 9730953
 - **N3 [Optional]** `PRODUCT.md:35` — `PRODUCT.md` is unrequested extra scope (likely an impeccable input artifact). If kept, it duplicates spec sources not listed in `AGENTS.md`'s sources-of-truth table, and line 35 ("No logo, app icon, palette, or typeface is committed yet") now sits beside a `DESIGN.md` that proposes palette and typeface pending approval. Suggested fix: clarify "no approved palette/typeface yet" and register the file's role in `AGENTS.md`.
+  - **Decision:** Do — Clarifies unrequested PRODUCT.md role and stale palette wording.
+  - **Applied:** 9730953
 - **N4 [Optional]** `DESIGN.md:467` — SPEC-foundation (`spec/SPEC-foundation.md:15`) specifies the icon family "imported as vector drawables"; DESIGN names Phosphor and bans `material-icons-extended`/UI kits but does not state the vector-drawable/no-icon-library delivery. Suggested fix: add one line to keep #7 aligned with the spec.
+  - **Decision:** Do — One-line alignment with the spec vector-drawable requirement.
+  - **Applied:** 9730953
 
 ## Task 6 (02fa229)
 
 - **N1 [Optional]** `DESIGN.md:446` vs `DESIGN.md:135` and `DESIGN.md:386` — Attempt Strip anatomy says the `NEXT` column weight uses `title-large` `(700)`, but `title-large` is defined in frontmatter as `fontWeight: 600` and the Hierarchy entry repeats "title-large (20sp/26, 600): … NEXT attempt weight." Suggested fix: drop `(700)` or introduce a distinct 700-weight token/rule if the louder NEXT weight is intended so #7/#8 do not have to guess.
+  - **Decision:** Do — Doc/token weight mismatch; align to avoid UI guesswork.
+  - **Applied:** 9730953
 - **N2 [Optional]** `DESIGN.md:393` / `DESIGN.md:396` vs `DESIGN.md:452` — Hierarchy assigns uppercase verdict labels to `label-medium` (line 396 says verdict labels are uppercase), while the Three-Light Verdict anatomy specifies the label in `body-medium` or `title-small` with sentence-case examples ("Set 1 logged", "Good lift", "Missed"). Suggested fix: pick one role and casing for the signature verdict label so the token mapping is unambiguous.
+  - **Decision:** Do — Doc/token verdict label mismatch; pick one role/casing.
+  - **Applied:** 9730953
 - **N3 [Optional]** `PRODUCT.md:1-52` and `AGENTS.md` sources table — `PRODUCT.md` remains an unrequested extra file not listed in `AGENTS.md`'s sources-of-truth table; also `PRODUCT.md:52` still says "No formal accessibility standard is recorded yet," while `DESIGN.md` now records concrete accessibility requirements (WCAG AA contrast, 48dp targets, 200% font scale, TalkBack labels). Suggested fix: if `PRODUCT.md` is kept, register its role in `AGENTS.md` and align line 52.
+  - **Decision:** Do — Same PRODUCT.md cleanup and stale accessibility line.
+  - **Applied:** 9730953
 
 ## Task 7 (dc5888e)
 
 - **N1 [Optional]** `app/src/main/java/app/toprep/core/design/Theme.kt:17` and `:54` — `lightColorScheme()`/`darkColorScheme()` only pass the roles listed in `DESIGN.md` frontmatter; other Material 3 roles (`surfaceTint`, `surfaceBright`, `surfaceDim`, `*Fixed*`) keep library defaults. In Material 3 `surfaceTint` defaults to `primary`, i.e. meet red `#C8102E`, so any `Surface(tonalElevation > 0)` or component still using surface tint would wash red over content, against the Meet-Red Rule (`DESIGN.md:366`) and Flat Sheet Rule (`DESIGN.md:416`). Suggested fix: explicitly set `surfaceTint = surface` (or `surfaceContainer`) in both schemes and decide/record values for `surfaceBright`/`surfaceDim` so baseline purple-family defaults cannot leak in later.
+  - **Decision:** Do — Hidden visual bug: default surfaceTint leaks meet red; set explicitly.
+  - **Applied:** 9730953
 - **N2 [Optional]** `app/src/main/java/app/toprep/core/design/Theme.kt:106` — no `@Preview` composables for light/dark, so the verification step "manual preview check of light and dark theme" has nothing to preview in Android Studio. Suggested fix: add two small previews using `TopRepTheme(darkTheme = false/true)`; `ui-tooling-preview` is already a dependency (`app/build.gradle.kts:88`).
+  - **Decision:** Do — Small theme preview addition for manual verification.
+  - **Applied:** 9730953
 - **N3 [Optional]** `app/src/test/java/app/toprep/core/design/DesignAssetsTest.kt:41-78` — test named `phosphorIconsAreBundledAs24dpVectorDrawables` never asserts the 24dp size (only `> 0`) and never validates path geometry, so F1 passed unnoticed. Suggested fix: assert the 24dp intrinsic size and render each drawable so icon corruption is caught.
+  - **Decision:** Do — Test does not assert its claimed 24dp vector size/rendering.
+  - **Applied:** 9730953
 - **N4 [Nit]** `app/src/test/java/app/toprep/core/design/DesignTokensTest.kt:252` — resolves `../DESIGN.md` from the test working directory and fails if a runner changes `workingDir` or checks out the module alone. Suggested fix: pass the repo root via a Gradle system property or document the assumption.
+  - **Decision:** Do — Small test robustness fix for repo-root resolution.
+  - **Applied:** 9730953
 - **N5 [Nit]** `app/src/main/res/drawable/ic_arrow_left.xml`, `ic_caret_right.xml`, `ic_undo.xml` — directional icons lack `android:autoMirrored="true"`; harmless while layouts are LTR-only, but cheap to add for future RTL safety.
+  - **Decision:** Do — Cheap RTL safety fix.
+  - **Applied:** 9730953
 
 ## Task 7 (ea4a826)
 
 - **N6 [Optional]** `app/src/test/java/app/toprep/core/design/DesignAssetsTest.kt:82-84` — the new render check is a solid improvement, but `intrinsicWidth/Height > 0` still doesn't assert the 24dp size promised by the test name, and `> 16` out of 9216 pixels would pass a glyph that renders only a sliver. Suggested fix: assert `intrinsicWidth/Height == 24.dp` (from resources) and a small coverage floor (e.g. >1–2% of bitmap pixels for filled icons).
+  - **Decision:** Do — Same icon-size/coverage test improvement as Task 7 N3.
+  - **Applied:** (commits 9730953, af442db)
 
 ## Task 8 (08c6817)
 
 - **N1 [Optional]** `app/src/test/java/app/toprep/core/ui/ComponentTokenUsageTest.kt:10-12` — the guard can silently pass vacuously: if neither `File("src/main/java/app/toprep")` nor `File("app/src/main/java/app/toprep")` resolves from the test working directory, `walkTopDown()` yields no `.kt` files and `assertThat(violations).isEmpty()` succeeds having scanned nothing. Suggested fix: assert both directories exist and at least one file was scanned; optionally also flag `.sp` literals and named `Color.*` constants.
+  - **Decision:** Do — Guard can pass vacuously; assert scanned files exist.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N2 [Optional]** `app/src/test/java/app/toprep/core/design/components/ButtonsTest.kt:95-105` — the five style tests only assert label text and click; swapping a branch's composable or colors (e.g., rendering a `Button(primary)` for `Tonal`, changing container color, or removing the 2dp focus ring) keeps the suite green. Suggested fix: a style-to-token assertion (screenshot/`captureToImage` or a token-mapping test per `TopRepButtonStyle`) so style branches are not interchangeable.
+  - **Decision:** Do — Style tests currently cannot distinguish style branches; add token assertions.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N3 [Optional]** `app/src/main/java/app/toprep/core/design/components/Buttons.kt:85` vs `DESIGN.md:363` — DESIGN says loading shows "inline `primary` progress for actions", but the indicator uses the button content color (`onPrimary` on Filled, `primary` on Outlined/Text). Implementation is defensible; suggested fix: clarify `DESIGN.md:363` the way Task 6 did for other doc ambiguities.
+  - **Decision:** Do — Small DESIGN wording alignment with implementation.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N4 [Optional]** `app/src/main/java/app/toprep/core/ui/StateViews.kt:167` / `app/src/main/res/values/strings.xml` — `ErrorState` requires a caller-supplied `retryLabel` but no `action_retry` resource exists, so each future screen will invent its own retry copy. Suggested fix: add an `action_retry` string resource (default or documented convention).
+  - **Decision:** Do — Tiny shared retry string resource convention.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N5 [Optional]** `app/src/main/java/app/toprep/core/design/Tokens.kt:63-66` / `DesignTokensTest.kt:94-106` — the new `TopRepStroke` tokens (`hairline = 1.dp`, `emphasis = 2.dp` per `DESIGN.md:414`) are not asserted by the token-vs-DESIGN test that guards radius/spacing, so they can drift silently.
+  - **Decision:** Do — Add stroke tokens to token-vs-DESIGN guard.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N6 [Nit]** `app/src/test/java/app/toprep/core/design/components/FormControlsTest.kt:67,90` — `selectedLabel = "Selected option"` is never rendered by any component; `assertDoesNotExist()` on `"Selected option"` tests a string that cannot exist. Suggested fix: drop it or assert the menu-closed state/value row instead.
+  - **Decision:** Do — Remove/replace assertion on string that can never render.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N7 [Nit]** `app/src/test/java/app/toprep/core/ui/StateViewsTest.kt:107-108` — `isSameInstanceAs` on `data object` singletons verifies a Kotlin language guarantee, not behavior. Suggested fix: drop the singleton checks or replace with a variant-distinctness assertion.
+  - **Decision:** Do — Replace language-guarantee assertion with behavior check.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N8 [Nit]** `app/src/main/java/app/toprep/core/ui/StateViews.kt:47-59` — `pulse` is read in `LoadingState`'s body, so the composable and three skeleton rows recompose on every animation frame. Suggested fix: pass the `State<Float>`/lambda and read it in the draw phase (`graphicsLayer { alpha }`) to avoid per-frame recomposition.
+  - **Decision:** Do — Small recomposition-per-frame performance fix.
+  - **Applied:** (commits 9730953, af442db, 481531d)
 - **N9 [Optional]** `app/src/main/java/app/toprep/core/ui/UiState.kt:3-15` — extra scope not in issue #8's likely-files list and unused by production code yet (only by `StateViewsTest`). It matches the AGENTS.md convention (`Loading / Empty / Content / Error`), so acceptable; if strict scope is preferred it could move to task #9.
+  - **Decision:** Skip — Accepted convention; moving the file now is churn.
 
 ## Task 9 (e0180d3)
 
 - **N1 [Optional]** `app/src/main/res/values-night/colors.xml:4`, `app/src/main/res/drawable/ic_routines_filled.xml:8`, `app/src/main/res/values/themes.xml:7` — the splash icon is a hardcoded black vector (`#FF000000`) on a dark splash background (`#0E1011` in night mode), making it effectively invisible in dark mode. Compose tints icons, but the platform splash does not. Suggested fix: a light/adaptive splash icon, a `drawable-night` variant, or a tint-appropriate splash resource.
+  - **Decision:** Do — Visible dark-mode splash bug; small resource fix.
+  - **Applied:** 9730953
 - **N2 [Optional]** `app/src/main/java/app/toprep/core/navigation/TopLevelDestination.kt:8` — `val route: Any` erases compile-time route typing. Suggested fix: a shared sealed route interface implemented by the four `@Serializable` routes (or a typed route property) so `navigate(destination.route)` and `hasRoute(destination.route::class)` retain type-safety and mapping cannot drift silently.
+  - **Decision:** Do — Small type-safety improvement for navigation routes.
+  - **Applied:** 9730953
 - **N3 [Optional]** `app/src/test/java/app/toprep/core/navigation/ShellNavigationTest.kt:60-93` — tests verify visible placeholders but never assert tab selection semantics (`assertIsSelected`/`assertIsNotSelected` on the `NavigationBarItem`). Suggested fix: assert selection after each tab click.
+  - **Decision:** Do — Test gap for tab selection semantics.
+  - **Applied:** 9730953
 - **N4 [Optional]** `app/src/test/java/app/toprep/core/navigation/ShellNavigationTest.kt:167-175` — the offline banner placement assertion compares `bannerBounds.top` against the top app bar *title text* bottom rather than the app bar container bottom, so it would not catch the banner overlapping the app bar's lower padding. Suggested fix: measure the app bar bounds (e.g., test tag on the container) or assert against the known 64dp bar bounds.
+  - **Decision:** Do — Test compares wrong bounds; measure app bar container.
+  - **Applied:** 9730953
 - **N5 [Optional]** `app/src/androidTest/` (absent) — `connectedDebugAndroidTest` from the issue's verification list runs no tests because all Compose UI tests are Robolectric tests under `src/test`. Suggested fix: add an instrumented smoke test or record the emulator absence and live evidence plan (deferred to #18).
+  - **Decision:** Skip — Deferred to #18 live-app verification; out of scope here.
+
+## Task 10 (7591fe7)
+
+- **N1 [Optional]** `app/src/test/java/app/toprep/feature/settings/SettingsScreenTest.kt:96-98` — `restartedRepository = SettingsRepository(dataStore)` reuses the same `DataStore` instance, so it is not a restart and adds little beyond the assertion on line 96; the real restart coverage lives in `SettingsRepositoryTest`. Either remove the misleading assertion or reopen a DataStore for the same file (as `SettingsRepositoryTest` does).
+  - **Decision:** Do — Misleading fake restart test; remove or reopen DataStore properly.
+  - **Applied:** 60a4932
+- **N2 [Optional]** `app/src/main/java/app/toprep/feature/settings/SettingsViewModel.kt:50-60` — the ViewModel's `.catch`/retry error path is not tested; `SettingsScreenTest.showsErrorStateAndRetries` only passes a synthetic `SettingsUiState.Error` and never exercises `observeSettings`. A fake/throwing DataStore test would cover Error state, retry recovery, and the F1 fix.
+  - **Decision:** Do — Cover ViewModel catch/retry error path.
+  - **Applied:** 60a4932
+- **N3 [Optional]** `app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt:93-97` — selection maps localized display labels back to `RepStyle` via `firstOrNull { optionLabel == label }`. This works today but couples behavior to label uniqueness and silently drops selection if labels ever collide or change. Prefer passing typed options/indices to the selector or resolving by `RepStyle.entries` index.
+  - **Decision:** Do — Typed selection avoids coupling to localized labels.
+  - **Applied:** 60a4932
+- **N4 [Optional]** `app/src/main/java/app/toprep/di/SettingsModule.kt:25-27` — add a `ReplaceFileCorruptionHandler { emptyPreferences() }` (or equivalent recovery) so a corrupted settings file does not make the Settings screen permanently enter Error on every retry. Also consider passing an explicit `scope` for testability/lifecycle consistency.
+  - **Decision:** Do — Add corruption handler and explicit scope for robustness.
+  - **Applied:** 60a4932
+- **N5 [Optional]** `app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt:51-59` — `ErrorState` receives `modifier.fillMaxSize().padding(...)`; since `ErrorState` applies the modifier to its `Surface`, the error card stretches over the whole viewport. Consider a top-aligned/wrap-height container so `ErrorState` retains its card shape.
+  - **Decision:** Do — Small UI fix so error card does not stretch full viewport.
+  - **Applied:** 60a4932
+- **N6 [Optional]** `app/src/test/java/app/toprep/core/navigation/ShellNavigationTest.kt:174-187` — the new default-content test covers Routines/History/Exercises but skips Settings, so the wiring `TopLevelDestination.Settings -> SettingsScreenRoute` (`TopRepNavHost.kt:34`) is not tested through the shell. A regression back to a placeholder would pass all shell tests; consider a test seam or Hilt-enabled shell test covering the Settings tab.
+  - **Decision:** Do — Add shell test coverage for Settings wiring.
+  - **Applied:** 60a4932
+- **N7 [Optional]** `scripts/check-coverage.mjs:139,151` — unrelated tooling fix bundled into the feature commit; commit message explains it, but confirm the new behavior is intended: a self-closing `<sourcefile name="..."/>` now yields an empty line map, so changed lines in such a file contribute 0 to `totalLines` instead of being counted uncovered. Consider isolating this in its own commit with a test/fixture.
+  - **Decision:** Skip — No JS test harness; history split is churn and behavior is verified by real coverage output.
+
+## Task 11 (d8d11df)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/local/Entities.kt:8` — `SyncState` duplicates `app.toprep.domain.sync.LocalSyncState` (`PENDING`/`SYNCED`), the enum the sync state machine already uses (`domain/.../sync/Effects.kt:5`). Two enums with the same values mean Task 12/15's repository/adapter must convert between them and they can drift. Consider reusing `LocalSyncState` directly in the entities (the `:app` module already depends on `:domain`); decoupling the persistence layer is also defensible, so this is optional.
+  - **Decision:** Do — Eliminate duplicate sync-state enum drift risk.
+  - **Applied:** 976c054
+- **N2 [Optional]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseTest.kt:169` — the session tombstone test only asserts `deleted_at` and that active reads exclude the row, unlike the custom/routine tests which also assert `updated_at`, `updated_by`, and `sync_state = PENDING`. Mutation check: removing `sync_state = 'PENDING'` or `updated_at = :deletedAt` from `SessionDao.markTombstone` (`AggregateDao.kt:75-81`) would leave the suite green because `syncStateQueriesAreScopedPerKindAndIncludeTombstones` seeds tombstoned rows directly rather than via `markTombstone`. Add the same three assertions as the custom-exercise test.
+  - **Decision:** Do — Add missing session tombstone assertions.
+  - **Applied:** 976c054
+- **N3 [Nit]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseTest.kt:63` — `assertThat(original.syncState).isEqualTo(SyncState.PENDING)` asserts the Kotlin default property value rather than anything persisted; the following `activeById` equality already exercises the stored value, so this line adds noise.
+  - **Decision:** Do — Remove noise assertion.
+  - **Applied:** 976c054
+
+## Task 12 (c81cb2d)
+
+- **N1 [Optional]** `app/src/test/java/app/toprep/data/local/AggregateRepositoryTest.kt:237,283` — the names promise "WithoutWriting"/"WithoutPersisting", but neither test asserts the DB stayed clean for the operation in question. In `missingDocumentsReturnNotFoundWithoutWriting` only `getActive` (which hides tombstones) is checked; in `blankDeviceIdFailsWritesWithoutPersisting` the blank `create` result is checked but the table is never inspected for an inserted row. Suggested fix: assert `syncStateDao().customExercisesInState(SyncState.PENDING)` (or `byIdIncludingDeleted(missingId) == null`) is empty in both places. Evidence/mutation: in `AggregateRepositoryImpl.kt:88-101`, moving the `deviceId.isBlank()` check after `upsert(document)` would leave `blankDeviceIdFailsWritesWithoutPersisting` green.
+  - **Decision:** Do — Tests do not assert the no-write behavior in their names.
+  - **Applied:** 976c054
+- **N2 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:173,244` — the three `when (kind)` dispatchers (`activeDocument`, `documentIncludingDeleted`, `upsert`, `markTombstone`) and the six entity↔document mappers are verbatim copies differing only in type names. Not a correctness risk today because exhaustive `when` forces updates when a kind is added, but Task 15 will need the same conversions; consider a small per-kind adapter (or an `AggregateEntity` interface) to keep conversion/dispatch in one place.
+  - **Decision:** Do — Recurring with Task 15 N3: extract shared per-kind mapper/adapter.
+  - **Applied:** 976c054
+- **N3 [Nit]** `app/src/main/java/app/toprep/data/local/AggregateRepository.kt:53-56` — the KDoc says "Every write stamps `updated_at`, `updated_by`, and `sync_state = PENDING`", while repeated `delete` on an existing tombstone intentionally returns the stored tombstone untouched (`AggregateRepositoryImpl.kt:143-145`; asserted by `deleteIsIdempotentAndKeepsTheOriginalTombstoneVersion`). Documenting that idempotent-delete rule on `delete` would make the contract explicit for feature modules.
+  - **Decision:** Do — Document idempotent delete contract.
+  - **Applied:** 976c054
+- **N4 [Nit]** `app/src/test/java/app/toprep/data/local/AggregateRepositoryTest.kt:94` — `created.updatedAt.toEpochMilli()` equals `expectedTimestamp.toEpochMilli()` is tautological after the preceding `isEqualTo(expectedTimestamp)`; the Instant equality already proves millisecond truncation.
+  - **Decision:** Do — Remove tautological assertion.
+  - **Applied:** 976c054
+
+## Task 13 (4d97bee)
+
+- **N1 [Optional]** `docs/verification/foundation-rls.md:35` — the sentence says "No service-role key, JWT secret, project ref, or other secret is committed", but the same file commits the project ref `devleqglmwmucuyoomfj` at lines 7, 41 and 355. The ref is intentionally recorded per the setup prerequisite, so reword the sentence (drop "project ref") to keep the verification claim accurate.
+  - **Decision:** Do — Correct verification note wording.
+  - **Applied:** 6751b58
+- **N2 [Optional]** `docs/verification/foundation-rls.md:54-66,119-140` — the committed isolation script uses `USER_A`/`USER_B` placeholders and bare failing statements inside savepoints, while the evidence says the actual run used PL/pgSQL exception blocks. Committing the exact executed scripts (or a runnable SQL file) would make the recorded evidence reproducible as written.
+  - **Decision:** Do — Commit exact runnable isolation SQL for reproducibility.
+  - **Applied:** 6751b58
+
+## Task 14 (87f84f6)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/remote/SupabaseSyncRemoteDataSource.kt:35-44,76-85` — the `Ready`/`NotConfigured` client-resolution `when` is duplicated verbatim in `push` and `pull`. Extract a small private helper (e.g. returning `RemoteResult<SupabaseClient>` or nullable + early failure) so the two paths cannot diverge.
+  - **Decision:** Do — Extract shared client-resolution helper.
+  - **Applied:** bcf442c
+- **N2 [Optional]** `app/src/main/java/app/toprep/data/remote/SupabaseSyncRemoteDataSource.kt:59,140-143` — `push` sends `record.version.updatedAt.toString()` untruncated, while `parseInstant` truncates remote timestamps to milliseconds. For a non-ms input (e.g. nanoseconds), the server's rounded microsecond value decodes back to a smaller ms value, so `applyPushResult` (`SyncStateMachine.kt:26-46`) can classify the canonical row as `KeepLocal` and re-push indefinitely. The local repository stamps ms (`AggregateRepositoryImpl.kt:171`), so the normal path is safe; truncate to ms on push (or validate) to make the boundary self-contained.
+  - **Decision:** Do — Truncate/validate timestamp at push boundary.
+  - **Applied:** bcf442c
+- **N3 [Optional]** `app/src/main/java/app/toprep/data/remote/SyncRemoteDataSource.kt:22-28` / `SupabaseSyncRemoteDataSource.kt:27-28,114-119` — the KDoc promises failures "without exposing response bodies or tokens", but `NetworkFailure(cause)` and `MalformedResponse(cause)` are data classes whose `toString()` includes the raw exception message; kotlinx.serialization's `SerializationException` message can include a snippet of the response JSON input. The redaction test (`SupabaseSyncRemoteDataSourceTest.kt:263-279`) only covers the `RestException` path where the message is discarded. Consider overriding `toString()` to redact the cause or dropping the cause from the error type (and/or softening the KDoc).
+  - **Decision:** Do — Prevent error toString from exposing cause/response snippets.
+  - **Applied:** bcf442c
+- **N4 [Optional]** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt` — three untested branches: (a) 403 → `Unauthorized` — mutating `||` to `&&` at `SupabaseSyncRemoteDataSource.kt:106` leaves the suite green; (b) `toSyncRecord` malformed-row throw at `SupabaseSyncRemoteDataSource.kt:123-125` (blank `id`/`user_id`/`updated_by`) is never executed; (c) `push` validation of blank `deviceId` and `schemaVersion <= 0` (`:45`) is only exercised via blank `id`. Add one test per branch.
+  - **Decision:** Do — Add tests for 403, malformed row, and payload validation branches.
+  - **Applied:** (commits bcf442c, 4375b3a)
+- **N5 [Optional]** `app/src/main/AndroidManifest.xml:1-21` — no `android.permission.INTERNET` is declared by the app. Today it is granted transitively by OkHttp's AAR manifest (`~/.gradle/caches/.../transformed/okhttp/AndroidManifest.xml:8`, pulled in via `ktor-client-okhttp`/`coil-network-okhttp`), so networking works, but swapping engines would silently break every Supabase call. Declare the permission explicitly in the app manifest.
+  - **Decision:** Skip — INTERNET permission is already declared in the #16 manifest changes.
+- **N6 [Nit]** `app/src/test/java/app/toprep/testing/AndroidStartup.kt:16-23` and `SupabaseSyncRemoteDataSourceTest.kt:450-459` — both reach into library internals by reflection (`Class.forName("...SupabaseInitializer")`, `KtorCallContextElement.getCallContext`). Works with the pinned versions but is brittle across supabase-kt/Ktor upgrades; a comment naming the pinned versions or a direct import where public would help.
+  - **Decision:** Do — Add pinned-version comment or public import for reflection use.
+  - **Applied:** bcf442c
+- **N7 [Optional]** `app/src/main/java/app/toprep/data/remote/SyncRemoteDataSource.kt:8-10` — `RemoteError.NotConfigured` carries `List<SupabaseConfigError>`, coupling the provider-neutral remote contract to a Supabase-specific type. Consider a neutral config-error type (or keeping `SupabaseConfigError` referenced only from the Supabase implementation) so a fake data source in #15 doesn't depend on Supabase naming.
+  - **Decision:** Do — Decouple remote contract from Supabase config type.
+  - **Applied:** bcf442c
+- **N8 [Nit]** `.gitleaks.toml:12` — the allowlist `(^|.*/)build/.*` exempts any `build/` directory at any depth. Low risk since `.gitignore` covers `build/`, but narrowing it to generated outputs (e.g. `app/build/generated/.*`) would keep the scanner surface tighter.
+  - **Decision:** Do — Narrow build allowlist together with N10.
+  - **Applied:** 3e219d7
+
+## Task 14 (6449144)
+
+- **N9 [Optional]** `app/src/main/java/app/toprep/data/remote/SupabaseSyncRemoteDataSource.kt:114-117` — the paging loop stops on `page.size < pageSize`. That is correct only when the server's row cap is at least `pageSize`; if the hosted project's PostgREST `max-rows` is configured below `pageSize` (or `pageSize` is overridden larger), every page comes back short and the loop breaks after page 1, reintroducing the skip F1 fixed. Looping until `page.isEmpty()` (still advancing `offset += page.size`) is independent of the server cap. Also `init { require(pageSize > 0) }` (`:38-40`) has no test; a one-line test would cover it.
+  - **Decision:** Do — Hidden paging correctness bug; loop until empty and test validation.
+  - **Applied:** (commits 9c8fa95, 4375b3a)
+- **N10 [Optional]** `package.json:7` / `.gitleaks.toml` — `gitleaks dir .` walks the filesystem and does not honor `.gitignore`, so the gitignored local `.env` containing the public publishable key (`sb_publishable_...`) trips `generic-api-key` on every `check:fast`/commit/push; commits and pushes have worked around it by temporarily moving `.env` aside. Suggested fix (agreed with user): add a scoped ignore/allowlist so the gitignored local `.env` (and/or publishable-key pattern) does not trip the secret scan while tracked files remain scanned; add a check/fixture proving a leaked secret in a tracked file is still caught.
+  - **Decision:** Do — User-approved scoped ignore for gitignored .env publishable key plus fixture.
+  - **Applied:** 3e219d7
+
+## Task 15 (fcd6a06)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncEngine.kt:199-201` — pull performs one `localStore.localRecord(kind, id)` query per remote row (N+1). `SupabaseSyncRemoteDataSource` pages up to 1000 rows per kind, so a pull can issue 1000+ individual SELECTs. Add a batched `localRecords(kind: AggregateKind)` (or `localRecords(kind, ids)`) to `SyncLocalStore` and query once per kind.
+  - **Decision:** Do — Batch local lookup to avoid N+1 queries.
+  - **Applied:** 177ac7a
+- **N2 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncLocalStore.kt:44-53` — `allLocalRecords()` executes six queries (three tables × two states) and then re-sorts with the same key `planPush` already sorts by (`SyncStateMachine.kt:8`). Consider one query per kind (or a dedicated pending query) and dropping the duplicate sort.
+  - **Decision:** Do — Reduce query count and duplicate sorting with N1.
+  - **Applied:** 177ac7a
+- **N3 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncLocalStore.kt:108-187` — the six per-kind mappers duplicate the entity↔model mappings in `AggregateRepositoryImpl.kt:244-311` (Task 12 N2 already anticipated this: "Task 15 will need the same conversions; consider a small per-kind adapter"). Extracting a shared per-kind mapper would keep the conversion in one place.
+  - **Decision:** Do — Recurring with Task 12 N2: share per-kind mapper.
+  - **Applied:** 976c054
+- **N4 [Optional]** `app/src/test/java/app/toprep/data/sync/SyncEngineTest.kt` — branch gaps: `executePush`'s canonical `kind` mismatch (`SyncEngine.kt:163`) is not tested (only id mismatch), and failures of `AdvanceWatermark` / `OverwriteLocal` effects are not tested (only `MarkSynced`, `InsertLocal`, and `allLocalRecords`/`localRecord`/watermark-read failures). One test per branch would close them.
+  - **Decision:** Do — Add missing branch tests.
+  - **Applied:** (commits 177ac7a, c300251)
+- **N5 [Nit]** `app/src/main/java/app/toprep/data/sync/SyncEngine.kt:168-173` — the adapter infers `PushResult.Accepted`/`Rejected` from `canonical.version == record.version`, but `applyPushResult` (`SyncStateMachine.kt:19-48`) ignores the subtype and compares versions itself, so this is a decision made outside `:domain/sync` that currently has no effect. Either let the pure state machine consume the response/canonical directly or drop the dead split.
+  - **Decision:** Do — Remove dead decision split outside pure module.
+  - **Applied:** 177ac7a
+
+## Task 15 (3e07352)
+
+- **N6 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncEffectApplier.kt:66-71,84-88` (invoked from `SyncEngine.kt:169-171,261-263` inside `RoomSyncLocalStore.mutate`, `SyncLocalStore.kt:91-107`) — `userIdProvider()` now suspends *inside* the Room transaction when a `Save` decision is taken; previously it ran before the write. If the provider performs a session/network refresh or touches a lock also needed by a local write, it holds Room's serialized transaction executor and can late-block or deadlock concurrent `AggregateRepositoryImpl` transactions. Suggested fix: resolve the user id before entering `mutate` and pass it into `decidePush`/`decidePullRecord` (or resolve it at the start of each sync operation).
+  - **Decision:** Do — Recurring with Task 16 N4: resolve userId before entering Room transaction.
+  - **Applied:** 177ac7a
+- **N7 [Nit]** `app/src/main/java/app/toprep/data/sync/SyncEffectApplier.kt:45-52` — `decidePullRecord` reuses `applyPullPage` with a fabricated `currentWatermark = null` and then filters out `AdvanceWatermark`, computing a throwaway watermark per row and relying on effect ordering. A small per-record domain helper (or having `applyPullPage` expose the record effect) would express the single-row merge directly.
+  - **Decision:** Do — Small per-record helper to remove throwaway watermark computation.
+  - **Applied:** 177ac7a
+
+## Task 16 (8e183d9)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncStatusMonitor.kt:18-20` — `ConnectivityMonitor` is declared and implemented by `AndroidConnectivityMonitor` but never consumed as a type; `SyncStatusMonitor` takes raw `Flow<Boolean>` and `SyncModule` constructs `AndroidConnectivityMonitor` directly. Either make `SyncStatusMonitor` accept `ConnectivityMonitor.isOnline()` or delete the interface to avoid an unused abstraction.
+  - **Decision:** Do — Wire or remove unused ConnectivityMonitor abstraction.
+  - **Applied:** 177ac7a
+- **N2 [Optional]** `app/src/test/java/app/toprep/data/sync/SyncWorkerTest.kt:341-416` — the `observeHasPending` tests cover `routines` and `sessions` but never seed a `custom_exercises` row (nor assert it alone flips the flag). Mutation check: deleting the `custom_exercises` clause at `SyncStateDao.kt:23` leaves the suite green. Also `pendingQueryIncludesPendingTombstonesAcrossEveryAggregateKind` only seeds a session. Add a pending/tombstone row per kind (or a parameterized test).
+  - **Decision:** Do — Add pending/tombstone coverage for all aggregate kinds.
+  - **Applied:** 177ac7a
+- **N3 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncStatusMonitor.kt:26-66` — `AndroidConnectivityMonitor` has no test: callback registration/unregistration, initial emission, `onAvailable`/`onLost`/`onCapabilitiesChanged`, and the null-ConnectivityManager branch are unexecuted, leaving roughly 25 changed executable lines uncovered against the ≥80% changed-line gate (`CONSTRAINTS.md:26`). A Robolectric test with shadow connectivity (or an injected fake `ConnectivityManager`) would cover it.
+  - **Decision:** Do — Add tests for AndroidConnectivityMonitor branches/coverage.
+  - **Applied:** 177ac7a
+- **N4 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncWorker.kt:65-73` + `app/src/main/java/app/toprep/di/SyncModule.kt:71-73` — user id is resolved twice: once in the worker, then again inside `SyncEngine`'s `userIdProvider` for pull `Save` decisions, which runs inside `RoomSyncLocalStore.mutate`'s transaction. With `SupabaseSyncUserProvider.currentUserId()` suspending on `auth.awaitInitialization()`, this continues Task 15 N6's concern of suspending auth work inside Room's serialized transaction. Passing the worker's resolved id through would remove the duplicate lookup and the transaction risk.
+  - **Decision:** Do — Recurring with Task 15 N6: pass resolved userId through.
+  - **Applied:** 177ac7a
+- **N5 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:10-17` — there is no trigger for local writes, so a write made while online-after-a-completed-sync (offline → write → online) will not schedule a new job and stays `PENDING` until the next app start or sign-in trigger. This matches the task's stated trigger list (app start/sign-in), so not blocking; feature modules that write aggregates will need to call the scheduler/trigger hook (or the banner's "back online drains queue" only holds while an app-start job is still queued).
+  - **Decision:** Skip — Outside #16 trigger list; write-time scheduling belongs to first feature-module write path.
+- **N6 [Nit]** `app/src/main/java/app/toprep/data/local/SyncStateDao.kt:23-25` — `observeHasPending` hardcodes `'PENDING'` while sibling queries bind the `SyncState` enum parameter; binding `:state` would keep the query aligned with the enum type.
+  - **Decision:** Do — Bind enum parameter instead of hardcoded PENDING.
+  - **Applied:** 976c054
+- **N7 [Nit]** `app/src/test/java/app/toprep/data/sync/SyncWorkerTest.kt:49` — fully qualified `androidx.work.testing.TestDriver` instead of an import; minor consistency with the rest of the file.
+  - **Decision:** Do — Standardize TestDriver import.
+  - **Applied:** 177ac7a
+
+## Checkpoint 21 follow-up (9c8fa95)
+
+- **N1 [Optional]** `.gitleaks.toml:16-18` — the `.env` allowlist regex `(^|/)\.env$` matches a `.env` file at any depth (including a tracked `subdir/.env` or force-added root `.env`), while the comment says "only that root local env file". Narrow to `^\.env$` and add a fixture such as `nested/.env` (leaked) to keep the scope enforced; consider allowlisting the publishable-key pattern instead of the whole path if tracked `.env` leaks should also be caught.
+  - **Decision:** Do — Narrow .env allowlist to root local file and prove nested/tracked .env still caught.
+  - **Applied:** 1cde741
+- **N2 [Optional]** `docs/verification/foundation-rls.md:55-59,116-117` — the diff leaves a duplicate `## Two-user isolation and sync protocol checks` heading with a dangling empty `### Setup`, and the evidence rows still say `.env` was "moved aside during scan and restored", contradicting the new allowlist wording at `:31-34`. Clean up the heading and update/mark the historical evidence rows.
+  - **Decision:** Do — Remove duplicate heading and stale moved-aside wording.
+  - **Applied:** f9b9f5d
+- **N3 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:119-138` — `localRecords` now loads every row of the kind (`allCustomExercises()`/`allRoutines()`/`allSessions()`) and filters in memory on each pull page. Chunk ids into `IN` queries (e.g. batches of 500) to avoid SQLite's 999-variable limit without a full-table scan per pull; also add a `RoomSyncLocalStore`/mapper test for `localRecords` (empty set, tombstones, each kind), and assert the unused `FakeSyncLocalStore.localRecordsCalls`/`localRecordsKinds` counters to prove the N+1 removal.
+  - **Decision:** Do — Chunk localRecords queries and add coverage/counter assertions.
+  - **Applied:** 4212e25
+- **N4 [Optional]** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt` — the N2 timestamp truncation and N3 `toString` redaction fixes have no direct tests: add a sub-millisecond `Instant` push asserting `p_updated_at` truncates to ms, and `toString()` assertions for `NetworkFailure`/`MalformedResponse` containing a token. Also rename `pullPagesThroughOrderedResultsUntilShortPage` (`:203`) since the loop now runs until empty.
+  - **Decision:** Do — Add truncation/redaction tests and rename test to match behavior.
+  - **Applied:** 0553d3e
+- **N5 [Nit]** `app/src/main/java/app/toprep/data/sync/SyncStateMachine.kt:85-87` — `planPullRecord` reintroduces a block body for a single expression (`MergeOutcome.KeepLocal -> { null }` instead of `-> null`), undoing the Task 5 N3 simplification style; its KDoc (`:75-78`) also says `null` means "already in sync", though it is also returned when the local row is newer and pending. `AggregateDbAssertions.kt:32` `assertStoredIds` is unused dead code.
+  - **Decision:** Do — Tiny style/KDoc cleanup and remove unused helper.
+  - **Applied:** 297ba2e
+
+## Checkpoint 21 follow-up 2 (e3ef15c)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:127-148` — the `when (kind)` dispatch is re-evaluated for every batch inside `ids.chunked(...).forEach`. Dispatching once to a `suspend (List<String>) -> List<LocalRecord>` (or per-kind query lambda) before `buildMap` would make the batching loop read as a single generic query-and-merge instead of repeating the three kind arms. Not required; the current code is correct.
+  - **Decision:** Do — Dispatch per-kind query once before the batch loop; small readability fix with no behavior change.
+  - **Applied:** d7d2f0d

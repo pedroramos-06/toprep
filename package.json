@@ -4,7 +4,7 @@
   "description": "TopRep constraint checks (Kotlin/Android app lives under :app and :domain; no npm deps).",
   "scripts": {
     "check:floor": "node scripts/floor-guard.mjs",
-    "check:secrets": "gitleaks dir . --redact --no-banner",
+    "check:secrets": "gitleaks dir . --redact --no-banner && node scripts/check-secrets-fixture.mjs",
     "check:types": "node scripts/check-android.mjs types",
     "check:lint": "node scripts/check-android.mjs lint",
     "check:tests": "node scripts/check-android.mjs tests",

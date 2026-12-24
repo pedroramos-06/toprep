@@ -107,7 +107,7 @@ fun TopRepSelector(
     title: String,
     selectedOption: String,
     options: List<String>,
-    onOptionSelected: (String) -> Unit,
+    onOptionSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
 ) {
@@ -125,7 +125,7 @@ fun TopRepSelector(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            options.forEach { option ->
+            options.forEachIndexed { index, option ->
                 val isSelected = option == selectedOption
                 DropdownMenuItem(
                     text = {
@@ -153,7 +153,7 @@ fun TopRepSelector(
                         ),
                     onClick = {
                         expanded = false
-                        onOptionSelected(option)
+                        onOptionSelected(index)
                     },
                 )
             }

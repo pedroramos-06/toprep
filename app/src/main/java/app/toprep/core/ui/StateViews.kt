@@ -26,6 +26,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,8 @@ import app.toprep.core.design.components.TopRepButtonStyle
 private const val LOADING_SKELETON_ROWS = 3
 private const val LOADING_MIN_ALPHA = 0.55f
 private const val LOADING_PULSE_MILLIS = 800
+
+internal const val ERROR_STATE_TEST_TAG = "errorState"
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
@@ -172,7 +175,7 @@ fun ErrorState(
     val resolvedRetryLabel = retryLabel ?: stringResource(R.string.action_retry)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag(ERROR_STATE_TEST_TAG),
         color = colors.errorContainer,
         contentColor = colors.onErrorContainer,
         shape = RoundedCornerShape(TopRepRadius.md),
