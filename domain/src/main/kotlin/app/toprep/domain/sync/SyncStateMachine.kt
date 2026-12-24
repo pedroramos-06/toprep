@@ -73,8 +73,9 @@ fun applyPullPage(
 }
 
 /**
- * Plans the local effect for a single remote row during pull. Returns `null` when the current
- * local row is already in sync with the remote row and needs no write.
+ * Plans the local effect for a single remote row during pull. Returns `null` when no local write
+ * is needed: the local row is already in sync with the remote row, or its version is newer
+ * (including a pending local edit).
  */
 fun planPullRecord(
     local: LocalRecord?,

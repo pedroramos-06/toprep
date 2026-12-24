@@ -28,11 +28,3 @@ internal suspend fun TopRepDatabase.assertStoredState(
     val actual = LocalSyncState.entries.firstOrNull { state -> id in rowsInState(kind, state) }
     assertWithMessage("$kind/$id stored sync_state").that(actual).isEqualTo(expected)
 }
-
-internal suspend fun TopRepDatabase.assertStoredIds(
-    kind: AggregateKind,
-    state: LocalSyncState,
-    vararg expectedIds: String,
-) {
-    assertWithMessage("$kind rows in $state").that(rowsInState(kind, state)).containsExactlyElementsIn(expectedIds)
-}
