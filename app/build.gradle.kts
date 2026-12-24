@@ -14,6 +14,25 @@ plugins {
     jacoco
 }
 
+fun localConfigValue(name: String): String {
+    val candidates = listOf(rootProject.file(".env"), rootProject.file("local.properties"))
+    for (candidate in candidates) {
+        if (!candidate.isFile) continue
+        val line =
+            candidate
+                .readLines()
+                .asSequence()
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("$name=") }
+                ?: continue
+        val value = line.substringAfter("=").trim().trim('"', '\'')
+        if (value.isNotEmpty()) return value
+    }
+    return System.getenv(name).orEmpty()
+}
+
+fun buildConfigString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "app.toprep"
     compileSdk {
@@ -31,6 +50,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(localConfigValue("SUPABASE_URL")))
+        buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localConfigValue("SUPABASE_ANON_KEY")))
     }
 
     buildTypes {
@@ -47,6 +68,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

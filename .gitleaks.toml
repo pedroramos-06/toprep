@@ -1,0 +1,12 @@
+title = "TopRep gitleaks config"
+
+[extend]
+useDefault = true
+
+# Generated Gradle build outputs are gitignored and never committed. The app
+# reads SUPABASE_URL/SUPABASE_ANON_KEY from the local (gitignored) .env at build
+# time, so the generated BuildConfig carries them locally. Tracked sources and
+# local config such as .env remain scanned.
+[[allowlists]]
+description = "Generated Gradle build outputs"
+paths = ['''(^|.*/)build/.*''']
