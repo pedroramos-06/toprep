@@ -3,10 +3,16 @@ title = "TopRep gitleaks config"
 [extend]
 useDefault = true
 
-# Generated Gradle build outputs are gitignored and never committed. The app
-# reads SUPABASE_URL/SUPABASE_ANON_KEY from the local (gitignored) .env at build
-# time, so the generated BuildConfig carries them locally. Tracked sources and
-# local config such as .env remain scanned.
+# Generated Gradle BuildConfig carries the local Supabase URL/key read from the
+# gitignored .env at build time. Limit the allowlist to generated outputs so a
+# stray build/ directory in tracked sources is still scanned.
 [[allowlists]]
 description = "Generated Gradle build outputs"
-paths = ['''(^|.*/)build/.*''']
+paths = ['''^app/build/generated/.*''']
+
+# The local Supabase config lives in the gitignored .env file, which
+# `gitleaks dir .` still walks because it does not honor .gitignore. Allowlist
+# only that root local env file; tracked files remain scanned.
+[[allowlists]]
+description = "Gitignored local .env file"
+paths = ['''(^|/)\.env$''']
