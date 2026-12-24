@@ -175,6 +175,7 @@
   - **Decision:** Do — Add missing session tombstone assertions.
   - **Applied:** 976c054
 - **N3 [Nit]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseTest.kt:63` — `assertThat(original.syncState).isEqualTo(SyncState.PENDING)` asserts the Kotlin default property value rather than anything persisted; the following `activeById` equality already exercises the stored value, so this line adds noise.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
   - **Decision:** Do — Remove noise assertion.
   - **Applied:** 976c054
 
@@ -184,12 +185,14 @@
   - **Decision:** Do — Tests do not assert the no-write behavior in their names.
   - **Applied:** 976c054
 - **N2 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:173,244` — the three `when (kind)` dispatchers (`activeDocument`, `documentIncludingDeleted`, `upsert`, `markTombstone`) and the six entity↔document mappers are verbatim copies differing only in type names. Not a correctness risk today because exhaustive `when` forces updates when a kind is added, but Task 15 will need the same conversions; consider a small per-kind adapter (or an `AggregateEntity` interface) to keep conversion/dispatch in one place.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
   - **Decision:** Do — Recurring with Task 15 N3: extract shared per-kind mapper/adapter.
   - **Applied:** 976c054
 - **N3 [Nit]** `app/src/main/java/app/toprep/data/local/AggregateRepository.kt:53-56` — the KDoc says "Every write stamps `updated_at`, `updated_by`, and `sync_state = PENDING`", while repeated `delete` on an existing tombstone intentionally returns the stored tombstone untouched (`AggregateRepositoryImpl.kt:143-145`; asserted by `deleteIsIdempotentAndKeepsTheOriginalTombstoneVersion`). Documenting that idempotent-delete rule on `delete` would make the contract explicit for feature modules.
   - **Decision:** Do — Document idempotent delete contract.
   - **Applied:** 976c054
 - **N4 [Nit]** `app/src/test/java/app/toprep/data/local/AggregateRepositoryTest.kt:94` — `created.updatedAt.toEpochMilli()` equals `expectedTimestamp.toEpochMilli()` is tautological after the preceding `isEqualTo(expectedTimestamp)`; the Instant equality already proves millisecond truncation.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
   - **Decision:** Do — Remove tautological assertion.
   - **Applied:** 976c054
 
@@ -246,6 +249,7 @@
   - **Decision:** Do — Reduce query count and duplicate sorting with N1.
   - **Applied:** 177ac7a
 - **N3 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncLocalStore.kt:108-187` — the six per-kind mappers duplicate the entity↔model mappings in `AggregateRepositoryImpl.kt:244-311` (Task 12 N2 already anticipated this: "Task 15 will need the same conversions; consider a small per-kind adapter"). Extracting a shared per-kind mapper would keep the conversion in one place.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
   - **Decision:** Do — Recurring with Task 12 N2: share per-kind mapper.
   - **Applied:** 976c054
 - **N4 [Optional]** `app/src/test/java/app/toprep/data/sync/SyncEngineTest.kt` — branch gaps: `executePush`'s canonical `kind` mismatch (`SyncEngine.kt:163`) is not tested (only id mismatch), and failures of `AdvanceWatermark` / `OverwriteLocal` effects are not tested (only `MarkSynced`, `InsertLocal`, and `allLocalRecords`/`localRecord`/watermark-read failures). One test per branch would close them.
@@ -337,17 +341,28 @@
 ## Task #36 (d160b1b)
 
 - **N1 [Nit] [class: naming-style]** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt:171` (also `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt:640`, literal at `SupabaseClientProviderTest.kt:56`) — after the anon-key → publishable-key rename, the test name `configToStringRedactsAnonKey` and `TEST_ANON_KEY` constant still use the old term. Suggested fix: rename for consistency (the commit message records why the constant was kept to avoid the diff-scoped floor guard false positive, which is acceptable).
+  - **Decision:** Do — Tiny consistency rename of the stale anon-key test name after the publishable-key rename.
 - **N2 [Nit] [class: doc-drift]** `docs/verification/foundation-rls.md:32` (also `:110`) — the dated foundation verification notes still say local `.env` holds `SUPABASE_URL`/`SUPABASE_ANON_KEY`, but this change makes `SUPABASE_PUBLISHABLE_KEY` the key the build reads; a reader recreating `.env` from this record would get `MissingPublishableKey`. Suggested fix: annotate the historical evidence rather than rewriting it.
+  - **Decision:** Do — Annotate historical verification notes; enforce active-doc key consistency with scripts/check-doc-keys.mjs.
 
 ## Task #37 (fa6f517)
 
 - **N1 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:62-64` — the Code Style snippet still declares `suspend fun getIdToken(serverClientId: String): Result<String>`, which cannot carry the per-attempt nonce and contradicts the frozen `GoogleTokenResult`/`GoogleIdToken` contract and `docs/plans/identity.md:15,82`. Suggested fix: update the spec snippet/note so #38/#39 do not implement against the stale signature.
+  - **Decision:** Do — Fix stale SPEC-identity snippet; enforced by scripts/check-doc-keys.mjs doc/source contract check.
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:231-238` — `authModuleProvidesCredentialManagerBackedGateway` only asserts `isInstanceOf(CredentialManagerGoogleTokenGateway::class.java)`; the real `credentialManagerRequester` (`CredentialManager.create`, `getCredential`, and the context passed to them) is never executed, so a context or wiring regression stays green. Suggested fix: inject a credential-manager/requester factory seam and assert the context passed to `getCredential`, or cover the real requester in an instrumented/live test.
+  - **Decision:** Do — Exercise the requester seam and promote data branch coverage to a blocking ≥80% gate.
 - **N3 [Nit] [class: duplicated-logic]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:263-268` — `sha256Hex` is a verbatim copy of the production helper at `CredentialManagerGoogleTokenGateway.kt:110-115`; the fixed `TEST_RAW_NONCE_SHA256` vector already pins the digest, so the helper copy in the per-attempt test adds duplicate logic to maintain. Suggested fix: reuse a fixed nonce/digest fixture or compute expected values from a shared test helper.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
+  - **Decision:** Do — Reuse fixed digest fixture; add scripts/check-duplication.mjs for duplicate Kotlin helpers.
 
 ## Task #38 (19c9cfd)
 
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/SupabaseAuthSessionBackendTest.kt:32-83` — the real-backend tests only cover initial status with/without a stored session; the notice path depends entirely on auth-kt emitting `NotAuthenticated(isSignOut = true)` after a server-rejected refresh, and nothing exercises `clearSession()` / `signOut()` or a rejected refresh through `SupabaseAuthSessionBackend`. Suggested fix: add a test on a ready client with a saved session that calls `client.auth.clearSession()` (and/or a fake `HttpClientEngine` returning 400 on `/token?grant_type=refresh_token`) and asserts `AuthBackendStatus.NotAuthenticated(isSignOut = true)`.
+  - **Decision:** Do — Add real-backend sign-out/rejected-refresh test; enforced by blocking data branch coverage gate.
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt` — several error/fallback branches added by this task are untested, consistent with the builder's reported 75.7% data branch coverage: gateway throwing an exception (`SupabaseAuthRepository.kt:87-89`), `GoogleTokenError.InvalidServerClientId` and `Unexpected` (`SupabaseAuthRepository.kt:195-200`), `AuthBackendSignInResult.NotConfigured` (`SupabaseAuthRepository.kt:107`), and `RefreshFailed(userId = null)` falling back to `lastKnownUserId` (`SupabaseAuthRepository.kt:154-156`, `182`). Suggested fix: add one test per branch.
+  - **Decision:** Do — Add tests for untested branches; same blocking data branch coverage gate.
 - **N3 [Nit] [class: vacuous-test]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:377,385-386` — `val notice = AuthNotice.SessionExpired` and asserting its `toString()` is tautological (a data object cannot hold tokens). Suggested fix: collect the actual notice from `repository.notices` after the rejection emission (as in `noticesFlowYieldsBufferedRejectionNoticeToLaterSubscriber`) and assert its `toString()` there instead.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
+  - **Decision:** Do — Assert the real collected notice; add scripts/check-test-quality.mjs tautological-assertion check.
 - **N4 [Nit] [class: other: test-cleanup]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:397-411` — `releaseStop.complete(Unit)` runs only on the happy path; if `withTimeout(5_000) { signOutJob.join() }` (line 408) or `stopEntered.await()` times out, the repository collector thread remains blocked in `runBlocking { releaseStop.await() }` inside `FakeAuthSessionBackend.stopAutoRefresh`, and `scope.cancel()` in `finally` cannot unblock it. Suggested fix: complete `releaseStop` in a `finally` (or before rethrowing) so a regression in this test fails cleanly instead of leaking a blocked thread.
+  - **Decision:** Do — Complete releaseStop in finally so timeout failures do not leak blocked threads.
