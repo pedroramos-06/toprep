@@ -100,7 +100,7 @@ class AggregateRepositoryImpl(
                             existing.copy(
                                 data = data,
                                 schemaVersion = schemaVersion ?: existing.schemaVersion,
-                                updatedAt = now(),
+                                updatedAt = nextTimestamp(existing.updatedAt),
                                 updatedBy = deviceId,
                                 syncState = LocalSyncState.PENDING,
                             )
@@ -132,7 +132,7 @@ class AggregateRepositoryImpl(
                     }
 
                     else -> {
-                        val timestamp = now()
+                        val timestamp = nextTimestamp(existing.updatedAt)
                         aggregates.markTombstone(kind, id, timestamp, deviceId)
                         AggregateResult.Success(
                             existing.copy(
@@ -151,6 +151,12 @@ class AggregateRepositoryImpl(
     private suspend fun resolvedDeviceId(): String = deviceIdProvider()
 
     private fun now(): Instant = Instant.ofEpochMilli(clock.instant().toEpochMilli())
+
+    private fun nextTimestamp(previous: Instant): Instant {
+        val wallMillis = now().toEpochMilli()
+        val previousMillis = previous.toEpochMilli()
+        return Instant.ofEpochMilli(if (wallMillis > previousMillis) wallMillis else previousMillis + 1)
+    }
 
     private suspend fun <T> runStorage(block: suspend () -> AggregateResult<T>): AggregateResult<T> = try {
         block()

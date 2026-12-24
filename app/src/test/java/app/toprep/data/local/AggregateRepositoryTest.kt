@@ -145,6 +145,52 @@ class AggregateRepositoryTest {
     }
 
     @Test
+    fun updateAndDeleteInSameMillisecondGetStrictlyIncreasingTimestamps(): Unit = runBlocking {
+        val sameInstant = Instant.parse("2026-12-23T12:00:00.123Z")
+        val repository = repositoryAt(sameInstant, "device-1")
+        val created =
+            repository
+                .create(AggregateKind.ROUTINES, "user-1", """{"name":"Lower A"}""")
+                .successValue()
+        assertThat(created.updatedAt).isEqualTo(sameInstant)
+
+        val updated =
+            repository
+                .update(AggregateKind.ROUTINES, created.id, """{"name":"Lower A v2"}""")
+                .successValue()
+        assertThat(updated.updatedAt).isEqualTo(sameInstant.plusMillis(1))
+        assertThat(updated.updatedBy).isEqualTo("device-1")
+
+        val deleted = repository.delete(AggregateKind.ROUTINES, created.id).successValue()
+        assertThat(deleted.updatedAt).isEqualTo(sameInstant.plusMillis(2))
+        assertThat(deleted.deletedAt).isEqualTo(sameInstant.plusMillis(2))
+        assertThat(deleted.updatedBy).isEqualTo("device-1")
+    }
+
+    @Test
+    fun monotonicTimestampGuardSurvivesProcessRestartAndClockRollback(): Unit = runBlocking {
+        val writtenAt = Instant.parse("2026-12-23T12:00:00.500Z")
+        val created =
+            repositoryAt(writtenAt, "device-1")
+                .create(AggregateKind.SESSIONS, "user-1", """{"status":"IN_PROGRESS"}""")
+                .successValue()
+
+        database.close()
+        val reopened = openDatabase(databaseFile)
+        val restartedWithEarlierClock =
+            repositoryAt(writtenAt.minusSeconds(5), "device-1", db = reopened)
+
+        val updated =
+            restartedWithEarlierClock
+                .update(AggregateKind.SESSIONS, created.id, """{"status":"DONE"}""")
+                .successValue()
+
+        assertThat(updated.updatedAt).isEqualTo(writtenAt.plusMillis(1))
+        assertThat(updated.updatedBy).isEqualTo("device-1")
+        assertThat(updated.syncState).isEqualTo(LocalSyncState.PENDING)
+    }
+
+    @Test
     fun updateAndDeleteWorkForEveryAggregateKind(): Unit = runBlocking {
         val createdAt = Instant.parse("2026-12-23T08:00:00.000Z")
         val updatedAt = Instant.parse("2026-12-23T08:10:00.000Z")

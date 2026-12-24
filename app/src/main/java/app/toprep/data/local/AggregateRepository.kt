@@ -54,7 +54,10 @@ sealed interface AggregateResult<out T> {
  * Local write path for synced aggregate documents.
  *
  * Every write stamps `updated_at`, `updated_by`, and `sync_state = PENDING` so the sync engine can
- * push it later. Deletes are tombstones and default reads hide them. No remote calls are made here.
+ * push it later. Writes to an existing document use a timestamp strictly greater than the stored
+ * `updated_at` (by at least one millisecond when the wall clock has not advanced), so a device never
+ * reuses a version for the same document. Deletes are tombstones and default reads hide them. No
+ * remote calls are made here.
  * Deleting an already tombstoned document is idempotent: it returns the stored tombstone unchanged
  * without restamping its `updated_at`, `updated_by`, or tombstone version.
  */

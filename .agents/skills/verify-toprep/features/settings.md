@@ -1,0 +1,78 @@
+# Settings
+
+Settings lets a user choose the default rep style (Strength, Hypertrophy, or
+Endurance), shows the fixed kg weight unit as read-only, and persists the
+chosen default rep style across process death and cold restart.
+
+## Sub-features
+
+- `settings-open` reaches the Settings screen from the bottom navigation bar
+  and shows the current default rep style, weight unit, and app bar title.
+- `settings-default-rep-style` starts at Hypertrophy on fresh app data and opens
+  the selector with Strength, Hypertrophy, and Endurance.
+- `settings-select-rep-style` writes the chosen style to DataStore and updates
+  the visible value.
+- `settings-weight-unit` shows Weight unit as `kg` with no click action.
+- `settings-persistence` restores the chosen style after force-stop and cold
+  relaunch, with the stored DataStore value still holding it.
+
+## How to get to it (user POV)
+
+- Open the signed-in shell and tap `Settings` in the bottom navigation bar.
+- Tap the `Default rep style` row to open the selector, then tap an option.
+- Force-stop and reopen TopRep, return to Settings, and read the restored value.
+
+## Driving it with verify-toprep
+
+Preconditions:
+
+- `verify.sh doctor` passes on one authorized physical device.
+- Fresh data starts with Hypertrophy: run `$V cleanup` before the run (the
+  journey also clears data in its first step), with
+  `V=.agents/skills/verify-toprep/verify.sh`.
+- Launch the signed-in shell with `$V launch --signed-in`.
+
+- **Open Settings.** Run `$V tap-nav "Settings"` then
+  `$V wait-text "Default rep style" "Hypertrophy" "Weight unit" "kg"`. The
+  Settings screen shows Default rep style = `Hypertrophy` and Weight unit = `kg`.
+- **Capture defaults.** Run `$V screenshot <dir>/settings-01-default-hypertrophy.png`
+  and `$V dump <dir>/settings-01-default-hypertrophy.xml`.
+- **Select Strength.** Run `$V tap-text "Default rep style"` then
+  `$V wait-text "Strength" "Endurance"`. The selector popup shows all three
+  styles. Then run `$V tap-text "Strength"`,
+  `$V wait-text "Default rep style" "Strength"`, and
+  `$V assert-no-text "Hypertrophy"`. The row now shows `Strength`.
+- **Inspect stored value.** Run `$V datastore <dir>/settings-datastore-after-select`.
+  It copies `toprep_settings.preferences_pb` and prints the strings view:
+  `default_rep_style` followed by `STRENGTH`.
+- **Capture selection.** Run `$V screenshot <dir>/settings-02-selected-strength.png`
+  and `$V dump <dir>/settings-02-selected-strength.xml`.
+- **Restart.** Run `adb shell am force-stop app.toprep`, then
+  `$V launch --signed-in`, `$V tap-nav "Settings"`,
+  `$V wait-text "Default rep style" "Strength"`, and
+  `$V assert-no-text "Hypertrophy"`. The row still shows `Strength` after the
+  cold relaunch.
+- **Confirm stored value survived.** Run `$V datastore <dir>/settings-datastore-after-restart`;
+  the strings view still contains `STRENGTH`.
+- **Full journey.** Run `$V journey settings` (optionally with an evidence
+  directory) to execute all steps above and write screenshots, XML dumps,
+  DataStore copies, and `journey.txt` under `verification/evidence/foundation/`.
+
+## Gotchas
+
+- Settings is reachable only in the debug signed-in shell (`--signed-in`) until
+  the identity module ships sign-in; the flag is debug-only and not auth proof.
+- The selector opens as a Compose popup window. While it is open, a UI dump
+  contains only the menu items (`Strength`, `Hypertrophy`, `Endurance`), so wait
+  for `Default rep style` again after choosing an option.
+- Default rep style is `Hypertrophy` on fresh data. `verify.sh cleanup` clears
+  DataStore; `verify.sh launch` alone preserves it.
+- Weight unit is fixed to `kg` and has no click action; there is no unit picker
+  in V1.
+- Settings loading is asynchronous; wait for the rows with `wait-text` rather
+  than dumping once at launch.
+- DataStore is protobuf; inspect it with `verify.sh datastore` (`strings` view)
+  rather than reading the binary by eye.
+- Current evidence: `verification/evidence/foundation/settings-*` from the
+  2026-12-24 SM-A155M (Android 16/API 36) run recorded in
+  `verification/evidence/foundation/README.md`.

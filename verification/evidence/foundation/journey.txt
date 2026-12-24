@@ -1,0 +1,51 @@
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+[verify-toprep] journey: settings persistence
+[verify-toprep] device: SM-A155M, Android 16 (API 36), serial RX8X901H63M
+[verify-toprep] evidence: verification/evidence/foundation
+[verify-toprep] step 1/7: clear app data so settings start from defaults
+[verify-toprep] app data cleared on RX8X901H63M
+[verify-toprep] step 2/7: cold launch without override -> signed-out entry
+[verify-toprep] screenshot saved: verification/evidence/foundation/signed-out-entry.png
+[verify-toprep] UI dump saved: verification/evidence/foundation/signed-out-entry.xml
+[verify-toprep] PASS signed-out entry: message visible and no signed-in placeholder
+[verify-toprep] step 3/7: cold launch with debug signed-in override -> shell
+[verify-toprep] screenshot saved: verification/evidence/foundation/shell-routines.png
+[verify-toprep] UI dump saved: verification/evidence/foundation/shell-routines.xml
+[verify-toprep] PASS signed-in shell: Routines placeholder and four bottom-navigation labels visible
+[verify-toprep] step 4/7: navigate to Settings -> defaults visible
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] screenshot saved: verification/evidence/foundation/settings-01-default-hypertrophy.png
+[verify-toprep] UI dump saved: verification/evidence/foundation/settings-01-default-hypertrophy.xml
+[verify-toprep] PASS settings defaults: Default rep style=Hypertrophy and fixed Weight unit=kg
+[verify-toprep] step 5/7: select Strength and inspect DataStore
+[verify-toprep] tapped 'Default rep style' at 211,329
+[verify-toprep] tapped 'Strength' at 119,603
+[verify-toprep] screenshot saved: verification/evidence/foundation/settings-02-selected-strength.png
+[verify-toprep] UI dump saved: verification/evidence/foundation/settings-02-selected-strength.xml
+[verify-toprep] settings DataStore copied: verification/evidence/foundation/settings-datastore-after-select.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] PASS selection: UI shows Strength and DataStore stores STRENGTH
+[verify-toprep] step 6/7: force-stop the process and confirm it is gone
+[verify-toprep] PASS process death: pidof app.toprep returned nothing
+[verify-toprep] step 7/7: cold relaunch -> settings persisted across restart
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] screenshot saved: verification/evidence/foundation/settings-03-after-restart-strength.png
+[verify-toprep] UI dump saved: verification/evidence/foundation/settings-03-after-restart-strength.xml
+[verify-toprep] settings DataStore copied: verification/evidence/foundation/settings-datastore-after-restart.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] datastore after select sha256:  9322a12eab16d8d57111177cb24e824d8ae0cf0e8d9231b1c6cfaf20da99678a
+[verify-toprep] datastore after restart sha256: 9322a12eab16d8d57111177cb24e824d8ae0cf0e8d9231b1c6cfaf20da99678a
+[verify-toprep] PASS persistence: cold relaunch restored Default rep style=Strength
+[verify-toprep] journey complete: evidence written to verification/evidence/foundation
