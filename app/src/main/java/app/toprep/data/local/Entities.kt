@@ -3,12 +3,8 @@ package app.toprep.data.local
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import app.toprep.domain.sync.LocalSyncState
 import java.time.Instant
-
-enum class SyncState {
-    PENDING,
-    SYNCED,
-}
 
 @Entity(tableName = "custom_exercises")
 data class CustomExerciseEntity(
@@ -26,7 +22,7 @@ data class CustomExerciseEntity(
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Instant? = null,
     @ColumnInfo(name = "sync_state")
-    val syncState: SyncState = SyncState.PENDING,
+    val syncState: LocalSyncState = LocalSyncState.PENDING,
 )
 
 @Entity(tableName = "routines")
@@ -45,7 +41,7 @@ data class RoutineEntity(
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Instant? = null,
     @ColumnInfo(name = "sync_state")
-    val syncState: SyncState = SyncState.PENDING,
+    val syncState: LocalSyncState = LocalSyncState.PENDING,
 )
 
 @Entity(tableName = "sessions")
@@ -64,5 +60,5 @@ data class SessionEntity(
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Instant? = null,
     @ColumnInfo(name = "sync_state")
-    val syncState: SyncState = SyncState.PENDING,
+    val syncState: LocalSyncState = LocalSyncState.PENDING,
 )

@@ -1,6 +1,7 @@
 package app.toprep.data.local
 
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalSyncState
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -13,7 +14,7 @@ data class AggregateDocument(
     val updatedAt: Instant,
     val updatedBy: String,
     val deletedAt: Instant? = null,
-    val syncState: SyncState = SyncState.PENDING,
+    val syncState: LocalSyncState = LocalSyncState.PENDING,
 ) {
     val isTombstone: Boolean
         get() = deletedAt != null
@@ -54,6 +55,8 @@ sealed interface AggregateResult<out T> {
  *
  * Every write stamps `updated_at`, `updated_by`, and `sync_state = PENDING` so the sync engine can
  * push it later. Deletes are tombstones and default reads hide them. No remote calls are made here.
+ * Deleting an already tombstoned document is idempotent: it returns the stored tombstone unchanged
+ * without restamping its `updated_at`, `updated_by`, or tombstone version.
  */
 interface AggregateRepository {
     fun observeActive(kind: AggregateKind): Flow<AggregateResult<List<AggregateDocument>>>

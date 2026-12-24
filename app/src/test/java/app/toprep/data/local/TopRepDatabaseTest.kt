@@ -3,6 +3,7 @@ package app.toprep.data.local
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.toprep.domain.sync.LocalSyncState
 import app.toprep.testing.RepoRoot
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
@@ -60,7 +61,6 @@ class TopRepDatabaseTest {
 
         dao.upsert(original)
 
-        assertThat(original.syncState).isEqualTo(SyncState.PENDING)
         assertThat(dao.activeById(original.id)).isEqualTo(original)
         assertThat(dao.observeActive().first()).containsExactly(original)
 
@@ -69,7 +69,7 @@ class TopRepDatabaseTest {
                 data = """{"name":"Rope Face Pull","defaultIncrementKg":5.0}""",
                 updatedAt = updatedAt,
                 updatedBy = "device-2",
-                syncState = SyncState.SYNCED,
+                syncState = LocalSyncState.SYNCED,
             )
         dao.upsert(edited)
 
@@ -85,7 +85,7 @@ class TopRepDatabaseTest {
         assertThat(tombstone?.deletedAt).isEqualTo(deletedAt)
         assertThat(tombstone?.updatedAt).isEqualTo(deletedAt)
         assertThat(tombstone?.updatedBy).isEqualTo("device-2")
-        assertThat(tombstone?.syncState).isEqualTo(SyncState.PENDING)
+        assertThat(tombstone?.syncState).isEqualTo(LocalSyncState.PENDING)
         assertThat(tombstone?.data).isEqualTo(edited.data)
     }
 
@@ -114,7 +114,7 @@ class TopRepDatabaseTest {
                 data = """{"name":"Lower A v2","slots":[]}""",
                 updatedAt = createdAt.plusSeconds(60),
                 updatedBy = "device-2",
-                syncState = SyncState.SYNCED,
+                syncState = LocalSyncState.SYNCED,
             )
         dao.upsert(edited)
 
@@ -128,7 +128,7 @@ class TopRepDatabaseTest {
         val tombstone = dao.byIdIncludingDeleted(original.id)
         assertThat(tombstone?.deletedAt).isEqualTo(deletedAt)
         assertThat(tombstone?.updatedAt).isEqualTo(deletedAt)
-        assertThat(tombstone?.syncState).isEqualTo(SyncState.PENDING)
+        assertThat(tombstone?.syncState).isEqualTo(LocalSyncState.PENDING)
     }
 
     @Test
@@ -161,7 +161,7 @@ class TopRepDatabaseTest {
         assertThat(restoredPayload["weightKg"]?.jsonPrimitive?.double).isEqualTo(82.5)
         assertThat(dao.observeActive().first()).containsExactly(session)
 
-        val edited = session.copy(updatedAt = updatedAt.plusSeconds(30), syncState = SyncState.SYNCED)
+        val edited = session.copy(updatedAt = updatedAt.plusSeconds(30), syncState = LocalSyncState.SYNCED)
         dao.upsert(edited)
         assertThat(dao.activeById(session.id)).isEqualTo(edited)
         assertThat(dao.byIdIncludingDeleted(session.id)).isEqualTo(edited)
@@ -170,7 +170,11 @@ class TopRepDatabaseTest {
 
         assertThat(dao.activeById(session.id)).isNull()
         assertThat(dao.observeActive().first()).isEmpty()
-        assertThat(dao.byIdIncludingDeleted(session.id)?.deletedAt).isEqualTo(deletedAt)
+        val tombstone = dao.byIdIncludingDeleted(session.id)
+        assertThat(tombstone?.deletedAt).isEqualTo(deletedAt)
+        assertThat(tombstone?.updatedAt).isEqualTo(deletedAt)
+        assertThat(tombstone?.updatedBy).isEqualTo("device-2")
+        assertThat(tombstone?.syncState).isEqualTo(LocalSyncState.PENDING)
     }
 
     @Test
@@ -193,7 +197,7 @@ class TopRepDatabaseTest {
         val syncedCustom =
             pendingCustom.copy(
                 id = "c-synced",
-                syncState = SyncState.SYNCED,
+                syncState = LocalSyncState.SYNCED,
             )
         val tombstonedPendingCustom =
             pendingCustom.copy(
@@ -212,7 +216,7 @@ class TopRepDatabaseTest {
                 updatedAt = timestamp,
                 updatedBy = "device-1",
             )
-        val syncedRoutine = pendingRoutine.copy(id = "r-synced", syncState = SyncState.SYNCED)
+        val syncedRoutine = pendingRoutine.copy(id = "r-synced", syncState = LocalSyncState.SYNCED)
         listOf(pendingRoutine, syncedRoutine).forEach { routineDao.upsert(it) }
 
         val pendingSession =
@@ -224,7 +228,7 @@ class TopRepDatabaseTest {
                 updatedAt = timestamp,
                 updatedBy = "device-1",
             )
-        val syncedSession = pendingSession.copy(id = "s-synced", syncState = SyncState.SYNCED)
+        val syncedSession = pendingSession.copy(id = "s-synced", syncState = LocalSyncState.SYNCED)
         val tombstonedPendingSession =
             pendingSession.copy(
                 id = "s-tombstone",
@@ -233,28 +237,28 @@ class TopRepDatabaseTest {
             )
         listOf(pendingSession, syncedSession, tombstonedPendingSession).forEach { sessionDao.upsert(it) }
 
-        assertThat(syncStateDao.customExercisesInState(SyncState.PENDING))
+        assertThat(syncStateDao.customExercisesInState(LocalSyncState.PENDING))
             .containsExactly(pendingCustom, tombstonedPendingCustom)
-        assertThat(syncStateDao.customExercisesInState(SyncState.SYNCED)).containsExactly(syncedCustom)
-        assertThat(syncStateDao.routinesInState(SyncState.PENDING)).containsExactly(pendingRoutine)
-        assertThat(syncStateDao.routinesInState(SyncState.SYNCED)).containsExactly(syncedRoutine)
-        assertThat(syncStateDao.sessionsInState(SyncState.PENDING))
+        assertThat(syncStateDao.customExercisesInState(LocalSyncState.SYNCED)).containsExactly(syncedCustom)
+        assertThat(syncStateDao.routinesInState(LocalSyncState.PENDING)).containsExactly(pendingRoutine)
+        assertThat(syncStateDao.routinesInState(LocalSyncState.SYNCED)).containsExactly(syncedRoutine)
+        assertThat(syncStateDao.sessionsInState(LocalSyncState.PENDING))
             .containsExactly(pendingSession, tombstonedPendingSession)
-        assertThat(syncStateDao.sessionsInState(SyncState.SYNCED)).containsExactly(syncedSession)
+        assertThat(syncStateDao.sessionsInState(LocalSyncState.SYNCED)).containsExactly(syncedSession)
 
-        assertThat(syncStateDao.setCustomExerciseState(pendingCustom.id, SyncState.SYNCED)).isEqualTo(1)
-        assertThat(syncStateDao.setRoutineState(pendingRoutine.id, SyncState.SYNCED)).isEqualTo(1)
-        assertThat(syncStateDao.setSessionState(tombstonedPendingSession.id, SyncState.SYNCED)).isEqualTo(1)
+        assertThat(syncStateDao.setCustomExerciseState(pendingCustom.id, LocalSyncState.SYNCED)).isEqualTo(1)
+        assertThat(syncStateDao.setRoutineState(pendingRoutine.id, LocalSyncState.SYNCED)).isEqualTo(1)
+        assertThat(syncStateDao.setSessionState(tombstonedPendingSession.id, LocalSyncState.SYNCED)).isEqualTo(1)
 
-        assertThat(syncStateDao.customExercisesInState(SyncState.PENDING)).containsExactly(tombstonedPendingCustom)
-        assertThat(syncStateDao.customExercisesInState(SyncState.SYNCED))
-            .containsExactly(pendingCustom.copy(syncState = SyncState.SYNCED), syncedCustom)
-        assertThat(syncStateDao.routinesInState(SyncState.PENDING)).isEmpty()
-        assertThat(syncStateDao.routinesInState(SyncState.SYNCED))
-            .containsExactly(pendingRoutine.copy(syncState = SyncState.SYNCED), syncedRoutine)
-        assertThat(syncStateDao.sessionsInState(SyncState.PENDING)).containsExactly(pendingSession)
-        assertThat(syncStateDao.sessionsInState(SyncState.SYNCED))
-            .containsExactly(tombstonedPendingSession.copy(syncState = SyncState.SYNCED), syncedSession)
+        assertThat(syncStateDao.customExercisesInState(LocalSyncState.PENDING)).containsExactly(tombstonedPendingCustom)
+        assertThat(syncStateDao.customExercisesInState(LocalSyncState.SYNCED))
+            .containsExactly(pendingCustom.copy(syncState = LocalSyncState.SYNCED), syncedCustom)
+        assertThat(syncStateDao.routinesInState(LocalSyncState.PENDING)).isEmpty()
+        assertThat(syncStateDao.routinesInState(LocalSyncState.SYNCED))
+            .containsExactly(pendingRoutine.copy(syncState = LocalSyncState.SYNCED), syncedRoutine)
+        assertThat(syncStateDao.sessionsInState(LocalSyncState.PENDING)).containsExactly(pendingSession)
+        assertThat(syncStateDao.sessionsInState(LocalSyncState.SYNCED))
+            .containsExactly(tombstonedPendingSession.copy(syncState = LocalSyncState.SYNCED), syncedSession)
     }
 
     @Test

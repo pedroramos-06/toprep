@@ -18,6 +18,7 @@ import app.toprep.data.sync.SyncScheduler
 import app.toprep.data.sync.SyncStatusMonitor
 import app.toprep.data.sync.SyncTriggers
 import app.toprep.data.sync.SyncUserProvider
+import app.toprep.domain.sync.LocalSyncState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -90,6 +91,6 @@ object SyncModule {
         database: TopRepDatabase,
     ): SyncStatusMonitor = SyncStatusMonitor(
         isOnline = AndroidConnectivityMonitor(context).isOnline(),
-        hasPendingSync = database.syncStateDao().observeHasPending(),
+        hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
     )
 }

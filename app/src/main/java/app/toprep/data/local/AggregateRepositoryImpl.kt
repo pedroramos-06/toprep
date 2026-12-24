@@ -2,6 +2,7 @@ package app.toprep.data.local
 
 import androidx.room.withTransaction
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalSyncState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -19,33 +20,14 @@ class AggregateRepositoryImpl(
     private val deviceIdProvider: suspend () -> String,
     private val clock: Clock = Clock.systemUTC(),
 ) : AggregateRepository {
+    private val aggregates = AggregateEntityMapper(database)
+
     override fun observeActive(kind: AggregateKind): Flow<AggregateResult<List<AggregateDocument>>> = flow {
-        val documents: Flow<List<AggregateDocument>> =
-            when (kind) {
-                AggregateKind.CUSTOM_EXERCISES -> {
-                    database
-                        .customExerciseDao()
-                        .observeActive()
-                        .documents(CustomExerciseEntity::toDocument)
-                }
-
-                AggregateKind.ROUTINES -> {
-                    database
-                        .routineDao()
-                        .observeActive()
-                        .documents(RoutineEntity::toDocument)
-                }
-
-                AggregateKind.SESSIONS -> {
-                    database
-                        .sessionDao()
-                        .observeActive()
-                        .documents(SessionEntity::toDocument)
-                }
-            }
+        val documents: Flow<List<AggregateDocument>> = aggregates.observeActive(kind)
         emitAll(
-            documents.map<List<AggregateDocument>, AggregateResult<List<AggregateDocument>>> { active ->
-                AggregateResult.Success(active)
+            documents.map { active ->
+                val result: AggregateResult<List<AggregateDocument>> = AggregateResult.Success(active)
+                result
             },
         )
     }.catch { failure ->
@@ -58,7 +40,7 @@ class AggregateRepositoryImpl(
         id: String,
     ): AggregateResult<AggregateDocument?> {
         if (id.isBlank()) return invalid("id")
-        return runStorage { AggregateResult.Success(activeDocument(kind, id)) }
+        return runStorage { AggregateResult.Success(aggregates.activeDocument(kind, id)) }
     }
 
     override suspend fun create(
@@ -83,9 +65,9 @@ class AggregateRepositoryImpl(
                     updatedAt = now(),
                     updatedBy = deviceId,
                     deletedAt = null,
-                    syncState = SyncState.PENDING,
+                    syncState = LocalSyncState.PENDING,
                 )
-            upsert(document)
+            aggregates.upsertDocument(document)
             AggregateResult.Success(document)
         }
     }
@@ -103,7 +85,7 @@ class AggregateRepositoryImpl(
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
             database.withTransaction<AggregateResult<AggregateDocument>> {
-                val existing = documentIncludingDeleted(kind, id)
+                val existing = aggregates.documentIncludingDeleted(kind, id)
                 when {
                     existing == null -> {
                         AggregateResult.Failure(AggregateError.NotFound(kind, id))
@@ -120,9 +102,9 @@ class AggregateRepositoryImpl(
                                 schemaVersion = schemaVersion ?: existing.schemaVersion,
                                 updatedAt = now(),
                                 updatedBy = deviceId,
-                                syncState = SyncState.PENDING,
+                                syncState = LocalSyncState.PENDING,
                             )
-                        upsert(updated)
+                        aggregates.upsertDocument(updated)
                         AggregateResult.Success(updated)
                     }
                 }
@@ -139,7 +121,7 @@ class AggregateRepositoryImpl(
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
             database.withTransaction<AggregateResult<AggregateDocument>> {
-                val existing = documentIncludingDeleted(kind, id)
+                val existing = aggregates.documentIncludingDeleted(kind, id)
                 when {
                     existing == null -> {
                         AggregateResult.Failure(AggregateError.NotFound(kind, id))
@@ -151,13 +133,13 @@ class AggregateRepositoryImpl(
 
                     else -> {
                         val timestamp = now()
-                        markTombstone(kind, id, timestamp, deviceId)
+                        aggregates.markTombstone(kind, id, timestamp, deviceId)
                         AggregateResult.Success(
                             existing.copy(
                                 updatedAt = timestamp,
                                 updatedBy = deviceId,
                                 deletedAt = timestamp,
-                                syncState = SyncState.PENDING,
+                                syncState = LocalSyncState.PENDING,
                             ),
                         )
                     }
@@ -169,61 +151,6 @@ class AggregateRepositoryImpl(
     private suspend fun resolvedDeviceId(): String = deviceIdProvider()
 
     private fun now(): Instant = Instant.ofEpochMilli(clock.instant().toEpochMilli())
-
-    private suspend fun activeDocument(
-        kind: AggregateKind,
-        id: String,
-    ): AggregateDocument? = when (kind) {
-        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().activeById(id)?.toDocument()
-        AggregateKind.ROUTINES -> database.routineDao().activeById(id)?.toDocument()
-        AggregateKind.SESSIONS -> database.sessionDao().activeById(id)?.toDocument()
-    }
-
-    private suspend fun documentIncludingDeleted(
-        kind: AggregateKind,
-        id: String,
-    ): AggregateDocument? = when (kind) {
-        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().byIdIncludingDeleted(id)?.toDocument()
-        AggregateKind.ROUTINES -> database.routineDao().byIdIncludingDeleted(id)?.toDocument()
-        AggregateKind.SESSIONS -> database.sessionDao().byIdIncludingDeleted(id)?.toDocument()
-    }
-
-    private suspend fun upsert(document: AggregateDocument) {
-        when (document.kind) {
-            AggregateKind.CUSTOM_EXERCISES -> {
-                database.customExerciseDao().upsert(document.toCustomExerciseEntity())
-            }
-
-            AggregateKind.ROUTINES -> {
-                database.routineDao().upsert(document.toRoutineEntity())
-            }
-
-            AggregateKind.SESSIONS -> {
-                database.sessionDao().upsert(document.toSessionEntity())
-            }
-        }
-    }
-
-    private suspend fun markTombstone(
-        kind: AggregateKind,
-        id: String,
-        deletedAt: Instant,
-        updatedBy: String,
-    ) {
-        when (kind) {
-            AggregateKind.CUSTOM_EXERCISES -> {
-                database.customExerciseDao().markTombstone(id, deletedAt, updatedBy)
-            }
-
-            AggregateKind.ROUTINES -> {
-                database.routineDao().markTombstone(id, deletedAt, updatedBy)
-            }
-
-            AggregateKind.SESSIONS -> {
-                database.sessionDao().markTombstone(id, deletedAt, updatedBy)
-            }
-        }
-    }
 
     private suspend fun <T> runStorage(block: suspend () -> AggregateResult<T>): AggregateResult<T> = try {
         block()
@@ -237,75 +164,3 @@ class AggregateRepositoryImpl(
     private fun <T> invalid(field: String): AggregateResult<T> =
         AggregateResult.Failure(AggregateError.InvalidInput(field))
 }
-
-private fun <T> Flow<List<T>>.documents(transform: (T) -> AggregateDocument): Flow<List<AggregateDocument>> =
-    map { entities -> entities.map(transform) }
-
-private fun CustomExerciseEntity.toDocument(): AggregateDocument = AggregateDocument(
-    kind = AggregateKind.CUSTOM_EXERCISES,
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)
-
-private fun RoutineEntity.toDocument(): AggregateDocument = AggregateDocument(
-    kind = AggregateKind.ROUTINES,
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)
-
-private fun SessionEntity.toDocument(): AggregateDocument = AggregateDocument(
-    kind = AggregateKind.SESSIONS,
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)
-
-private fun AggregateDocument.toCustomExerciseEntity(): CustomExerciseEntity = CustomExerciseEntity(
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)
-
-private fun AggregateDocument.toRoutineEntity(): RoutineEntity = RoutineEntity(
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)
-
-private fun AggregateDocument.toSessionEntity(): SessionEntity = SessionEntity(
-    id = id,
-    userId = userId,
-    data = data,
-    schemaVersion = schemaVersion,
-    updatedAt = updatedAt,
-    updatedBy = updatedBy,
-    deletedAt = deletedAt,
-    syncState = syncState,
-)

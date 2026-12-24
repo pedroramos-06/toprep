@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalSyncState
+import app.toprep.testing.assertNoStoredRows
+import app.toprep.testing.assertStoredState
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -74,7 +77,7 @@ class AggregateRepositoryTest {
             assertThat(document.updatedAt).isEqualTo(now)
             assertThat(document.updatedBy).isEqualTo("device-1")
             assertThat(document.deletedAt).isNull()
-            assertThat(document.syncState).isEqualTo(SyncState.PENDING)
+            assertThat(document.syncState).isEqualTo(LocalSyncState.PENDING)
 
             assertThat(repository.getActive(kind, document.id).successValue()).isEqualTo(document)
             assertThat(repository.observeActive(kind).first().successValue()).containsExactly(document)
@@ -91,7 +94,6 @@ class AggregateRepositoryTest {
 
         val expectedTimestamp = Instant.parse("2026-12-23T12:00:00.123Z")
         assertThat(created.updatedAt).isEqualTo(expectedTimestamp)
-        assertThat(created.updatedAt.toEpochMilli()).isEqualTo(expectedTimestamp.toEpochMilli())
 
         val restored = repository.getActive(AggregateKind.SESSIONS, created.id).successValue()
         assertThat(restored).isEqualTo(created)
@@ -118,7 +120,7 @@ class AggregateRepositoryTest {
             creator
                 .create(AggregateKind.ROUTINES, "user-1", """{"name":"Lower A"}""")
                 .successValue()
-        assertThat(database.syncStateDao().setRoutineState(created.id, SyncState.SYNCED)).isEqualTo(1)
+        assertThat(database.syncStateDao().setRoutineState(created.id, LocalSyncState.SYNCED)).isEqualTo(1)
 
         val updater = repositoryAt(updatedAt, "device-2")
         val updated =
@@ -137,7 +139,7 @@ class AggregateRepositoryTest {
         assertThat(updated.updatedAt).isEqualTo(updatedAt)
         assertThat(updated.updatedBy).isEqualTo("device-2")
         assertThat(updated.deletedAt).isNull()
-        assertThat(updated.syncState).isEqualTo(SyncState.PENDING)
+        assertThat(updated.syncState).isEqualTo(LocalSyncState.PENDING)
         assertThat(updater.getActive(AggregateKind.ROUTINES, created.id).successValue()).isEqualTo(updated)
         assertThat(updater.observeActive(AggregateKind.ROUTINES).first().successValue()).containsExactly(updated)
     }
@@ -166,7 +168,7 @@ class AggregateRepositoryTest {
             assertThat(tombstone.deletedAt).isEqualTo(deletedAt)
             assertThat(tombstone.updatedAt).isEqualTo(deletedAt)
             assertThat(tombstone.updatedBy).isEqualTo("device-3")
-            assertThat(tombstone.syncState).isEqualTo(SyncState.PENDING)
+            assertThat(tombstone.syncState).isEqualTo(LocalSyncState.PENDING)
             assertThat(tombstone.data).isEqualTo("""{"v":2}""")
             assertThat(deleter.getActive(kind, created.id).successValue()).isNull()
             assertThat(deleter.observeActive(kind).first().successValue()).isEmpty()
@@ -203,7 +205,7 @@ class AggregateRepositoryTest {
                 updatedAt = firstDeleteAt,
                 updatedBy = "device-2",
                 deletedAt = firstDeleteAt,
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
     }
@@ -246,6 +248,8 @@ class AggregateRepositoryTest {
             assertThat(delete.failureError()).isEqualTo(AggregateError.NotFound(kind, missingId))
 
             assertThat(repository.getActive(kind, missingId).successValue()).isNull()
+            database.assertNoStoredRows(kind)
+            database.assertStoredState(kind, missingId, expected = null)
         }
     }
 
@@ -272,7 +276,7 @@ class AggregateRepositoryTest {
             .isEqualTo(AggregateError.InvalidInput("id"))
 
         assertThat(repository.observeActive(AggregateKind.CUSTOM_EXERCISES).first().successValue()).isEmpty()
-        assertThat(database.syncStateDao().customExercisesInState(SyncState.PENDING)).isEmpty()
+        assertThat(database.syncStateDao().customExercisesInState(LocalSyncState.PENDING)).isEmpty()
     }
 
     @Test
@@ -282,6 +286,7 @@ class AggregateRepositoryTest {
 
         assertThat(blankDeviceRepository.create(AggregateKind.CUSTOM_EXERCISES, "user-1", "{}").failureError())
             .isEqualTo(AggregateError.InvalidInput("deviceId"))
+        database.assertNoStoredRows(AggregateKind.CUSTOM_EXERCISES)
 
         val existingId =
             repositoryAt(now, "device-1")
@@ -289,10 +294,13 @@ class AggregateRepositoryTest {
                 .successValue()
                 .id
 
+        val storedBefore = database.customExerciseDao().byIdIncludingDeleted(existingId)
         assertThat(blankDeviceRepository.update(AggregateKind.CUSTOM_EXERCISES, existingId, "{}").failureError())
             .isEqualTo(AggregateError.InvalidInput("deviceId"))
         assertThat(blankDeviceRepository.delete(AggregateKind.CUSTOM_EXERCISES, existingId).failureError())
             .isEqualTo(AggregateError.InvalidInput("deviceId"))
+        assertThat(database.customExerciseDao().byIdIncludingDeleted(existingId)).isEqualTo(storedBefore)
+        database.assertStoredState(AggregateKind.CUSTOM_EXERCISES, existingId, LocalSyncState.PENDING)
         assertThat(database.customExerciseDao().byIdIncludingDeleted(existingId)?.deletedAt).isNull()
         assertThat(
             database.customExerciseDao().byIdIncludingDeleted(existingId)?.data,
@@ -321,18 +329,18 @@ class AggregateRepositoryTest {
 
         val restoredSession = restartedRepository.getActive(AggregateKind.SESSIONS, session.id).successValue()
         assertThat(restoredSession).isEqualTo(session)
-        assertThat(restoredSession?.syncState).isEqualTo(SyncState.PENDING)
+        assertThat(restoredSession?.syncState).isEqualTo(LocalSyncState.PENDING)
         assertThat(restoredSession?.data).isEqualTo(payload)
         assertThat(restartedRepository.observeActive(AggregateKind.SESSIONS).first().successValue())
             .containsExactly(session)
-        assertThat(reopened.syncStateDao().sessionsInState(SyncState.PENDING).map { it.id })
+        assertThat(reopened.syncStateDao().sessionsInState(LocalSyncState.PENDING).map { it.id })
             .containsExactly(session.id)
 
         val restoredRoutine = restartedRepository.getActive(AggregateKind.ROUTINES, routine.id).successValue()
         assertThat(restoredRoutine).isEqualTo(routine)
         assertThat(restartedRepository.observeActive(AggregateKind.ROUTINES).first().successValue())
             .containsExactly(routine)
-        assertThat(reopened.syncStateDao().routinesInState(SyncState.PENDING).map { it.id })
+        assertThat(reopened.syncStateDao().routinesInState(LocalSyncState.PENDING).map { it.id })
             .containsExactly(routine.id)
     }
 

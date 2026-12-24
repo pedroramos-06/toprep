@@ -1,0 +1,334 @@
+package app.toprep.data.local
+
+import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalRecord
+import app.toprep.domain.sync.LocalSyncState
+import app.toprep.domain.sync.RecordVersion
+import app.toprep.domain.sync.SyncRecord
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Instant
+
+/**
+ * The single place that maps between Room aggregate entities and domain/persistence models and
+ * dispatches per-[AggregateKind] DAO calls. Repository and sync storage delegate here so entity
+ * conversions and kind dispatch cannot drift between callers.
+ */
+internal class AggregateEntityMapper(
+    private val database: TopRepDatabase,
+) {
+    fun observeActive(kind: AggregateKind): Flow<List<AggregateDocument>> = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> {
+            database.customExerciseDao().observeActive().map {
+                it.map { row ->
+                    row.toDocument()
+                }
+            }
+        }
+
+        AggregateKind.ROUTINES -> {
+            database.routineDao().observeActive().map { it.map { row -> row.toDocument() } }
+        }
+
+        AggregateKind.SESSIONS -> {
+            database.sessionDao().observeActive().map { it.map { row -> row.toDocument() } }
+        }
+    }
+
+    suspend fun activeDocument(
+        kind: AggregateKind,
+        id: String,
+    ): AggregateDocument? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().activeById(id)?.toDocument()
+        AggregateKind.ROUTINES -> database.routineDao().activeById(id)?.toDocument()
+        AggregateKind.SESSIONS -> database.sessionDao().activeById(id)?.toDocument()
+    }
+
+    suspend fun documentIncludingDeleted(
+        kind: AggregateKind,
+        id: String,
+    ): AggregateDocument? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().byIdIncludingDeleted(id)?.toDocument()
+        AggregateKind.ROUTINES -> database.routineDao().byIdIncludingDeleted(id)?.toDocument()
+        AggregateKind.SESSIONS -> database.sessionDao().byIdIncludingDeleted(id)?.toDocument()
+    }
+
+    suspend fun upsertDocument(document: AggregateDocument) {
+        when (val entity = document.toEntity()) {
+            is CustomExerciseEntity -> {
+                database.customExerciseDao().upsert(entity)
+            }
+
+            is RoutineEntity -> {
+                database.routineDao().upsert(entity)
+            }
+
+            is SessionEntity -> {
+                database.sessionDao().upsert(entity)
+            }
+        }
+    }
+
+    suspend fun markTombstone(
+        kind: AggregateKind,
+        id: String,
+        deletedAt: Instant,
+        updatedBy: String,
+    ) {
+        when (kind) {
+            AggregateKind.CUSTOM_EXERCISES -> {
+                database.customExerciseDao().markTombstone(id, deletedAt, updatedBy)
+            }
+
+            AggregateKind.ROUTINES -> {
+                database.routineDao().markTombstone(id, deletedAt, updatedBy)
+            }
+
+            AggregateKind.SESSIONS -> {
+                database.sessionDao().markTombstone(id, deletedAt, updatedBy)
+            }
+        }
+    }
+
+    suspend fun allLocalRecords(): List<LocalRecord> {
+        val dao = database.syncStateDao()
+        return buildList {
+            addAll(dao.allCustomExercises().map { it.toLocalRecord() })
+            addAll(dao.allRoutines().map { it.toLocalRecord() })
+            addAll(dao.allSessions().map { it.toLocalRecord() })
+        }
+    }
+
+    suspend fun localRecord(
+        kind: AggregateKind,
+        id: String,
+    ): LocalRecord? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> {
+            database.customExerciseDao().byIdIncludingDeleted(id)?.toLocalRecord()
+        }
+
+        AggregateKind.ROUTINES -> {
+            database.routineDao().byIdIncludingDeleted(id)?.toLocalRecord()
+        }
+
+        AggregateKind.SESSIONS -> {
+            database.sessionDao().byIdIncludingDeleted(id)?.toLocalRecord()
+        }
+    }
+
+    suspend fun localRecords(
+        kind: AggregateKind,
+        ids: Set<String>,
+    ): Map<String, LocalRecord> {
+        if (ids.isEmpty()) return emptyMap()
+        val idList = ids.toList()
+        return when (kind) {
+            AggregateKind.CUSTOM_EXERCISES -> {
+                database.syncStateDao().customExercisesByIds(idList).associate { it.id to it.toLocalRecord() }
+            }
+
+            AggregateKind.ROUTINES -> {
+                database.syncStateDao().routinesByIds(idList).associate { it.id to it.toLocalRecord() }
+            }
+
+            AggregateKind.SESSIONS -> {
+                database.syncStateDao().sessionsByIds(idList).associate { it.id to it.toLocalRecord() }
+            }
+        }
+    }
+
+    suspend fun saveRecord(
+        record: SyncRecord,
+        userId: String,
+        state: LocalSyncState,
+    ) {
+        upsertDocument(
+            record.toDocument(
+                userId = userId,
+                state = state,
+            ),
+        )
+    }
+
+    suspend fun setSyncState(
+        kind: AggregateKind,
+        id: String,
+        state: LocalSyncState,
+    ) {
+        val dao = database.syncStateDao()
+        when (kind) {
+            AggregateKind.CUSTOM_EXERCISES -> dao.setCustomExerciseState(id, state)
+            AggregateKind.ROUTINES -> dao.setRoutineState(id, state)
+            AggregateKind.SESSIONS -> dao.setSessionState(id, state)
+        }
+    }
+}
+
+private fun CustomExerciseEntity.toDocument(): AggregateDocument = documentOf(
+    kind = AggregateKind.CUSTOM_EXERCISES,
+    id = id,
+    userId = userId,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    syncState = syncState,
+)
+
+private fun RoutineEntity.toDocument(): AggregateDocument = documentOf(
+    kind = AggregateKind.ROUTINES,
+    id = id,
+    userId = userId,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    syncState = syncState,
+)
+
+private fun SessionEntity.toDocument(): AggregateDocument = documentOf(
+    kind = AggregateKind.SESSIONS,
+    id = id,
+    userId = userId,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    syncState = syncState,
+)
+
+private fun documentOf(
+    kind: AggregateKind,
+    id: String,
+    userId: String,
+    data: String,
+    schemaVersion: Int,
+    updatedAt: Instant,
+    updatedBy: String,
+    deletedAt: Instant?,
+    syncState: LocalSyncState,
+): AggregateDocument = AggregateDocument(
+    kind = kind,
+    id = id,
+    userId = userId,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    syncState = syncState,
+)
+
+private fun CustomExerciseEntity.toLocalRecord(): LocalRecord = localRecordOf(
+    kind = AggregateKind.CUSTOM_EXERCISES,
+    id = id,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    state = syncState,
+)
+
+private fun RoutineEntity.toLocalRecord(): LocalRecord = localRecordOf(
+    kind = AggregateKind.ROUTINES,
+    id = id,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    state = syncState,
+)
+
+private fun SessionEntity.toLocalRecord(): LocalRecord = localRecordOf(
+    kind = AggregateKind.SESSIONS,
+    id = id,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = updatedAt,
+    updatedBy = updatedBy,
+    deletedAt = deletedAt,
+    state = syncState,
+)
+
+private fun localRecordOf(
+    kind: AggregateKind,
+    id: String,
+    data: String,
+    schemaVersion: Int,
+    updatedAt: Instant,
+    updatedBy: String,
+    deletedAt: Instant?,
+    state: LocalSyncState,
+): LocalRecord = LocalRecord(
+    record =
+        SyncRecord(
+            id = id,
+            kind = kind,
+            data = data,
+            schemaVersion = schemaVersion,
+            version = RecordVersion(updatedAt = updatedAt, deviceId = updatedBy),
+            deletedAt = deletedAt,
+        ),
+    state = state,
+)
+
+private fun AggregateDocument.toEntity(): Any = when (kind) {
+    AggregateKind.CUSTOM_EXERCISES -> {
+        CustomExerciseEntity(
+            id = id,
+            userId = userId,
+            data = data,
+            schemaVersion = schemaVersion,
+            updatedAt = updatedAt,
+            updatedBy = updatedBy,
+            deletedAt = deletedAt,
+            syncState = syncState,
+        )
+    }
+
+    AggregateKind.ROUTINES -> {
+        RoutineEntity(
+            id = id,
+            userId = userId,
+            data = data,
+            schemaVersion = schemaVersion,
+            updatedAt = updatedAt,
+            updatedBy = updatedBy,
+            deletedAt = deletedAt,
+            syncState = syncState,
+        )
+    }
+
+    AggregateKind.SESSIONS -> {
+        SessionEntity(
+            id = id,
+            userId = userId,
+            data = data,
+            schemaVersion = schemaVersion,
+            updatedAt = updatedAt,
+            updatedBy = updatedBy,
+            deletedAt = deletedAt,
+            syncState = syncState,
+        )
+    }
+}
+
+private fun SyncRecord.toDocument(
+    userId: String,
+    state: LocalSyncState,
+): AggregateDocument = AggregateDocument(
+    kind = kind,
+    id = id,
+    userId = userId,
+    data = data,
+    schemaVersion = schemaVersion,
+    updatedAt = version.updatedAt,
+    updatedBy = version.deviceId,
+    deletedAt = deletedAt,
+    syncState = state,
+)

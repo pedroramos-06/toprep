@@ -20,12 +20,12 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import app.cash.turbine.test
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
-import app.toprep.data.local.SyncState
 import app.toprep.data.local.TopRepDatabase
 import app.toprep.data.remote.RemoteError
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.SupabaseConfig
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalSyncState
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -289,7 +289,7 @@ class SyncWorkerTest {
             val monitor =
                 SyncStatusMonitor(
                     isOnline = online,
-                    hasPendingSync = database.syncStateDao().observeHasPending(),
+                    hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
                 )
             val initial =
                 withTimeout(5_000) {
@@ -308,7 +308,7 @@ class SyncWorkerTest {
                     updatedAt = Instant.parse("2026-12-23T10:00:00.000Z"),
                     updatedBy = "device-1",
                     deletedAt = null,
-                    syncState = SyncState.PENDING,
+                    syncState = LocalSyncState.PENDING,
                 ),
             )
             val pendingOffline =
@@ -326,7 +326,7 @@ class SyncWorkerTest {
                 }
             assertThat(pendingOnline).isEqualTo(SyncStatus(isOffline = false, hasPendingSync = true))
 
-            database.syncStateDao().setRoutineState("routine-1", SyncState.SYNCED)
+            database.syncStateDao().setRoutineState("routine-1", LocalSyncState.SYNCED)
             val synced =
                 withTimeout(5_000) {
                     monitor.status.first { status -> !status.hasPendingSync }
@@ -346,7 +346,7 @@ class SyncWorkerTest {
                 .build()
         try {
             val dao = database.syncStateDao()
-            dao.observeHasPending().test {
+            dao.observeHasPending(LocalSyncState.PENDING).test {
                 assertThat(awaitItem()).isFalse()
 
                 database.routineDao().upsert(
@@ -358,12 +358,12 @@ class SyncWorkerTest {
                         updatedAt = Instant.parse("2026-12-23T10:00:00.000Z"),
                         updatedBy = "device-1",
                         deletedAt = null,
-                        syncState = SyncState.PENDING,
+                        syncState = LocalSyncState.PENDING,
                     ),
                 )
                 assertThat(awaitItem()).isTrue()
 
-                dao.setRoutineState("routine-1", SyncState.SYNCED)
+                dao.setRoutineState("routine-1", LocalSyncState.SYNCED)
                 assertThat(awaitItem()).isFalse()
 
                 cancelAndIgnoreRemainingEvents()
@@ -392,7 +392,7 @@ class SyncWorkerTest {
                 .build()
         try {
             val dao = database.syncStateDao()
-            assertThat(dao.observeHasPending().first()).isFalse()
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
 
             val deletedAt = Instant.parse("2026-12-23T11:00:00.000Z")
             database.sessionDao().upsert(
@@ -404,13 +404,13 @@ class SyncWorkerTest {
                     updatedAt = deletedAt,
                     updatedBy = "device-1",
                     deletedAt = deletedAt,
-                    syncState = SyncState.PENDING,
+                    syncState = LocalSyncState.PENDING,
                 ),
             )
 
-            assertThat(dao.observeHasPending().first()).isTrue()
-            dao.setSessionState("session-1", SyncState.SYNCED)
-            assertThat(dao.observeHasPending().first()).isFalse()
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isTrue()
+            dao.setSessionState("session-1", LocalSyncState.SYNCED)
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
         } finally {
             database.close()
         }

@@ -60,6 +60,20 @@ internal class FakeSyncLocalStore : SyncLocalStore {
         return local
     }
 
+    override suspend fun localRecords(
+        kind: AggregateKind,
+        ids: Set<String>,
+    ): Map<String, LocalRecord> {
+        failLocalRecord?.let { failure -> throw failure }
+        return ids
+            .associateWith { id ->
+                val local = records[kind to id]
+                afterLocalRecordRead?.invoke(kind, id, local)
+                local
+            }.filterValues { it != null }
+            .mapValues { (_, local) -> local!! }
+    }
+
     override suspend fun mutate(
         kind: AggregateKind,
         id: String,

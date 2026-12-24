@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.toprep.data.local.CustomExerciseEntity
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
-import app.toprep.data.local.SyncState
 import app.toprep.data.local.TopRepDatabase
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalRecord
@@ -69,7 +68,7 @@ class RoomSyncLocalStoreTest {
                 updatedAt = baseTime,
                 updatedBy = "device-1",
                 deletedAt = null,
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
         database.customExerciseDao().upsert(
@@ -81,7 +80,7 @@ class RoomSyncLocalStoreTest {
                 updatedAt = deletedAt,
                 updatedBy = "device-2",
                 deletedAt = deletedAt,
-                syncState = SyncState.SYNCED,
+                syncState = LocalSyncState.SYNCED,
             ),
         )
         database.routineDao().upsert(
@@ -93,7 +92,7 @@ class RoomSyncLocalStoreTest {
                 updatedAt = baseTime,
                 updatedBy = "device-1",
                 deletedAt = null,
-                syncState = SyncState.SYNCED,
+                syncState = LocalSyncState.SYNCED,
             ),
         )
         database.sessionDao().upsert(
@@ -105,7 +104,7 @@ class RoomSyncLocalStoreTest {
                 updatedAt = deletedAt,
                 updatedBy = "device-3",
                 deletedAt = deletedAt,
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
 
@@ -162,7 +161,7 @@ class RoomSyncLocalStoreTest {
                 updatedAt = deletedAt,
                 updatedBy = "device-2",
                 deletedAt = deletedAt,
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
 
@@ -242,7 +241,7 @@ class RoomSyncLocalStoreTest {
                 schemaVersion = 1,
                 updatedAt = baseTime,
                 updatedBy = "device-1",
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
         database.routineDao().upsert(
@@ -253,7 +252,7 @@ class RoomSyncLocalStoreTest {
                 schemaVersion = 1,
                 updatedAt = baseTime,
                 updatedBy = "device-1",
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
         database.sessionDao().upsert(
@@ -264,7 +263,7 @@ class RoomSyncLocalStoreTest {
                 schemaVersion = 1,
                 updatedAt = baseTime,
                 updatedBy = "device-1",
-                syncState = SyncState.PENDING,
+                syncState = LocalSyncState.PENDING,
             ),
         )
 
