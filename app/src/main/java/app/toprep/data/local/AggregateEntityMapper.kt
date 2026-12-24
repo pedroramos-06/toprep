@@ -124,27 +124,23 @@ internal class AggregateEntityMapper(
     ): Map<String, LocalRecord> {
         if (ids.isEmpty()) return emptyMap()
         val dao = database.syncStateDao()
+        val queryBatch: suspend (List<String>) -> List<LocalRecord> =
+            when (kind) {
+                AggregateKind.CUSTOM_EXERCISES -> { batch ->
+                    dao.customExercisesByIds(batch).map { it.toLocalRecord() }
+                }
+
+                AggregateKind.ROUTINES -> { batch ->
+                    dao.routinesByIds(batch).map { it.toLocalRecord() }
+                }
+
+                AggregateKind.SESSIONS -> { batch ->
+                    dao.sessionsByIds(batch).map { it.toLocalRecord() }
+                }
+            }
         return buildMap {
             ids.chunked(LOCAL_RECORDS_BATCH_SIZE).forEach { batch ->
-                when (kind) {
-                    AggregateKind.CUSTOM_EXERCISES -> {
-                        dao.customExercisesByIds(batch).forEach { entity ->
-                            put(entity.id, entity.toLocalRecord())
-                        }
-                    }
-
-                    AggregateKind.ROUTINES -> {
-                        dao.routinesByIds(batch).forEach { entity ->
-                            put(entity.id, entity.toLocalRecord())
-                        }
-                    }
-
-                    AggregateKind.SESSIONS -> {
-                        dao.sessionsByIds(batch).forEach { entity ->
-                            put(entity.id, entity.toLocalRecord())
-                        }
-                    }
-                }
+                queryBatch(batch).forEach { record -> put(record.record.id, record) }
             }
         }
     }
