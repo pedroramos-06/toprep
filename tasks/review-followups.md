@@ -331,3 +331,4 @@
 ## Checkpoint 22 follow-up (3ac8368)
 
 - **N1 [Optional]** `.agents/skills/verify-toprep/verify.sh:209` — `pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"` treats any adb transport/command failure (not just "no process") as empty output and therefore as process death. This matches the previous line's behavior, so it is not a regression, and step 7 would usually fail if adb were broken; consider distinguishing an adb invocation failure from `pidof` finding nothing (e.g. check adb state or require the shell invocation to succeed) if this helper is reused.
+  - **Decision:** Do — Small local robustness fix; `wait_process_gone` should fail on an adb transport/command error instead of treating it as proven process death, so the journey cannot silently pass a broken check.
