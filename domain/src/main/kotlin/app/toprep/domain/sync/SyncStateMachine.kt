@@ -55,16 +55,7 @@ fun applyPullPage(
 ): PullTransition {
     val effects = mutableListOf<SyncEffect>()
     remoteRecords.sortedBy { it.id }.forEach { remote ->
-        val local = localById[remote.id]
-        if (local == null) {
-            effects += SyncEffect.InsertLocal(remote)
-            return@forEach
-        }
-        when (resolveMerge(local.record, remote)) {
-            MergeOutcome.KeepLocal -> Unit
-            is MergeOutcome.TakeRemote -> effects += SyncEffect.OverwriteLocal(remote, markSynced = true)
-            MergeOutcome.NoOp -> markSyncedIfPending(local, effects)
-        }
+        planPullRecord(localById[remote.id], remote)?.let(effects::add)
     }
     val currentWatermarks =
         if (currentWatermark == null) {
@@ -81,11 +72,30 @@ fun applyPullPage(
     return PullTransition(watermark = watermark, effects = effects)
 }
 
-private fun markSyncedIfPending(
-    local: LocalRecord,
-    effects: MutableList<SyncEffect>,
-) {
-    if (local.state == LocalSyncState.PENDING) {
-        effects += SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
+/**
+ * Plans the local effect for a single remote row during pull. Returns `null` when the current
+ * local row is already in sync with the remote row and needs no write.
+ */
+fun planPullRecord(
+    local: LocalRecord?,
+    remote: SyncRecord,
+): SyncEffect? {
+    if (local == null) return SyncEffect.InsertLocal(remote)
+    return when (resolveMerge(local.record, remote)) {
+        MergeOutcome.KeepLocal -> {
+            null
+        }
+
+        is MergeOutcome.TakeRemote -> {
+            SyncEffect.OverwriteLocal(remote, markSynced = true)
+        }
+
+        MergeOutcome.NoOp -> {
+            if (local.state == LocalSyncState.PENDING) {
+                SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
+            } else {
+                null
+            }
+        }
     }
 }

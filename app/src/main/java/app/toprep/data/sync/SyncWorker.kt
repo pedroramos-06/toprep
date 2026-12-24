@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  * Runs the sync engine for [SyncWorker] on a background dispatcher.
  */
 fun interface SyncRunner {
-    suspend fun sync(): SyncResult
+    suspend fun sync(userId: String): SyncResult
 }
 
 /**
@@ -73,7 +73,7 @@ class SyncWorker
             if (userId == null) return@withContext Result.success()
             val result =
                 try {
-                    runner.sync()
+                    runner.sync(userId)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (failure: Exception) {

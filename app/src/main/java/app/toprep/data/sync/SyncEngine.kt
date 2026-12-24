@@ -43,28 +43,27 @@ sealed interface SyncError {
  *
  * Push plans [planPush] from local Room rows and feeds each RPC response through `applyPushResult`
  * against the current row inside a local transaction. Pull plans [planPull] from persisted
- * watermarks and re-runs [applyPullPage] against the current row before each local write. Merge,
- * retry, and watermark decisions stay in `:domain/sync`; persistence and remote I/O happen here.
+ * watermarks, loads local rows in one batched query per kind, and re-runs [applyPullPage] against
+ * the current row before each local write. Merge, retry, and watermark decisions stay in
+ * `:domain/sync`; persistence and remote I/O happen here.
+ *
+ * The caller resolves the signed-in `userId` once before invoking a sync operation; every local
+ * mutation receives it as a plain parameter so no auth lookup runs inside a Room transaction.
  */
 class SyncEngine(
     private val localStore: SyncLocalStore,
     private val remote: SyncRemoteDataSource,
     private val settingsRepository: SettingsRepository,
-    userIdProvider: suspend () -> String,
 ) {
-    private val effectApplier =
-        SyncEffectApplier(
-            settingsRepository = settingsRepository,
-            userIdProvider = userIdProvider,
-        )
+    private val effectApplier = SyncEffectApplier(settingsRepository = settingsRepository)
 
-    suspend fun sync(): SyncResult {
-        val pushResult = pushPending()
+    suspend fun sync(userId: String): SyncResult {
+        val pushResult = pushPending(userId)
         if (pushResult is SyncResult.Failure) return pushResult
-        return pull()
+        return pull(userId)
     }
 
-    suspend fun pushPending(): SyncResult {
+    suspend fun pushPending(userId: String): SyncResult {
         val localRecords =
             try {
                 localStore.allLocalRecords()
@@ -73,10 +72,10 @@ class SyncEngine(
             } catch (failure: Exception) {
                 return SyncResult.Failure(SyncError.Local(failure))
             }
-        return runEffects(planPush(localRecords))
+        return runEffects(planPush(localRecords), userId)
     }
 
-    suspend fun pull(): SyncResult {
+    suspend fun pull(userId: String): SyncResult {
         val watermarks =
             try {
                 SyncWatermarks(settingsRepository.watermarks())
@@ -85,10 +84,13 @@ class SyncEngine(
             } catch (failure: Exception) {
                 return SyncResult.Failure(SyncError.Local(failure))
             }
-        return runEffects(planPull(watermarks))
+        return runEffects(planPull(watermarks), userId)
     }
 
-    private suspend fun runEffects(initialEffects: List<SyncEffect>): SyncResult {
+    private suspend fun runEffects(
+        initialEffects: List<SyncEffect>,
+        userId: String,
+    ): SyncResult {
         val pending = ArrayDeque<SyncEffect>()
         initialEffects.forEach { effect -> pending.addLast(effect) }
         val pushAttempts = mutableMapOf<Pair<AggregateKind, String>, Int>()
@@ -107,12 +109,12 @@ class SyncEngine(
                             )
                         } else {
                             pushAttempts[key] = attempt
-                            executePush(effect.record)
+                            executePush(effect.record, userId)
                         }
                     }
 
                     is SyncEffect.Pull -> {
-                        executePull(effect)
+                        executePull(effect, userId)
                     }
 
                     is SyncEffect.MarkSynced,
@@ -140,7 +142,10 @@ class SyncEngine(
         return SyncResult.Success
     }
 
-    private suspend fun executePush(record: SyncRecord): EffectExecution {
+    private suspend fun executePush(
+        record: SyncRecord,
+        userId: String,
+    ): EffectExecution {
         val canonical =
             when (val result = remote.push(record)) {
                 is RemoteResult.Failure -> {
@@ -158,16 +163,13 @@ class SyncEngine(
                 SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())),
             )
         }
-        val pushResult =
-            if (canonical.version == record.version) {
-                PushResult.Accepted(canonical)
-            } else {
-                PushResult.Rejected(canonical)
-            }
+        // The pure state machine compares canonical and local versions itself; the adapter does
+        // not decide accepted vs rejected.
+        val pushResult = PushResult.Accepted(canonical)
         val mutation =
             try {
                 localStore.mutate(record.kind, record.id) { current ->
-                    effectApplier.decidePush(current, pushResult)
+                    effectApplier.decidePush(current, pushResult, userId)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -185,7 +187,10 @@ class SyncEngine(
         }
     }
 
-    private suspend fun executePull(effect: SyncEffect.Pull): EffectExecution {
+    private suspend fun executePull(
+        effect: SyncEffect.Pull,
+        userId: String,
+    ): EffectExecution {
         val remoteRecords =
             when (val result = remote.pull(effect.kind, effect.since)) {
                 is RemoteResult.Failure -> {
@@ -203,16 +208,18 @@ class SyncEngine(
                 SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())),
             )
         }
-        val localById = mutableMapOf<String, LocalRecord>()
-        try {
-            remoteRecords.forEach { record ->
-                localStore.localRecord(effect.kind, record.id)?.let { local -> localById[record.id] = local }
+        val localById =
+            if (remoteRecords.isEmpty()) {
+                emptyMap()
+            } else {
+                try {
+                    localStore.localRecords(effect.kind, remoteRecords.map { record -> record.id }.toSet())
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Exception) {
+                    return EffectExecution.Failed(SyncResult.Failure(SyncError.Local(failure)))
+                }
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Exception) {
-            return EffectExecution.Failed(SyncResult.Failure(SyncError.Local(failure)))
-        }
         val transition =
             applyPullPage(
                 kind = effect.kind,
@@ -226,15 +233,15 @@ class SyncEngine(
             val failure =
                 when (transitionEffect) {
                     is SyncEffect.MarkSynced -> {
-                        writePullRecord(effect.kind, transitionEffect.id, remoteById)
+                        writePullRecord(effect.kind, transitionEffect.id, remoteById, userId)
                     }
 
                     is SyncEffect.OverwriteLocal -> {
-                        writePullRecord(effect.kind, transitionEffect.record.id, remoteById)
+                        writePullRecord(effect.kind, transitionEffect.record.id, remoteById, userId)
                     }
 
                     is SyncEffect.InsertLocal -> {
-                        writePullRecord(effect.kind, transitionEffect.record.id, remoteById)
+                        writePullRecord(effect.kind, transitionEffect.record.id, remoteById, userId)
                     }
 
                     is SyncEffect.AdvanceWatermark -> {
@@ -255,11 +262,12 @@ class SyncEngine(
         kind: AggregateKind,
         id: String,
         remoteById: Map<String, SyncRecord>,
+        userId: String,
     ): SyncResult.Failure? {
         val remote = remoteById.getValue(id)
         return try {
             localStore.mutate(kind, id) { current ->
-                effectApplier.decidePullRecord(kind, current, remote)
+                effectApplier.decidePullRecord(current, remote, userId)
             }
             null
         } catch (cancellation: CancellationException) {

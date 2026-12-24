@@ -23,6 +23,9 @@ internal class FakeSyncLocalStore : SyncLocalStore {
     var saveCalls: Int = 0
     var markSyncedCalls: Int = 0
     var mutateCalls: Int = 0
+    var localRecordCalls: Int = 0
+    var localRecordsCalls: Int = 0
+    val localRecordsKinds: MutableList<AggregateKind> = mutableListOf()
     var failNextMutate: Throwable? = null
     var failAllLocalRecords: Throwable? = null
     var failLocalRecord: Throwable? = null
@@ -54,6 +57,7 @@ internal class FakeSyncLocalStore : SyncLocalStore {
         kind: AggregateKind,
         id: String,
     ): LocalRecord? {
+        localRecordCalls += 1
         failLocalRecord?.let { failure -> throw failure }
         val local = records[kind to id]
         afterLocalRecordRead?.invoke(kind, id, local)
@@ -64,6 +68,8 @@ internal class FakeSyncLocalStore : SyncLocalStore {
         kind: AggregateKind,
         ids: Set<String>,
     ): Map<String, LocalRecord> {
+        localRecordsCalls += 1
+        localRecordsKinds += kind
         failLocalRecord?.let { failure -> throw failure }
         return ids
             .associateWith { id ->
@@ -149,6 +155,7 @@ internal class FakePreferencesDataStore : DataStore<Preferences> {
     private val state = MutableStateFlow<Preferences>(emptyPreferences())
     private val mutex = Mutex()
     var readFailure: Throwable? = null
+    var writeFailure: Throwable? = null
 
     override val data: Flow<Preferences> =
         flow {

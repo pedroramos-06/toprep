@@ -22,7 +22,7 @@ class SyncEngineTest {
         val routine = record()
         fixture.localStore.seed(routine, LocalSyncState.PENDING)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(routine)
@@ -50,7 +50,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.seedRemote(canonical)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(local)
@@ -74,7 +74,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.seedRemote(canonical)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -99,7 +99,7 @@ class SyncEngineTest {
         }
         fixture.localStore.seed(local, LocalSyncState.PENDING)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(local, local).inOrder()
@@ -115,7 +115,7 @@ class SyncEngineTest {
         fixture.remote.pushOverride = { RemoteResult.Success(staleCanonical) }
         fixture.localStore.seed(local, LocalSyncState.PENDING)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result)
             .isEqualTo(SyncResult.Failure(SyncError.PushNotConverged(AggregateKind.ROUTINES, local.id)))
@@ -139,7 +139,7 @@ class SyncEngineTest {
         fixture.localStore.seed(synced, LocalSyncState.SYNCED)
         fixture.localStore.seed(tombstone, LocalSyncState.PENDING)
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(tombstone)
@@ -154,14 +154,14 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.pushOverride = { RemoteResult.Failure(RemoteError.HttpFailure(503)) }
 
-        val first = fixture.engine.pushPending()
+        val first = fixture.engine.pushPending(USER_ID)
 
         assertThat(first).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.HttpFailure(503))))
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
             .isEqualTo(LocalRecord(local, LocalSyncState.PENDING))
 
         fixture.remote.pushOverride = null
-        val second = fixture.engine.pushPending()
+        val second = fixture.engine.pushPending(USER_ID)
 
         assertThat(second).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).hasSize(2)
@@ -177,7 +177,7 @@ class SyncEngineTest {
         val ackFailure = IllegalStateException("local ack failed after RPC")
         fixture.localStore.failNextMutate = ackFailure
 
-        val first = fixture.engine.pushPending()
+        val first = fixture.engine.pushPending(USER_ID)
 
         assertThat(first).isEqualTo(SyncResult.Failure(SyncError.Local(ackFailure)))
         assertThat(fixture.remote.pushCalls).containsExactly(local)
@@ -185,7 +185,7 @@ class SyncEngineTest {
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
             .isEqualTo(LocalRecord(local, LocalSyncState.PENDING))
 
-        val second = fixture.engine.pushPending()
+        val second = fixture.engine.pushPending(USER_ID)
 
         assertThat(second).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(local, local).inOrder()
@@ -210,7 +210,7 @@ class SyncEngineTest {
             RemoteResult.Success(pushed)
         }
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(v1, v2).inOrder()
@@ -234,7 +234,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
@@ -266,7 +266,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(v1, v3).inOrder()
@@ -290,7 +290,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
@@ -315,7 +315,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, remoteV1.id))
@@ -333,7 +333,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.pushOverride = { RemoteResult.Success(mismatched) }
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())))
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -352,7 +352,7 @@ class SyncEngineTest {
             fixture.localStore.seed(row, LocalSyncState.PENDING)
         }
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pushCalls).containsExactly(exercise, routineA, routineB, session).inOrder()
@@ -364,7 +364,7 @@ class SyncEngineTest {
         val failure = IllegalStateException("database closed")
         fixture.localStore.failAllLocalRecords = failure
 
-        val result = fixture.engine.pushPending()
+        val result = fixture.engine.pushPending(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
         assertThat(fixture.remote.pushCalls).isEmpty()
@@ -389,7 +389,7 @@ class SyncEngineTest {
         fixture.localStore.seed(pending, LocalSyncState.PENDING)
         fixture.remote.seedRemote(remoteRoutine)
 
-        val result = fixture.engine.sync()
+        val result = fixture.engine.sync(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.events.first())
@@ -416,7 +416,7 @@ class SyncEngineTest {
         )
         fixture.remote.pushOverride = { RemoteResult.Failure(RemoteError.Unauthorized(401)) }
 
-        val result = fixture.engine.sync()
+        val result = fixture.engine.sync(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.Unauthorized(401))))
         assertThat(fixture.remote.pullCalls).isEmpty()
@@ -447,7 +447,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pullCalls.map { it.first })
@@ -480,7 +480,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.seedRemote(remote)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -502,7 +502,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.seedRemote(remote)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -521,7 +521,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.seedRemote(remote)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -539,7 +539,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.SYNCED)
         fixture.remote.seedRemote(local)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.markSyncedCalls).isEqualTo(0)
@@ -564,7 +564,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.SYNCED)
         fixture.remote.seedRemote(tombstone)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -590,7 +590,7 @@ class SyncEngineTest {
         fixture.localStore.seed(localTombstone, LocalSyncState.PENDING)
         fixture.remote.seedRemote(remote)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, localTombstone.id))
@@ -609,7 +609,7 @@ class SyncEngineTest {
         fixture.localStore.seed(overlapping, LocalSyncState.SYNCED)
         fixture.remote.seedRemote(overlapping)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.remote.pullCalls)
@@ -631,7 +631,7 @@ class SyncEngineTest {
         fixture.localStore.seed(newer, LocalSyncState.SYNCED)
         fixture.remote.seedRemote(newer)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES))
@@ -644,7 +644,7 @@ class SyncEngineTest {
         val watermark = baseTime.plusSeconds(30)
         fixture.settingsRepository.setWatermark(AggregateKind.SESSIONS, watermark)
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Success)
         assertThat(fixture.settingsRepository.watermark(AggregateKind.SESSIONS)).isEqualTo(watermark)
@@ -659,8 +659,8 @@ class SyncEngineTest {
         val remote = record(updatedAt = baseTime.plusSeconds(5), deviceId = "device-2")
         fixture.remote.seedRemote(remote)
 
-        val first = fixture.engine.pull()
-        val second = fixture.engine.pull()
+        val first = fixture.engine.pull(USER_ID)
+        val second = fixture.engine.pull(USER_ID)
 
         assertThat(first).isEqualTo(SyncResult.Success)
         assertThat(second).isEqualTo(SyncResult.Success)
@@ -684,7 +684,7 @@ class SyncEngineTest {
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         fixture.remote.pullOverride = { _, _ -> RemoteResult.Failure(RemoteError.Unauthorized(401)) }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.Unauthorized(401))))
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
@@ -710,7 +710,7 @@ class SyncEngineTest {
             }
         }
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())))
         assertThat(fixture.localStore.saveCalls).isEqualTo(0)
@@ -725,7 +725,7 @@ class SyncEngineTest {
         fixture.remote.seedRemote(remote)
         fixture.localStore.failNextMutate = failure
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, remote.id)).isNull()
@@ -740,7 +740,7 @@ class SyncEngineTest {
         fixture.remote.seedRemote(remote)
         fixture.localStore.failLocalRecord = failure
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
         assertThat(fixture.localStore.saveCalls).isEqualTo(0)
@@ -753,7 +753,7 @@ class SyncEngineTest {
         val failure = IllegalStateException("settings unreadable")
         fixture.dataStore.readFailure = failure
 
-        val result = fixture.engine.pull()
+        val result = fixture.engine.pull(USER_ID)
 
         assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
         assertThat(fixture.remote.pullCalls).isEmpty()
@@ -786,7 +786,6 @@ class SyncEngineTest {
                 localStore = localStore,
                 remote = remote,
                 settingsRepository = settingsRepository,
-                userIdProvider = { USER_ID },
             )
     }
 

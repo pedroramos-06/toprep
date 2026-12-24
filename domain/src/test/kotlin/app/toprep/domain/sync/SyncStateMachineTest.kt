@@ -392,6 +392,43 @@ class SyncStateMachineTest {
     }
 
     @Test
+    fun planPullRecordInsertsUnknownRemoteRow() {
+        val remote = record(updatedAt = baseTime.plusSeconds(5))
+
+        assertThat(planPullRecord(null, remote)).isEqualTo(SyncEffect.InsertLocal(remote))
+    }
+
+    @Test
+    fun planPullRecordKeepsNewerLocalWithoutEffect() {
+        val local = pending(record(updatedAt = baseTime.plusSeconds(10)))
+        val remote = record(updatedAt = baseTime)
+
+        assertThat(planPullRecord(local, remote)).isNull()
+    }
+
+    @Test
+    fun planPullRecordOverwritesOlderLocalWithRemote() {
+        val local = pending(record(updatedAt = baseTime))
+        val remote = record(updatedAt = baseTime.plusSeconds(10), deviceId = "device-b")
+
+        assertThat(planPullRecord(local, remote))
+            .isEqualTo(SyncEffect.OverwriteLocal(remote, markSynced = true))
+    }
+
+    @Test
+    fun planPullRecordMarksEqualVersionPendingLocalSynced() {
+        val local = pending(record())
+
+        assertThat(planPullRecord(local, record()))
+            .isEqualTo(SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id))
+    }
+
+    @Test
+    fun planPullRecordLeavesEqualVersionSyncedLocalUnchanged() {
+        assertThat(planPullRecord(synced(record()), record())).isNull()
+    }
+
+    @Test
     fun planPullEmitsPullForEachKindWithItsWatermark() {
         val watermarks = SyncWatermarks(mapOf(AggregateKind.ROUTINES to baseTime))
 

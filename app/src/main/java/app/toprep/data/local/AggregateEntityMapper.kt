@@ -121,18 +121,18 @@ internal class AggregateEntityMapper(
         ids: Set<String>,
     ): Map<String, LocalRecord> {
         if (ids.isEmpty()) return emptyMap()
-        val idList = ids.toList()
+        val dao = database.syncStateDao()
         return when (kind) {
             AggregateKind.CUSTOM_EXERCISES -> {
-                database.syncStateDao().customExercisesByIds(idList).associate { it.id to it.toLocalRecord() }
+                dao.allCustomExercises().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
             }
 
             AggregateKind.ROUTINES -> {
-                database.syncStateDao().routinesByIds(idList).associate { it.id to it.toLocalRecord() }
+                dao.allRoutines().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
             }
 
             AggregateKind.SESSIONS -> {
-                database.syncStateDao().sessionsByIds(idList).associate { it.id to it.toLocalRecord() }
+                dao.allSessions().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
             }
         }
     }

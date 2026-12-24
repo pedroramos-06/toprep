@@ -15,17 +15,23 @@ import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.TestDriver
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.cash.turbine.test
+import app.toprep.data.local.CustomExerciseEntity
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
 import app.toprep.data.local.TopRepDatabase
 import app.toprep.data.remote.RemoteError
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.SupabaseConfig
+import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
+import app.toprep.domain.sync.RecordVersion
+import app.toprep.domain.sync.SyncRecord
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -46,7 +52,7 @@ import java.util.concurrent.TimeUnit
 class SyncWorkerTest {
     private lateinit var context: Context
     private lateinit var workManager: WorkManager
-    private lateinit var testDriver: androidx.work.testing.TestDriver
+    private lateinit var testDriver: TestDriver
     private lateinit var runner: FakeSyncRunner
     private lateinit var userProvider: FakeSyncUserProvider
 
@@ -208,6 +214,7 @@ class SyncWorkerTest {
         assertThat(result).isEqualTo(ListenableWorker.Result.success())
         assertThat(runner.calls).isEqualTo(1)
         assertThat(runner.calledOnMainThread).isFalse()
+        assertThat(runner.lastUserId).isEqualTo(USER_ID)
     }
 
     @Test
@@ -278,6 +285,47 @@ class SyncWorkerTest {
     }
 
     @Test
+    fun workerResolvesUserIdOnceBeforeEngineMutations(): Unit = runBlocking {
+        val countingUserProvider = FakeSyncUserProvider(USER_ID)
+        val delegate = FakeSyncLocalStore()
+        val record =
+            SyncRecord(
+                id = "routine-1",
+                kind = AggregateKind.ROUTINES,
+                data = """{"name":"Lower A"}""",
+                schemaVersion = 1,
+                version = RecordVersion(updatedAt = Instant.parse("2026-12-23T10:00:00.000Z"), deviceId = "device-1"),
+            )
+        delegate.seed(record, LocalSyncState.PENDING)
+        val userCallsInsideMutation = mutableListOf<Int>()
+        val localStore =
+            object : SyncLocalStore by delegate {
+                override suspend fun mutate(
+                    kind: AggregateKind,
+                    id: String,
+                    decide: suspend (LocalRecord?) -> LocalMutation,
+                ): LocalMutation {
+                    userCallsInsideMutation += countingUserProvider.calls
+                    return delegate.mutate(kind, id, decide)
+                }
+            }
+        val engine =
+            SyncEngine(
+                localStore = localStore,
+                remote = FakeSyncRemoteDataSource(),
+                settingsRepository = SettingsRepository(FakePreferencesDataStore()),
+            )
+        val engineRunner = SyncRunner { userId -> engine.sync(userId) }
+
+        val result = runWorker(engineRunner, countingUserProvider)
+
+        assertThat(result).isEqualTo(ListenableWorker.Result.success())
+        assertThat(countingUserProvider.calls).isEqualTo(1)
+        assertThat(userCallsInsideMutation).containsExactly(1)
+        assertThat(delegate.stored(AggregateKind.ROUTINES, record.id)?.state).isEqualTo(LocalSyncState.SYNCED)
+    }
+
+    @Test
     fun syncStatusMonitorReflectsPendingWritesWhileOffline(): Unit = runBlocking {
         val database =
             Room
@@ -288,7 +336,7 @@ class SyncWorkerTest {
             val online = MutableStateFlow(false)
             val monitor =
                 SyncStatusMonitor(
-                    isOnline = online,
+                    connectivityMonitor = ConnectivityMonitor { online },
                     hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
                 )
             val initial =
@@ -395,6 +443,38 @@ class SyncWorkerTest {
             assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
 
             val deletedAt = Instant.parse("2026-12-23T11:00:00.000Z")
+            database.customExerciseDao().upsert(
+                CustomExerciseEntity(
+                    id = "exercise-1",
+                    userId = USER_ID,
+                    data = """{"name":"Face Pull"}""",
+                    schemaVersion = 1,
+                    updatedAt = deletedAt,
+                    updatedBy = "device-1",
+                    deletedAt = deletedAt,
+                    syncState = LocalSyncState.PENDING,
+                ),
+            )
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isTrue()
+            dao.setCustomExerciseState("exercise-1", LocalSyncState.SYNCED)
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
+
+            database.routineDao().upsert(
+                RoutineEntity(
+                    id = "routine-1",
+                    userId = USER_ID,
+                    data = """{"name":"Lower A"}""",
+                    schemaVersion = 1,
+                    updatedAt = deletedAt,
+                    updatedBy = "device-1",
+                    deletedAt = deletedAt,
+                    syncState = LocalSyncState.PENDING,
+                ),
+            )
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isTrue()
+            dao.setRoutineState("routine-1", LocalSyncState.SYNCED)
+            assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
+
             database.sessionDao().upsert(
                 SessionEntity(
                     id = "session-1",
@@ -407,7 +487,6 @@ class SyncWorkerTest {
                     syncState = LocalSyncState.PENDING,
                 ),
             )
-
             assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isTrue()
             dao.setSessionState("session-1", LocalSyncState.SYNCED)
             assertThat(dao.observeHasPending(LocalSyncState.PENDING).first()).isFalse()
@@ -417,7 +496,7 @@ class SyncWorkerTest {
     }
 
     private fun runWorker(
-        syncRunner: FakeSyncRunner,
+        syncRunner: SyncRunner,
         syncUserProvider: SyncUserProvider,
     ): ListenableWorker.Result {
         val worker =
@@ -451,9 +530,11 @@ class SyncWorkerTest {
         var result: SyncResult = SyncResult.Success
         var failure: Throwable? = null
         var calledOnMainThread: Boolean? = null
+        var lastUserId: String? = null
 
-        override suspend fun sync(): SyncResult {
+        override suspend fun sync(userId: String): SyncResult {
             calls += 1
+            lastUserId = userId
             calledOnMainThread = Looper.getMainLooper().isCurrentThread
             failure?.let { throw it }
             return result

@@ -56,7 +56,7 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun provideSyncRunner(engine: SyncEngine): SyncRunner = SyncRunner { engine.sync() }
+    fun provideSyncRunner(engine: SyncEngine): SyncRunner = SyncRunner { userId -> engine.sync(userId) }
 
     @Provides
     @Singleton
@@ -64,14 +64,10 @@ object SyncModule {
         localStore: SyncLocalStore,
         remote: SyncRemoteDataSource,
         settingsRepository: SettingsRepository,
-        userProvider: SyncUserProvider,
     ): SyncEngine = SyncEngine(
         localStore = localStore,
         remote = remote,
         settingsRepository = settingsRepository,
-        userIdProvider = {
-            userProvider.currentUserId() ?: error("Sync engine ran without a signed-in user")
-        },
     )
 
     @Provides
@@ -90,7 +86,7 @@ object SyncModule {
         @ApplicationContext context: Context,
         database: TopRepDatabase,
     ): SyncStatusMonitor = SyncStatusMonitor(
-        isOnline = AndroidConnectivityMonitor(context).isOnline(),
+        connectivityMonitor = AndroidConnectivityMonitor(context),
         hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
     )
 }

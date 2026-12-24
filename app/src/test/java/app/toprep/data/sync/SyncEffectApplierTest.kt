@@ -21,7 +21,8 @@ class SyncEffectApplierTest {
         val applier = applier()
         val record = record()
 
-        val mutation = applier.decidePush(LocalRecord(record, LocalSyncState.PENDING), PushResult.Accepted(record))
+        val mutation =
+            applier.decidePush(LocalRecord(record, LocalSyncState.PENDING), PushResult.Accepted(record), USER_ID)
 
         assertThat(mutation).isEqualTo(LocalMutation.MarkSynced)
     }
@@ -38,7 +39,7 @@ class SyncEffectApplierTest {
             )
 
         val mutation =
-            applier.decidePush(LocalRecord(local, LocalSyncState.PENDING), PushResult.Rejected(canonical))
+            applier.decidePush(LocalRecord(local, LocalSyncState.PENDING), PushResult.Rejected(canonical), USER_ID)
 
         assertThat(mutation).isEqualTo(
             LocalMutation.Save(
@@ -59,6 +60,7 @@ class SyncEffectApplierTest {
             applier.decidePush(
                 LocalRecord(newerLocal, LocalSyncState.PENDING),
                 PushResult.Accepted(staleCanonical),
+                USER_ID,
             )
 
         assertThat(mutation).isEqualTo(LocalMutation.PushAgain(newerLocal))
@@ -69,9 +71,9 @@ class SyncEffectApplierTest {
         val applier = applier()
         val record = record()
 
-        assertThat(applier.decidePush(null, PushResult.Accepted(record))).isEqualTo(LocalMutation.None)
+        assertThat(applier.decidePush(null, PushResult.Accepted(record), USER_ID)).isEqualTo(LocalMutation.None)
         assertThat(
-            applier.decidePush(LocalRecord(record, LocalSyncState.SYNCED), PushResult.Accepted(record)),
+            applier.decidePush(LocalRecord(record, LocalSyncState.SYNCED), PushResult.Accepted(record), USER_ID),
         ).isEqualTo(LocalMutation.None)
     }
 
@@ -82,34 +84,34 @@ class SyncEffectApplierTest {
         val olderLocal = record(updatedAt = baseTime)
         val newerLocal = record(updatedAt = baseTime.plusSeconds(10), data = """{"name":"Local newer"}""")
 
-        assertThat(applier.decidePullRecord(AggregateKind.ROUTINES, null, remote))
+        assertThat(applier.decidePullRecord(null, remote, USER_ID))
             .isEqualTo(LocalMutation.Save(remote, USER_ID, LocalSyncState.SYNCED))
         assertThat(
             applier.decidePullRecord(
-                AggregateKind.ROUTINES,
                 LocalRecord(olderLocal, LocalSyncState.PENDING),
                 remote,
+                USER_ID,
             ),
         ).isEqualTo(LocalMutation.Save(remote, USER_ID, LocalSyncState.SYNCED))
         assertThat(
             applier.decidePullRecord(
-                AggregateKind.ROUTINES,
                 LocalRecord(newerLocal, LocalSyncState.PENDING),
                 remote,
+                USER_ID,
             ),
         ).isEqualTo(LocalMutation.None)
         assertThat(
             applier.decidePullRecord(
-                AggregateKind.ROUTINES,
                 LocalRecord(olderLocal, LocalSyncState.PENDING),
                 olderLocal,
+                USER_ID,
             ),
         ).isEqualTo(LocalMutation.MarkSynced)
         assertThat(
             applier.decidePullRecord(
-                AggregateKind.ROUTINES,
                 LocalRecord(olderLocal, LocalSyncState.SYNCED),
                 olderLocal,
+                USER_ID,
             ),
         ).isEqualTo(LocalMutation.None)
     }
@@ -128,9 +130,9 @@ class SyncEffectApplierTest {
 
         assertThat(
             applier.decidePullRecord(
-                AggregateKind.ROUTINES,
                 LocalRecord(local, LocalSyncState.SYNCED),
                 tombstone,
+                USER_ID,
             ),
         ).isEqualTo(LocalMutation.Save(tombstone, USER_ID, LocalSyncState.SYNCED))
     }
@@ -138,7 +140,7 @@ class SyncEffectApplierTest {
     @Test
     fun applyAdvanceWatermarkPersistsWatermarkForKind(): Unit = runBlocking {
         val settingsRepository = SettingsRepository(FakePreferencesDataStore())
-        val applier = SyncEffectApplier(settingsRepository) { USER_ID }
+        val applier = SyncEffectApplier(settingsRepository)
         val watermark = baseTime.plusSeconds(30)
 
         applier.applyAdvanceWatermark(SyncEffect.AdvanceWatermark(AggregateKind.SESSIONS, watermark))
@@ -149,7 +151,6 @@ class SyncEffectApplierTest {
 
     private fun applier(): SyncEffectApplier = SyncEffectApplier(
         settingsRepository = SettingsRepository(FakePreferencesDataStore()),
-        userIdProvider = { USER_ID },
     )
 
     private fun record(

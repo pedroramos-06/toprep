@@ -25,11 +25,14 @@ fun interface ConnectivityMonitor {
  */
 class AndroidConnectivityMonitor(
     context: Context,
+    private val connectivityManagerProvider: (Context) -> ConnectivityManager? = { appContext ->
+        appContext.getSystemService(ConnectivityManager::class.java)
+    },
 ) : ConnectivityMonitor {
     private val appContext = context.applicationContext
 
     override fun isOnline(): Flow<Boolean> = callbackFlow {
-        val connectivityManager = appContext.getSystemService(ConnectivityManager::class.java)
+        val connectivityManager = connectivityManagerProvider(appContext)
         if (connectivityManager == null) {
             trySend(false)
             awaitClose {}
@@ -70,11 +73,11 @@ class AndroidConnectivityMonitor(
  * only shows when local writes truly cannot reach the server.
  */
 class SyncStatusMonitor(
-    isOnline: Flow<Boolean>,
+    connectivityMonitor: ConnectivityMonitor,
     hasPendingSync: Flow<Boolean>,
 ) {
     val status: Flow<SyncStatus> =
-        combine(isOnline, hasPendingSync) { online, pending ->
+        combine(connectivityMonitor.isOnline(), hasPendingSync) { online, pending ->
             SyncStatus(isOffline = !online, hasPendingSync = pending)
         }.distinctUntilChanged()
 }

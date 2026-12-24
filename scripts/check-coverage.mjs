@@ -131,6 +131,7 @@ if (!reportPath) {
 }
 
 const coverage = new Map(); // key -> Map(line -> covered)
+const branchCoverage = new Map(); // key -> Map(line -> { covered, missed })
 const sync = { covered: 0, missed: 0 };
 const content = readFileSync(reportPath, 'utf8');
 
@@ -146,18 +147,25 @@ if (reportPath.endsWith('.xml')) {
     while ((sm = sourcefileRe.exec(pm[2]))) {
       const key = `${pkgPath}/${sm[1]}`.replace(/^\/+/, '');
       const lines = new Map();
+      const fileBranches = new Map();
       lineRe.lastIndex = 0;
       let lm;
       while ((lm = lineRe.exec(sm[2] ?? ''))) {
         const nr = Number(lm[1]);
         const ci = Number(lm[3]);
         lines.set(nr, ci > 0);
-        if (/(?:^|\/)domain\/sync\//.test(key)) {
-          sync.missed += Number(lm[4] ?? 0);
-          sync.covered += Number(lm[5] ?? 0);
+        if (lm[4] !== undefined) {
+          const missed = Number(lm[4]);
+          const covered = Number(lm[5] ?? 0);
+          fileBranches.set(nr, { missed, covered });
+          if (/(?:^|\/)domain\/sync\//.test(key)) {
+            sync.missed += missed;
+            sync.covered += covered;
+          }
         }
       }
       coverage.set(key, lines);
+      if (fileBranches.size > 0) branchCoverage.set(key, fileBranches);
     }
   }
 } else {
@@ -170,9 +178,18 @@ if (reportPath.endsWith('.xml')) {
     } else if (line.startsWith('DA:') && current) {
       const [nr, hits] = line.slice(3).split(',').map(Number);
       current.set(nr, hits > 0);
-    } else if (line.startsWith('BRDA:') && currentKey && /(?:^|\/)domain\/sync\//.test(currentKey)) {
-      const taken = line.slice(5).trim().split(',')[3];
-      if (taken !== '-' && Number(taken) > 0) sync.covered++; else sync.missed++;
+    } else if (line.startsWith('BRDA:') && current && currentKey) {
+      const parts = line.slice(5).trim().split(',');
+      const nr = Number(parts[0]);
+      const taken = parts[3];
+      const fileBranches = branchCoverage.get(currentKey) ?? new Map();
+      const branch = fileBranches.get(nr) ?? { missed: 0, covered: 0 };
+      if (taken !== '-' && Number(taken) > 0) branch.covered++; else branch.missed++;
+      fileBranches.set(nr, branch);
+      branchCoverage.set(currentKey, fileBranches);
+      if (/(?:^|\/)domain\/sync\//.test(currentKey)) {
+        if (taken !== '-' && Number(taken) > 0) sync.covered++; else sync.missed++;
+      }
     } else if (line === 'end_of_record') {
       currentKey = null;
       current = null;
@@ -187,20 +204,40 @@ const shouldCountLine = (text) => {
   return true;
 };
 
-const reportFileKeys = [...coverage.keys()];
-const lookup = (repoPath) => {
+const findReportKey = (map, repoPath) => {
   const norm = repoPath.replaceAll('\\', '/');
-  const exact = coverage.get(norm);
-  if (exact) return exact;
-  const match = reportFileKeys.find((k) => norm.endsWith('/' + k) || k.endsWith('/' + norm.replace(/^.*?src\/(?:main|test|androidTest)\/(?:kotlin|java)\//, '')));
-  return match ? coverage.get(match) : null;
+  if (map.has(norm)) return norm;
+  const normalizedForMatch = norm.replace(/^.*?src\/(?:main|test|androidTest)\/(?:kotlin|java)\//, '');
+  return [...map.keys()].find((k) => norm.endsWith('/' + k) || k.endsWith('/' + normalizedForMatch)) ?? null;
+};
+const lookup = (repoPath) => {
+  const key = findReportKey(coverage, repoPath);
+  return key ? coverage.get(key) : null;
+};
+const lookupBranches = (repoPath) => {
+  const key = findReportKey(branchCoverage, repoPath);
+  return key ? branchCoverage.get(key) : null;
 };
 
 let totalLines = 0, coveredLines = 0;
+const dataBranches = { covered: 0, missed: 0 };
+const dataBranchPath = /(?:^|\/)app\/src\/main\/.*\/app\/toprep\/data\/(?:local|remote|sync)\/.*\.(kt|java)$/;
 for (const [f, lines] of changed) {
   if (!/(?:^|\/)(?:app|domain)\/src\/main\/.*\.(kt|java)$/.test(f)) continue;
   const reportLines = lookup(f);
   const added = lines.filter((l) => shouldCountLine(l.text));
+  if (dataBranchPath.test(f)) {
+    const fileBranches = lookupBranches(f);
+    if (fileBranches) {
+      for (const l of added) {
+        const branch = fileBranches.get(l.line);
+        if (branch) {
+          dataBranches.covered += branch.covered;
+          dataBranches.missed += branch.missed;
+        }
+      }
+    }
+  }
   if (!reportLines) {
     totalLines += added.length;
     continue;
@@ -215,6 +252,9 @@ for (const [f, lines] of changed) {
 
 const changedPct = totalLines === 0 ? 100 : (coveredLines / totalLines) * 100;
 const syncPct = (sync.covered + sync.missed) === 0 ? null : (sync.covered / (sync.covered + sync.missed)) * 100;
+const dataBranchPct = (dataBranches.covered + dataBranches.missed) === 0
+  ? null
+  : (dataBranches.covered / (dataBranches.covered + dataBranches.missed)) * 100;
 
 const warnWindowOpen = () => {
   if (Date.now() < Date.parse('2027-01-06T23:59:59Z')) return true;
@@ -232,9 +272,13 @@ const warnWindowOpen = () => {
 const failures = [];
 if (totalLines > 0 && changedPct < 80) failures.push(`changed-line coverage ${changedPct.toFixed(1)}% < 80% (${coveredLines}/${totalLines})`);
 if (syncPct !== null && syncPct < 95) failures.push(`domain/sync branch coverage ${syncPct.toFixed(1)}% < 95% (${sync.covered}/${sync.covered + sync.missed})`);
+if (dataBranchPct !== null && dataBranchPct < 80) {
+  failures.push(`changed-line branch coverage in data/{local,remote,sync} ${dataBranchPct.toFixed(1)}% < 80% (${dataBranches.covered}/${dataBranches.covered + dataBranches.missed})`);
+}
 
 console.log(`check-coverage: changed lines ${changedPct.toFixed(1)}% (${coveredLines}/${totalLines})` +
-  (syncPct === null ? '' : `, domain/sync branches ${syncPct.toFixed(1)}%`));
+  (syncPct === null ? '' : `, domain/sync branches ${syncPct.toFixed(1)}%`) +
+  (dataBranchPct === null ? '' : `, data branches ${dataBranchPct.toFixed(1)}%`));
 
 if (failures.length === 0) process.exit(0);
 if (warnWindowOpen()) {
