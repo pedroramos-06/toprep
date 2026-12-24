@@ -138,10 +138,12 @@ class SupabaseAuthRepository(
             }
 
             is AuthBackendStatus.NotAuthenticated -> {
+                val consumedExplicitSignOut =
+                    status.isSignOut && explicitSignOutInProgress.compareAndSet(true, false)
                 lastKnownUserId.value = null
                 backendStatus.value = status
                 authSessionBackend.stopAutoRefresh()
-                if (status.isSignOut && !explicitSignOutInProgress.compareAndSet(true, false)) {
+                if (status.isSignOut && !consumedExplicitSignOut) {
                     noticeChannel.trySend(AuthNotice.SessionExpired)
                 }
             }

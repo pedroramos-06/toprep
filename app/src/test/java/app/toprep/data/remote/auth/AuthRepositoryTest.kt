@@ -10,13 +10,22 @@ import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -360,6 +369,49 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun explicitSignOutSuppressesExpiredNoticeWithConcurrentCollectors(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val backend =
+                FakeAuthSessionBackend().apply {
+                    emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+                }
+            val repository =
+                SupabaseAuthRepository(
+                    googleTokenGateway = FakeGoogleTokenGateway(),
+                    authSessionBackend = backend,
+                    settingsRepository = SettingsRepository(InMemoryPreferencesDataStore()),
+                    identityConfig =
+                        IdentityConfig(
+                            googleServerClientId = TEST_SERVER_CLIENT_ID,
+                            privacyPolicyUrl = "https://toprep.example/privacy",
+                            termsUrl = "https://toprep.example/terms",
+                        ),
+                    scope = scope,
+                )
+            withTimeout(5_000) {
+                repository.authState.first { state -> state is AuthState.SignedIn }
+            }
+            val stopEntered = CompletableDeferred<Unit>()
+            val releaseStop = CompletableDeferred<Unit>()
+            backend.onStopAutoRefresh = {
+                stopEntered.complete(Unit)
+                runBlocking { releaseStop.await() }
+            }
+
+            val signOutJob = launch(Dispatchers.Default) { repository.signOut() }
+            withTimeout(5_000) { stopEntered.await() }
+            withTimeout(5_000) { signOutJob.join() }
+            releaseStop.complete(Unit)
+
+            assertThat(withTimeoutOrNull(200) { repository.notices.first() }).isNull()
+            assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun tokenAndNonceNeverAppearInAuthStateResultOrNotice(): Unit = runTest(UnconfinedTestDispatcher()) {
         val gateway =
             FakeGoogleTokenGateway(
@@ -448,6 +500,7 @@ class AuthRepositoryTest {
         var signOutCalls: Int = 0
         var clearSessionCalls: Int = 0
         var signOutException: Exception? = null
+        var onStopAutoRefresh: (() -> Unit)? = null
 
         fun emit(status: AuthBackendStatus) {
             statuses.value = status
@@ -485,6 +538,7 @@ class AuthRepositoryTest {
         override fun stopAutoRefresh() {
             stopAutoRefreshCalls += 1
             isAutoRefreshRunning = false
+            onStopAutoRefresh?.invoke()
         }
     }
 
