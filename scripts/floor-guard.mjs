@@ -120,11 +120,51 @@ for (const l of added) {
 for (const f of deleted) {
   if (isTest(f) && !isIgnored(f)) flag('test-deleted', `${f} (file deleted)`);
 }
-for (const l of removed) {
-  if (isTest(l.file) && !deleted.includes(l.file) && !isIgnored(l.file)
-      && /\b(expect|assert|assertThat|assertEquals|assertTrue|assertFalse|assertNull|assertNotNull|verify|should)\b/.test(l.text)) {
-    flag('assertion-removed', atBase(l));
+// An assertion whose only edit is renaming a symbol declared in the same file (for example a
+// constant rename) is preserved, not removed: pair each removed assertion line with an added
+// assertion line that becomes identical once symbols declared on removed lines are mapped to
+// symbols declared on added lines. Other edits or deletions still flag.
+const assertionRe = /\b(expect|assert|assertThat|assertEquals|assertTrue|assertFalse|assertNull|assertNotNull|verify|should)\b/;
+const declaredSymbols = (lines) => {
+  const names = new Set();
+  for (const l of lines) {
+    const m = /\b(?:const\s+)?(?:val|var|fun|class|object|interface)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(l.text);
+    if (m) names.add(m[1]);
   }
+  return names;
+};
+const addedAssertionsByFile = new Map();
+for (const l of added) {
+  if (!isTest(l.file) || !assertionRe.test(l.text)) continue;
+  if (!addedAssertionsByFile.has(l.file)) addedAssertionsByFile.set(l.file, []);
+  addedAssertionsByFile.get(l.file).push(l);
+}
+const removedAssertionRenames = new Map();
+for (const l of removed) {
+  if (!isTest(l.file) || deleted.includes(l.file) || isIgnored(l.file) || !assertionRe.test(l.text)) continue;
+  if (!removedAssertionRenames.has(l.file)) {
+    const addedForFile = added.filter((a) => a.file === l.file);
+    removedAssertionRenames.set(l.file, {
+      oldNames: declaredSymbols(removed.filter((r) => r.file === l.file)),
+      newNames: declaredSymbols(addedForFile),
+    });
+  }
+  const { oldNames, newNames } = removedAssertionRenames.get(l.file);
+  const candidates = addedAssertionsByFile.get(l.file) ?? [];
+  const tokenRe = /[A-Za-z_][A-Za-z0-9_]*/g;
+  const preserved = candidates.some((a) => {
+    if (l.text.replace(tokenRe, '\u0000') !== a.text.replace(tokenRe, '\u0000')) return false;
+    const removedTokens = l.text.match(tokenRe) ?? [];
+    const addedTokens = a.text.match(tokenRe) ?? [];
+    let changed = false;
+    for (let i = 0; i < removedTokens.length; i++) {
+      if (removedTokens[i] === addedTokens[i]) continue;
+      if (!oldNames.has(removedTokens[i]) || !newNames.has(addedTokens[i])) return false;
+      changed = true;
+    }
+    return changed;
+  });
+  if (!preserved) flag('assertion-removed', atBase(l));
 }
 
 // 1b/2c. A rule in CONSTRAINTS.md weakened or removed. A rule is a floor bullet or a table row,

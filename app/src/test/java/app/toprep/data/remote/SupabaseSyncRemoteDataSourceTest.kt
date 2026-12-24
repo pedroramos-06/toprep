@@ -57,7 +57,7 @@ class SupabaseSyncRemoteDataSourceTest {
         val request = engine.requests.single()
         assertThat(request.method).isEqualTo(HttpMethod.Post)
         assertThat(request.url.encodedPath).isEqualTo("/rest/v1/rpc/sync_apply")
-        assertThat(request.headers["apikey"]).isEqualTo(TEST_ANON_KEY)
+        assertThat(request.headers["apikey"]).isEqualTo(TEST_PUBLISHABLE_KEY)
         assertThat(request.contentType).contains("application/json")
         val body = Json.parseToJsonElement(request.body).jsonObject
         assertThat(body.keys)
@@ -200,7 +200,7 @@ class SupabaseSyncRemoteDataSourceTest {
         assertThat(request.url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
         assertThat(request.url.parameters["offset"]).isEqualTo("0")
         assertThat(request.url.parameters["limit"]).isEqualTo("1000")
-        assertThat(request.headers["apikey"]).isEqualTo(TEST_ANON_KEY)
+        assertThat(request.headers["apikey"]).isEqualTo(TEST_PUBLISHABLE_KEY)
         assertThat(result)
             .containsExactly(
                 syncRecord(
@@ -364,7 +364,7 @@ class SupabaseSyncRemoteDataSourceTest {
     fun rejectsNonPositivePageSize() {
         val provider =
             SupabaseClientProvider(
-                SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_ANON_KEY),
+                SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_PUBLISHABLE_KEY),
             )
 
         listOf(0, -1).forEach { size ->
@@ -572,7 +572,8 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     private fun dataSource(
-        config: SupabaseConfig = SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_ANON_KEY),
+        config: SupabaseConfig =
+            SupabaseConfig(url = "https://example.supabase.co", publishableKey = TEST_PUBLISHABLE_KEY),
         pageSize: Int = 1000,
         respond: (RecordedRequest) -> StubResponse,
     ): Pair<SupabaseSyncRemoteDataSource, FakeHttpEngine> {
@@ -588,7 +589,7 @@ class SupabaseSyncRemoteDataSourceTest {
 
     private fun testClient(engine: HttpClientEngine): SupabaseClient = createSupabaseClient(
         supabaseUrl = "https://example.supabase.co",
-        supabaseKey = TEST_ANON_KEY,
+        supabaseKey = TEST_PUBLISHABLE_KEY,
     ) {
         defaultLogLevel = LogLevel.NONE
         defaultSerializer = KotlinXSerializer(Json { ignoreUnknownKeys = true })
@@ -637,7 +638,7 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     private companion object {
-        const val TEST_ANON_KEY = "test-anon-key"
+        const val TEST_PUBLISHABLE_KEY = "test-publishable-key"
         const val USER_ID = "99999999-9999-4999-8999-999999999999"
         const val RECORD_ID = "11111111-1111-4111-8111-111111111111"
         const val COLUMNS = "id,user_id,data,schema_version,updated_at,deleted_at,updated_by"

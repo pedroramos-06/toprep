@@ -53,7 +53,7 @@ class SupabaseClientProviderTest {
     fun invalidUrlIsRejected(): Unit = run {
         val provider =
             SupabaseClientProvider(
-                config = SupabaseConfig(url = "http://example.supabase.co", publishableKey = "test-anon-key"),
+                config = SupabaseConfig(url = "http://example.supabase.co", publishableKey = "test-publishable-key"),
                 httpEngineFactory = { error("engine should not be created") },
             )
 
@@ -168,7 +168,7 @@ class SupabaseClientProviderTest {
     }
 
     @Test
-    fun configToStringRedactsAnonKey(): Unit = run {
+    fun configToStringRedactsPublishableKey(): Unit = run {
         val key = "sb_publishable_secret-looking-value"
         val config = SupabaseConfig(url = "https://example.supabase.co", publishableKey = key)
 
