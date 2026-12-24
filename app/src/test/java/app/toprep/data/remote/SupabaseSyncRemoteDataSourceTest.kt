@@ -4,6 +4,7 @@ import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.logging.LogLevel
@@ -30,6 +31,7 @@ import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -298,7 +300,7 @@ class SupabaseSyncRemoteDataSourceTest {
         val expected =
             RemoteResult.Failure(
                 RemoteError.NotConfigured(
-                    listOf(SupabaseConfigError.MissingUrl, SupabaseConfigError.MissingAnonKey),
+                    listOf(RemoteConfigError.MissingUrl, RemoteConfigError.MissingAnonKey),
                 ),
             )
 
@@ -529,6 +531,8 @@ private suspend fun OutgoingContent.readText(): String = when (this) {
     else -> ""
 }
 
+// Reflection is pinned to Ktor 3.6.3: KtorCallContextElement and getCallContext are internal to
+// the Ktor engine API, so the call context is copied by name for the fake engine's responses.
 private fun callContextFrom(context: CoroutineContext): CoroutineContext {
     var callContext: CoroutineContext? = null
     context.fold(Unit) { _, element ->

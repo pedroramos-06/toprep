@@ -3,6 +3,7 @@ package app.toprep.data.remote
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
+import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -40,14 +41,9 @@ class SupabaseSyncRemoteDataSource(
 
     override suspend fun push(record: SyncRecord): RemoteResult<SyncRecord> {
         val client =
-            when (val state = clientProvider.client()) {
-                is SupabaseClientState.Ready -> {
-                    state.client
-                }
-
-                is SupabaseClientState.NotConfigured -> {
-                    return RemoteResult.Failure(RemoteError.NotConfigured(state.errors))
-                }
+            when (val resolved = resolveClient()) {
+                is RemoteResult.Failure -> return resolved
+                is RemoteResult.Success -> resolved.value
             }
         if (record.id.isBlank() || record.version.deviceId.isBlank() || record.schemaVersion <= 0) {
             return RemoteResult.Failure(RemoteError.InvalidPayload)
@@ -63,8 +59,16 @@ class SupabaseSyncRemoteDataSource(
                     put("p_id", record.id)
                     put("p_data", payload)
                     put("p_schema_version", record.schemaVersion)
-                    put("p_updated_at", record.version.updatedAt.toString())
-                    put("p_deleted_at", record.deletedAt?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
+                    put(
+                        "p_updated_at",
+                        record.version.updatedAt
+                            .truncateToMillis()
+                            .toString(),
+                    )
+                    put(
+                        "p_deleted_at",
+                        record.deletedAt?.let { JsonPrimitive(it.truncateToMillis().toString()) } ?: JsonNull,
+                    )
                     put("p_updated_by", record.version.deviceId)
                 }
             // sync_apply is the only write path; it enforces ownership and LWW server-side.
@@ -81,14 +85,9 @@ class SupabaseSyncRemoteDataSource(
         since: Instant?,
     ): RemoteResult<List<SyncRecord>> {
         val client =
-            when (val state = clientProvider.client()) {
-                is SupabaseClientState.Ready -> {
-                    state.client
-                }
-
-                is SupabaseClientState.NotConfigured -> {
-                    return RemoteResult.Failure(RemoteError.NotConfigured(state.errors))
-                }
+            when (val resolved = resolveClient()) {
+                is RemoteResult.Failure -> return resolved
+                is RemoteResult.Success -> resolved.value
             }
         return runRemote {
             val records = mutableListOf<SyncRecord>()
@@ -117,6 +116,18 @@ class SupabaseSyncRemoteDataSource(
                 offset += page.size.toLong()
             }
             records
+        }
+    }
+
+    private fun resolveClient(): RemoteResult<SupabaseClient> = when (val state = clientProvider.client()) {
+        is SupabaseClientState.Ready -> {
+            RemoteResult.Success(state.client)
+        }
+
+        is SupabaseClientState.NotConfigured -> {
+            RemoteResult.Failure(
+                RemoteError.NotConfigured(state.errors.map { it.toRemoteConfigError() }),
+            )
         }
     }
 
@@ -160,9 +171,18 @@ class SupabaseSyncRemoteDataSource(
         )
     }
 
+    private fun Instant.truncateToMillis(): Instant = Instant.ofEpochMilli(toEpochMilli())
+
     private fun parseInstant(value: String): Instant {
         val parsed = OffsetDateTime.parse(value).toInstant()
         return Instant.ofEpochMilli(parsed.toEpochMilli())
+    }
+
+    private fun SupabaseConfigError.toRemoteConfigError(): RemoteConfigError = when (this) {
+        SupabaseConfigError.MissingUrl -> RemoteConfigError.MissingUrl
+        SupabaseConfigError.MissingAnonKey -> RemoteConfigError.MissingAnonKey
+        SupabaseConfigError.InvalidUrl -> RemoteConfigError.InvalidUrl
+        SupabaseConfigError.ServiceRoleKeyNotAllowed -> RemoteConfigError.ServiceRoleKeyNotAllowed
     }
 
     private class MalformedResponseException : Exception()

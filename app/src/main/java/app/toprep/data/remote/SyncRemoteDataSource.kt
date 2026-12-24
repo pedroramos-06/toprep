@@ -4,9 +4,19 @@ import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.SyncRecord
 import java.time.Instant
 
+sealed interface RemoteConfigError {
+    data object MissingUrl : RemoteConfigError
+
+    data object MissingAnonKey : RemoteConfigError
+
+    data object InvalidUrl : RemoteConfigError
+
+    data object ServiceRoleKeyNotAllowed : RemoteConfigError
+}
+
 sealed interface RemoteError {
     data class NotConfigured(
-        val errors: List<SupabaseConfigError>,
+        val errors: List<RemoteConfigError>,
     ) : RemoteError
 
     data object InvalidPayload : RemoteError
@@ -21,11 +31,15 @@ sealed interface RemoteError {
 
     data class NetworkFailure(
         val cause: Throwable,
-    ) : RemoteError
+    ) : RemoteError {
+        override fun toString(): String = "NetworkFailure(cause=<redacted>)"
+    }
 
     data class MalformedResponse(
         val cause: Throwable? = null,
-    ) : RemoteError
+    ) : RemoteError {
+        override fun toString(): String = "MalformedResponse(cause=<redacted>)"
+    }
 }
 
 sealed interface RemoteResult<out T> {
