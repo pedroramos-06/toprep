@@ -109,10 +109,10 @@ class SupabaseSyncRemoteDataSource(
                             range(offset, offset + pageSize - 1L)
                         }.decodeList<RemoteRow>()
                         .map { row -> row.toSyncRecord(kind) }
-                records += page
-                if (page.size < pageSize) {
+                if (page.isEmpty()) {
                     break
                 }
+                records += page
                 offset += page.size.toLong()
             }
             records

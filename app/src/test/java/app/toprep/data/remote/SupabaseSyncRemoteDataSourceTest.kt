@@ -159,12 +159,18 @@ class SupabaseSyncRemoteDataSourceTest {
                     updatedBy = "device-2",
                 )
             }]"
-        val (dataSource, engine) = dataSource { StubResponse(body = rows) }
+        val (dataSource, engine) =
+            dataSource { request ->
+                when (request.url.parameters["offset"]) {
+                    "0" -> StubResponse(body = rows)
+                    else -> StubResponse(body = "[]")
+                }
+            }
         val since = Instant.parse("2026-12-23T09:00:00.123Z")
 
         val result = dataSource.pull(AggregateKind.SESSIONS, since).successValue()
 
-        val request = engine.requests.single()
+        val request = engine.requests.first()
         assertThat(request.method).isEqualTo(HttpMethod.Get)
         assertThat(request.url.encodedPath).isEqualTo("/rest/v1/sessions")
         assertThat(request.url.parameters["select"]).isEqualTo(COLUMNS)
@@ -233,6 +239,10 @@ class SupabaseSyncRemoteDataSourceTest {
                         )
                     }
 
+                    "3" -> {
+                        StubResponse(body = "[]")
+                    }
+
                     else -> {
                         error("unexpected offset ${request.url.parameters["offset"]}")
                     }
@@ -241,13 +251,15 @@ class SupabaseSyncRemoteDataSourceTest {
 
         val result = dataSource.pull(AggregateKind.ROUTINES, Instant.parse("2026-12-23T09:00:00Z")).successValue()
 
-        assertThat(engine.requests).hasSize(2)
+        assertThat(engine.requests).hasSize(3)
         assertThat(engine.requests[0].url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
         assertThat(engine.requests[0].url.parameters["offset"]).isEqualTo("0")
         assertThat(engine.requests[0].url.parameters["limit"]).isEqualTo("2")
         assertThat(engine.requests[1].url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
         assertThat(engine.requests[1].url.parameters["offset"]).isEqualTo("2")
         assertThat(engine.requests[1].url.parameters["limit"]).isEqualTo("2")
+        assertThat(engine.requests[2].url.parameters["offset"]).isEqualTo("3")
+        assertThat(engine.requests[2].url.parameters["limit"]).isEqualTo("2")
         assertThat(result)
             .containsExactly(
                 syncRecord(
@@ -275,7 +287,7 @@ class SupabaseSyncRemoteDataSourceTest {
         val result = dataSource.pull(AggregateKind.CUSTOM_EXERCISES, since = null).successValue()
 
         assertThat(result).isEmpty()
-        val request = engine.requests.single()
+        val request = engine.requests.first()
         assertThat(request.method).isEqualTo(HttpMethod.Get)
         assertThat(request.url.encodedPath).isEqualTo("/rest/v1/custom_exercises")
         assertThat(request.url.parameters["select"]).isEqualTo(COLUMNS)
