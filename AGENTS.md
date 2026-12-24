@@ -21,7 +21,8 @@ Read only the relevant slice for the task; do not load every spec at once.
 | Shared stack, project structure, sync/data rules, code style | `spec/SPEC-foundation.md` |
 | Enforced quality bar and check lifecycle | `CONSTRAINTS.md` |
 | Visual direction/tokens (once created) | `DESIGN.md` |
-| Live-app verification (once created) | `.agents/skills/verify-toprep/` |
+| Live-app verification on a physical phone | `.agents/skills/verify-toprep/` |
+| Sync protocol formal check (TLA+) | `.agents/skills/verify-sync-formal/` |
 
 Modules and build order: `foundation` → `identity`, `exercise-library` → `routines` → `progression-coach` → `workout-logging` → `progress-records` → `session-share`.
 
@@ -135,6 +136,7 @@ Do not bypass hooks with `--no-verify`; CI is the backstop. If a check fails, fi
 ## Workflow reminders
 
 - Follow the spec for the module you are touching; if requirements are missing or conflict with existing code, stop and ask rather than inventing behavior.
+- **Verification skills:** run `.agents/skills/verify-sync-formal/check.sh` before closing any change to sync versioning, merge logic, push/pull planning, the sync engine/effect applier, or `sync_apply`; run `.agents/skills/verify-toprep/` on a connected physical Android phone for user-facing changes and checkpoint evidence.
 - Do not implement out-of-scope V1 features listed in `docs/intent/gym-app.md` or the module spec.
 - Open items to resolve at implementation time are listed in `spec/capability-map.md` (media license, Supabase/OAuth setup, `DESIGN.md` pass).
 - **Device-backed checks:** any task whose Verification includes `installDebug`, `connectedDebugAndroidTest`, or a manual launch needs a physical Android phone. Ask the user to connect it via USB (File transfer mode, USB debugging authorized; `adb devices` must show `device`) **before launching the task** — do not spin up an emulator or hand off to another machine unless the user asks. `adb` lives in the Android SDK `platform-tools` directory; no Android Studio is needed. Run the checks on that device, then record the device model, Android/API level, exact commands and results, and a launch screenshot for UI work on the task/checkpoint issue. Check only the gates actually verified; if no phone is connected, leave those boxes unchecked, report the gap, and let #18 (`verify-toprep`) own any live-evidence follow-up.
