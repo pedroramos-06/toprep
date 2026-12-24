@@ -299,3 +299,7 @@
   - **Decision:** Do — Add truncation/redaction tests and rename test to match behavior.
 - **N5 [Nit]** `app/src/main/java/app/toprep/data/sync/SyncStateMachine.kt:85-87` — `planPullRecord` reintroduces a block body for a single expression (`MergeOutcome.KeepLocal -> { null }` instead of `-> null`), undoing the Task 5 N3 simplification style; its KDoc (`:75-78`) also says `null` means "already in sync", though it is also returned when the local row is newer and pending. `AggregateDbAssertions.kt:32` `assertStoredIds` is unused dead code.
   - **Decision:** Do — Tiny style/KDoc cleanup and remove unused helper.
+
+## Checkpoint 21 follow-up 2 (e3ef15c)
+
+- **N1 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:127-148` — the `when (kind)` dispatch is re-evaluated for every batch inside `ids.chunked(...).forEach`. Dispatching once to a `suspend (List<String>) -> List<LocalRecord>` (or per-kind query lambda) before `buildMap` would make the batching loop read as a single generic query-and-merge instead of repeating the three kind arms. Not required; the current code is correct.
