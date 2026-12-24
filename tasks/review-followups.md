@@ -291,14 +291,19 @@
 
 - **N1 [Optional]** `.gitleaks.toml:16-18` — the `.env` allowlist regex `(^|/)\.env$` matches a `.env` file at any depth (including a tracked `subdir/.env` or force-added root `.env`), while the comment says "only that root local env file". Narrow to `^\.env$` and add a fixture such as `nested/.env` (leaked) to keep the scope enforced; consider allowlisting the publishable-key pattern instead of the whole path if tracked `.env` leaks should also be caught.
   - **Decision:** Do — Narrow .env allowlist to root local file and prove nested/tracked .env still caught.
+  - **Applied:** 1cde741
 - **N2 [Optional]** `docs/verification/foundation-rls.md:55-59,116-117` — the diff leaves a duplicate `## Two-user isolation and sync protocol checks` heading with a dangling empty `### Setup`, and the evidence rows still say `.env` was "moved aside during scan and restored", contradicting the new allowlist wording at `:31-34`. Clean up the heading and update/mark the historical evidence rows.
   - **Decision:** Do — Remove duplicate heading and stale moved-aside wording.
+  - **Applied:** f9b9f5d
 - **N3 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:119-138` — `localRecords` now loads every row of the kind (`allCustomExercises()`/`allRoutines()`/`allSessions()`) and filters in memory on each pull page. Chunk ids into `IN` queries (e.g. batches of 500) to avoid SQLite's 999-variable limit without a full-table scan per pull; also add a `RoomSyncLocalStore`/mapper test for `localRecords` (empty set, tombstones, each kind), and assert the unused `FakeSyncLocalStore.localRecordsCalls`/`localRecordsKinds` counters to prove the N+1 removal.
   - **Decision:** Do — Chunk localRecords queries and add coverage/counter assertions.
+  - **Applied:** 4212e25
 - **N4 [Optional]** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt` — the N2 timestamp truncation and N3 `toString` redaction fixes have no direct tests: add a sub-millisecond `Instant` push asserting `p_updated_at` truncates to ms, and `toString()` assertions for `NetworkFailure`/`MalformedResponse` containing a token. Also rename `pullPagesThroughOrderedResultsUntilShortPage` (`:203`) since the loop now runs until empty.
   - **Decision:** Do — Add truncation/redaction tests and rename test to match behavior.
+  - **Applied:** 0553d3e
 - **N5 [Nit]** `app/src/main/java/app/toprep/data/sync/SyncStateMachine.kt:85-87` — `planPullRecord` reintroduces a block body for a single expression (`MergeOutcome.KeepLocal -> { null }` instead of `-> null`), undoing the Task 5 N3 simplification style; its KDoc (`:75-78`) also says `null` means "already in sync", though it is also returned when the local row is newer and pending. `AggregateDbAssertions.kt:32` `assertStoredIds` is unused dead code.
   - **Decision:** Do — Tiny style/KDoc cleanup and remove unused helper.
+  - **Applied:** 297ba2e
 
 ## Checkpoint 21 follow-up 2 (e3ef15c)
 
