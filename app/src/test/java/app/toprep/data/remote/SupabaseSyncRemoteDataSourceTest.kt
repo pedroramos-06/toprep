@@ -281,6 +281,78 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     @Test
+    fun pullKeepsPagingWhenServerRowCapIsBelowRequestedPageSize(): Unit = runBlocking {
+        val firstId = "11111111-1111-4111-8111-111111111111"
+        val secondId = "22222222-2222-4222-8222-222222222222"
+        val thirdId = "33333333-3333-4333-8333-333333333333"
+        val (dataSource, engine) =
+            dataSource(pageSize = 1000) { request ->
+                when (request.url.parameters["offset"]) {
+                    "0" -> {
+                        StubResponse(
+                            body =
+                                "[${
+                                    rowJson(
+                                        id = firstId,
+                                        updatedAt = "2026-12-23T10:00:00.000Z",
+                                        updatedBy = "device-1",
+                                    )
+                                },${
+                                    rowJson(
+                                        id = secondId,
+                                        updatedAt = "2026-12-23T10:01:00.000Z",
+                                        updatedBy = "device-2",
+                                    )
+                                }]",
+                        )
+                    }
+
+                    "2" -> {
+                        StubResponse(
+                            body =
+                                "[${
+                                    rowJson(
+                                        id = thirdId,
+                                        updatedAt = "2026-12-23T10:02:00.000Z",
+                                        updatedBy = "device-3",
+                                    )
+                                }]",
+                        )
+                    }
+
+                    "3" -> {
+                        StubResponse(body = "[]")
+                    }
+
+                    else -> {
+                        error("unexpected offset ${request.url.parameters["offset"]}")
+                    }
+                }
+            }
+
+        val result = dataSource.pull(AggregateKind.ROUTINES, since = null).successValue()
+
+        assertThat(engine.requests.map { request -> request.url.parameters["offset"] })
+            .containsExactly("0", "2", "3")
+            .inOrder()
+        assertThat(result.map { record -> record.id }).containsExactly(firstId, secondId, thirdId).inOrder()
+    }
+
+    @Test
+    fun rejectsNonPositivePageSize() {
+        val provider =
+            SupabaseClientProvider(
+                SupabaseConfig(url = "https://example.supabase.co", anonKey = TEST_ANON_KEY),
+            )
+
+        listOf(0, -1).forEach { size ->
+            val thrown = runCatching { SupabaseSyncRemoteDataSource(provider, pageSize = size) }.exceptionOrNull()
+
+            assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
+        }
+    }
+
+    @Test
     fun pullWithoutWatermarkOmitsUpdatedAtFilter(): Unit = runBlocking {
         val (dataSource, engine) = dataSource { StubResponse(body = "[]") }
 
@@ -339,6 +411,57 @@ class SupabaseSyncRemoteDataSourceTest {
 
         assertThat(result).isEqualTo(RemoteResult.Failure(RemoteError.InvalidPayload))
         assertThat(engine.requests).isEmpty()
+    }
+
+    @Test
+    fun pushRejectsBlankDeviceIdAndNonPositiveSchemaVersionBeforeNetworkCall(): Unit = runBlocking {
+        val invalidRecords =
+            listOf(
+                "blank deviceId" to syncRecord(deviceId = " "),
+                "zero schemaVersion" to syncRecord(schemaVersion = 0),
+                "negative schemaVersion" to syncRecord(schemaVersion = -1),
+            )
+
+        invalidRecords.forEach { (label, record) ->
+            val (dataSource, engine) = dataSource { error("network should not be called") }
+
+            val result = dataSource.push(record)
+
+            assertWithMessage(label).that(result).isEqualTo(RemoteResult.Failure(RemoteError.InvalidPayload))
+            assertWithMessage(label).that(engine.requests).isEmpty()
+        }
+    }
+
+    @Test
+    fun forbiddenResponseReturnsUnauthorized(): Unit = runBlocking {
+        val (dataSource, _) =
+            dataSource {
+                StubResponse(statusCode = 403, body = """{"message":"forbidden"}""")
+            }
+
+        val result = dataSource.push(syncRecord())
+
+        assertThat(result).isEqualTo(RemoteResult.Failure(RemoteError.Unauthorized(403)))
+    }
+
+    @Test
+    fun pullRejectsRemoteRowsWithBlankRequiredFields(): Unit = runBlocking {
+        val malformedRows =
+            listOf(
+                "blank id" to rowJson(id = ""),
+                "blank user_id" to rowJson(userId = " "),
+                "blank updated_by" to rowJson(updatedBy = ""),
+            )
+
+        malformedRows.forEach { (label, row) ->
+            val (dataSource, _) = dataSource { StubResponse(body = "[$row]") }
+
+            val result = dataSource.pull(AggregateKind.ROUTINES)
+
+            assertWithMessage(label)
+                .that((result as RemoteResult.Failure).error)
+                .isInstanceOf(RemoteError.MalformedResponse::class.java)
+        }
     }
 
     @Test
