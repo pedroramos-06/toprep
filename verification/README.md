@@ -31,7 +31,7 @@ on the server, so duplicate rows for an id are unrepresentable.
 
 | Model action | Mirrors |
 |---|---|
-| `LocalWrite` | `AggregateRepositoryImpl.create` / `update` / `delete`: stamps device and timestamp, sets `PENDING`; delete is a tombstone; updates on a tombstone are rejected |
+| `LocalWrite` | `AggregateRepositoryImpl.create` / `update` / `delete`: stamps device and timestamp, sets `PENDING`; update/delete use a timestamp strictly greater than the stored row's `updated_at` (monotonic guard); delete is a tombstone; updates on a tombstone are rejected |
 | `PushCall` | `SyncEngine.executePush` → `SupabaseSyncRemoteDataSource.push` → `sync_apply`: server applies the same `(updated_at, updated_by)` LWW upsert |
 | `PushAck` | `SyncStateMachine.applyPushResult` via `SyncEffectApplier.decidePush`: equal marks synced, newer local stays pending to retry, newer canonical overwrites as synced |
 | `PushCrash` | Crash after the server accepted the push but before the local ack transaction (`SyncLocalStore.mutate`) persisted |
@@ -66,8 +66,12 @@ writes are rejected.
   flag carry the LWW state). Device id tie-breaks use the numeric order
   `1 < 2`, matching lexicographic `updated_by` ordering.
 - At most one RPC is in flight at a time, and local writes pause while an RPC is
-  in flight. A local write strictly increases that device's timestamp and is
-  rejected on an already-tombstoned local row.
+  in flight. A local write to the modeled record strictly increases that
+  record's timestamp: updates and deletes take the wall clock truncated to
+  milliseconds, but never reuse or go below the stored row's `updated_at` (the
+  next millisecond is used instead). The guard reads the persisted row, so it
+  survives process restart and clock rollback. Local writes are rejected on an
+  already-tombstoned local row.
 - A local ack (merge/mark-synced/watermark) is atomic, matching the Room
   transaction in `SyncLocalStore.mutate`; `PushCrash`/`PullCrash` model failure
   before that ack is saved.
@@ -90,7 +94,7 @@ Run the project-local skill's one command from the repo root:
 ```
 
 Recorded output on 2026-12-24 (TLC 1.7.4, Temurin 25, at commit
-`6b571f065ad9d31915cb5c0ad88b7cf1d3afc86e` for the covered code):
+`aa1f167c557a5d2068b59d6823adc46cee0eea38` for the covered code):
 
 ```text
 Model checking completed. No error has been found.
@@ -100,8 +104,8 @@ Model checking completed. No error has been found.
 22979 states generated, 9508 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 20.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 3).
-Finished in 01s at (2026-12-24 13:54:43)
-verify-sync-formal: covered sync code matches 6b571f065ad9d31915cb5c0ad88b7cf1d3afc86e.
+Finished in 01s at (2026-12-24 14:57:30)
+verify-sync-formal: covered sync code matches aa1f167c557a5d2068b59d6823adc46cee0eea38.
 ```
 
 The result was read with the `statechart` skill using
@@ -132,6 +136,17 @@ now tracks `seenServerWrites` (the server accepted-write count a replica has
 observed) so convergence distinguishes "pulled after the latest write" from
 "watermark happens to be at the same timestamp".
 
+Checkpoint 22 follow-up N1 fixed a product-code gap behind this model's
+`LocalWrite` assumption: `AggregateRepositoryImpl.update` and `delete` now get
+a timestamp strictly greater than the stored row's `updated_at`, so a device
+cannot write an equal `(updated_at, updated_by)` version for the same document
+when two writes land in the same millisecond or the clock moves backwards.
+Without that guard, `sync_apply` would reject the second write and the equal
+version would merge as a no-op while the local data differed from the canonical
+server row. `AggregateRepositoryTest` covers same-millisecond update/delete and
+a reopen-plus-rollback restart; the guard reads the persisted row, so restart is
+covered without extra state.
+
 ## Proof that the checks can fail
 
 Scratch broken copies of the model were checked with the `statechart` skill;
@@ -156,7 +171,7 @@ exit 0.
 ## Keeping the model aligned with `:domain/sync`
 
 The model was last confirmed against the covered code at commit
-`6b571f065ad9d31915cb5c0ad88b7cf1d3afc86e`:
+`aa1f167c557a5d2068b59d6823adc46cee0eea38`:
 
 - `domain/src/main/kotlin/app/toprep/domain/sync/RecordVersion.kt`
 - `domain/src/main/kotlin/app/toprep/domain/sync/MergeOutcome.kt`

@@ -27,9 +27,10 @@
       tombstone flag;
     - at most one RPC is in flight at a time, and local writes pause while an
       RPC is in flight;
-    - local writes on a device strictly increase that device's timestamp and
-      are rejected on an already-tombstoned local row, matching
-      AggregateRepositoryImpl.
+    - local writes to the modeled record strictly increase that record's
+      timestamp (AggregateRepositoryImpl.update/delete use a timestamp strictly
+      greater than the stored row's updated_at) and are rejected on an
+      already-tombstoned local row, matching AggregateRepositoryImpl.
 *)
 EXTENDS Naturals, Sequences
 
@@ -115,7 +116,8 @@ Init ==
 
 Idle == rpcKind = "NONE" /\ rpcOwner = 0
 
-(* AggregateRepositoryImpl create/update/delete: stamps device + time and PENDING; delete is a tombstone. *)
+(* AggregateRepositoryImpl create/update/delete: stamps device + time and PENDING; delete is a
+   tombstone; update/delete use a timestamp strictly greater than the stored row's (monotonic guard). *)
 LocalWrite(c, t, p, del) ==
     /\ Idle
     /\ (local[c] = NoRecord => del = FALSE)

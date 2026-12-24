@@ -23,13 +23,13 @@ Run this check when a change touches any covered file or function below, when
 the sync protocol behaviour changes, or when asked to verify sync convergence
 or LWW behaviour.
 
-Covered code (last confirmed at commit `6b571f065ad9d31915cb5c0ad88b7cf1d3afc86e`):
+Covered code (last confirmed at commit `aa1f167c557a5d2068b59d6823adc46cee0eea38`):
 
 | Area | Files and functions |
 |---|---|
 | Version and merge | `domain/src/main/kotlin/app/toprep/domain/sync/RecordVersion.kt` (`RecordVersion.compareTo`); `MergeOutcome.kt` (`resolveMerge`); `SyncRecord.kt` (`SyncRecord.isTombstone`) |
 | Pure state machine | `domain/src/main/kotlin/app/toprep/domain/sync/SyncStateMachine.kt` (`planPush`, `applyPushResult`, `applyPullPage`, `planPullRecord`); `Effects.kt` (`LocalSyncState`, `PushResult`, `SyncWatermarks.withAdvanced`) |
-| Local writes | `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt` (`create`, `update`, `delete`, `PENDING`, tombstone rules) |
+| Local writes | `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt` (`create`, `update`, `delete`, `PENDING`, tombstone rules, monotonic timestamp guard for updates/deletes) |
 | Sync adapter and crash window | `app/src/main/java/app/toprep/data/sync/SyncEngine.kt` (push/pull sequencing, RPC result application); `SyncEffectApplier.kt` (`decidePush`, `decidePullRecord`, `applyAdvanceWatermark`); `SyncLocalStore.kt` (`RoomSyncLocalStore.mutate` transaction) |
 | Remote wire and pull filter | `app/src/main/java/app/toprep/data/remote/SupabaseSyncRemoteDataSource.kt` (`push`/`pull` payload and `updated_at >= watermark`) |
 | Server LWW | `supabase/migrations/20261223000002_sync_apply.sql` and `supabase/migrations/20261223000004_fix_sync_apply_ambiguity.sql` (`public.sync_apply` comparator) |
@@ -75,8 +75,9 @@ All six invariants hold and no deadlock is found (9,508 distinct states at
 If a rule breaks, read the shortest path with the `statechart` skill first. Each
 model action maps to the code:
 
-- `LocalWrite` — `AggregateRepositoryImpl` local write sets `PENDING`; delete is
-  a tombstone; updates on a tombstone are rejected.
+- `LocalWrite` — `AggregateRepositoryImpl` local write sets `PENDING`; update
+  and delete use a timestamp strictly greater than the stored row's (monotonic
+  guard); delete is a tombstone; updates on a tombstone are rejected.
 - `PushCall` — `SyncEngine.executePush` calls `sync_apply`; the server applies
   the same LWW comparator.
 - `PushAck` — `SyncStateMachine.applyPushResult` via `SyncEffectApplier.decidePush`

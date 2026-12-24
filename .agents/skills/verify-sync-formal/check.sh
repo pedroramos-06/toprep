@@ -10,7 +10,7 @@ CFG="$ROOT/verification/SyncProtocol.cfg"
 # Last commit at which the model was confirmed to match the covered sync code.
 # Move this forward only after reviewing the covered diff and confirming the model
 # still describes the code.
-SYNC_COMMIT="6b571f065ad9d31915cb5c0ad88b7cf1d3afc86e"
+SYNC_COMMIT="aa1f167c557a5d2068b59d6823adc46cee0eea38"
 COVERED=(
     "domain/src/main/kotlin/app/toprep/domain/sync/RecordVersion.kt"
     "domain/src/main/kotlin/app/toprep/domain/sync/MergeOutcome.kt"
