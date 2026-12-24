@@ -2,6 +2,7 @@ package app.toprep.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Cross-kind sync queries. Rows in [SyncState.PENDING] include tombstones so deletions
@@ -17,6 +18,13 @@ interface SyncStateDao {
 
     @Query("SELECT * FROM sessions WHERE sync_state = :state ORDER BY id")
     suspend fun sessionsInState(state: SyncState): List<SessionEntity>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM custom_exercises WHERE sync_state = 'PENDING') OR " +
+            "EXISTS(SELECT 1 FROM routines WHERE sync_state = 'PENDING') OR " +
+            "EXISTS(SELECT 1 FROM sessions WHERE sync_state = 'PENDING')",
+    )
+    fun observeHasPending(): Flow<Boolean>
 
     @Query("UPDATE custom_exercises SET sync_state = :state WHERE id = :id")
     suspend fun setCustomExerciseState(
