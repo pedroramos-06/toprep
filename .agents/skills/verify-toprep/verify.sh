@@ -201,6 +201,23 @@ wait_text() {
     done
 }
 
+wait_process_gone() {
+    local timeout="$1"
+    local deadline=$((SECONDS + timeout))
+    local pid
+    while true; do
+        pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+        if [[ -z "$pid" ]]; then
+            return 0
+        fi
+        if (( SECONDS >= deadline )); then
+            printf '%s\n' "$pid"
+            return 1
+        fi
+        sleep 0.2
+    done
+}
+
 require_text() {
     local timeout="$1"
     shift
@@ -536,10 +553,10 @@ run_settings_journey() {
 
     note "step 6/7: force-stop the process and confirm it is gone"
     adbs shell am force-stop "$PACKAGE" >/dev/null
-    sleep 1
     local pid
-    pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
-    [[ -z "$pid" ]] || die "app process still running after force-stop: $pid"
+    if ! pid="$(wait_process_gone 10)"; then
+        die "app process still running after force-stop: $pid"
+    fi
     note "PASS process death: pidof $PACKAGE returned nothing"
 
     note "step 7/7: cold relaunch -> settings persisted across restart"
