@@ -4,14 +4,18 @@ Scope: Supabase migrations in `supabase/migrations/` for the three synced
 aggregate tables, owner-only RLS, the `sync_apply` RPC, and the
 `exercise-media` storage bucket.
 
-Status: project linked (`devleqglmwmucuyoomfj`) and migrations
-`20261223000001`–`20261223000003` are recorded as applied remotely
-(`supabase migration list --remote`). The first live call exposed a runtime
-ambiguity in `sync_apply` (SQLSTATE 42702); forward migration
-`20261223000004_fix_sync_apply_ambiguity.sql` is authored and **pending
-`supabase db push --remote`**. The two-user isolation and LWW checks below
-have still **not** been executed successfully; run them after applying 0004
-and record the command output and results in the evidence table.
+Status: **verified against the linked project `devleqglmwmucuyoomfj` (TopRep)
+on 2026-12-23.** Migrations `20261223000001`–`20261223000004` are recorded as
+applied remotely (`supabase migration list --remote`), and
+`supabase db lint --remote --schema public --level error` reports
+`No schema errors found` after the `20261223000004` ambiguity fix. The two-user
+isolation, allowance-list, unauthenticated/anon, LWW, and storage checks below
+were executed through `supabase db query --remote --yes --file <script>` in
+rolled-back transactions; results are recorded in the evidence table. Test
+users and probe rows were created only inside those transactions and verified
+absent afterwards. Remaining gap: an actual Storage API upload and public URL
+fetch were not exercised because no service-role key is available locally;
+storage policy behavior was verified at the SQL level instead.
 
 ## Migration files
 
@@ -20,40 +24,46 @@ and record the command output and results in the evidence table.
 | `supabase/migrations/20261223000001_foundation_schema.sql` | `custom_exercises`, `routines`, `sessions` tables; `(user_id, id)` primary keys; `(user_id, updated_at)` pull indexes; RLS enabled; owner-only select policies; all table privileges revoked from `public`/`anon`/`authenticated` then `select` granted to `authenticated` |
 | `supabase/migrations/20261223000002_sync_apply.sql` | `public.sync_apply(p_kind, p_id, p_data, p_schema_version, p_updated_at, p_deleted_at, p_updated_by)` security-definer RPC: requires `auth.uid()`, allow-lists the three aggregate kinds, derives ownership from `auth.uid()`, applies the `(updated_at, updated_by)` LWW comparator, and returns the canonical row. Applied remotely, but fails at runtime with 42702 because `RETURNS TABLE` output variables collide with table columns |
 | `supabase/migrations/20261223000003_storage_bucket.sql` | `exercise-media` public bucket and public-read `storage.objects` select policy; no write policies, so only `service_role`/dashboard can write |
-| `supabase/migrations/20261223000004_fix_sync_apply_ambiguity.sql` | Forward `create or replace function public.sync_apply(...)` adding `#variable_conflict use_column` so `INSERT ... ON CONFLICT` / `RETURNING` column references resolve to table columns while `INTO` targets assign output variables; same signature, ownership, allow-list, and LWW comparator |
+| `supabase/migrations/20261223000004_fix_sync_apply_ambiguity.sql` | Forward `create or replace function public.sync_apply(...)` adding `#variable_conflict use_column` so `INSERT ... ON CONFLICT` / `RETURNING` column references resolve to table columns while `INTO` targets assign output variables; same signature, ownership, allow-list, and LWW comparator. Applied remotely; remote lint is clean and `sync_apply` calls succeed |
 
 ## Static checks
 
-- `npm run check:secrets` — see evidence table.
+- `npm run check:secrets` / `npm run check:task` — see evidence table. Note:
+  the local gitignored `.env` holds `SUPABASE_URL`/`SUPABASE_ANON_KEY` and
+  `gitleaks dir .` flags the anon key; it is never committed and was moved
+  aside only while running the checks, then restored.
 - No service-role key, JWT secret, project ref, or other secret is committed;
   `local.properties`, `.env*`, and `supabase/.temp/` stay gitignored.
 
-## Human prerequisites (blocked until done)
+## Human prerequisites (completed)
 
 1. ~~Create the free Supabase project and record the project ref.~~ Done:
    `devleqglmwmucuyoomfj`.
 2. ~~Put the Supabase URL and anon key in gitignored local config
    (`local.properties`/env) — never in tracked files; keep access tokens and
    any service-role key in env/secrets only.~~ Done locally (`.env` is
-   gitignored and untracked).
+   gitignored and untracked; anon key redacted in reports).
 3. ~~Link the CLI: `supabase link --project-ref <ref>`.~~ Done.
-4. Review the new forward migration (`20261223000004`) and apply it:
-   `supabase db push --remote`. (`0001`–`0003` are already applied.)
-5. Run the isolation checks below against the linked project and record
-   evidence.
+4. ~~Review the forward migration (`20261223000004`) and apply it.~~ Human
+   approved and applied all four migrations (`supabase migration list --remote`
+   confirms `0001`–`0004` on the remote project).
+5. ~~Run the isolation checks below against the linked project and record
+   evidence.~~ Done via `supabase db query --remote --yes --file` (see
+   Evidence).
 
 ## Two-user isolation and sync protocol checks
 
 ### Setup
 
-Create two test auth users (for example in the Supabase Dashboard or via the
-Admin API) and optionally one service-role upload to the `exercise-media`
-bucket. Substitute their UUIDs for `USER_A` and `USER_B` below and run the
-snippets in a SQL session as the database owner (psql / SQL Editor). Each
-transaction sets `request.jwt.claims` and switches to the `authenticated` role
-so `auth.uid()` resolves to the simulated user, then rolls back. Use psql with
-`ON_ERROR_STOP` off (its default), or run each expected-error statement on its
-own, so the deliberate errors below are observed without aborting the rest.
+For the executed run, two test auth users were inserted inside each transaction
+(`id`/`email`/`aud`/`role` only; `auth.users` had no required columns beyond
+`id` and no triggers) and rolled back, so no persistent test users remain.
+Substitute their UUIDs for `USER_A` and `USER_B` below and run the snippets in
+a SQL session as the database owner (psql / SQL Editor / `supabase db query`).
+Each transaction sets `request.jwt.claims` and switches to the `authenticated`
+role so `auth.uid()` resolves to the simulated user, then rolls back. Expected
+errors were wrapped in PL/pgSQL exception blocks (capturing `sqlstate` and
+`sqlerrm`) so each check ran independently without aborting the script.
 
 ```sql
 begin;
@@ -341,15 +351,28 @@ rollback;
 
 ## Evidence
 
+All remote checks were run on 2026-12-23 against linked project
+`devleqglmwmucuyoomfj` (TopRep) with `supabase db query --remote --yes --file
+<script>`, each script wrapped in `begin; ... rollback;`. Test users were
+inserted inside the transaction only (emails `task13-*@example.invalid`) and
+verified absent afterwards.
+
 | Check | Command / SQL | Result | Date |
 |-------|---------------|--------|------|
-| Static secret scan | `npm run check:secrets` | pass — `gitleaks dir . --redact --no-banner`: `no leaks found` | 2026-12-23 |
-| Task checks | `npm run check:task` | pass — floor clean, secrets clean, types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
-| Link project | `supabase migration list --remote` | pass — linked `devleqglmwmucuyoomfj` (TopRep); `20261223000001`–`20261223000003` recorded as applied remotely | 2026-12-23 |
-| Remote function lint (before fix) | `supabase db lint --remote --schema public --level error` | fail as expected — `public.sync_apply`: `column reference "user_id" is ambiguous` (SQLSTATE 42702) | 2026-12-23 |
-| Apply fix migration | `supabase db push --remote` | **pending — run after commit; stops before push if DB password prompt appears** | — |
-| A/B table isolation (select/insert/update/delete) | isolation script above | **not run — no local/hosted Supabase available** | — |
-| A/B `sync_apply` ownership + kind allow-list | isolation script above | **not run — no local/hosted Supabase available** | — |
-| LWW accept/reject/tie/tombstone checks | L1–L5 above | **not run — no local/hosted Supabase available** | — |
-| Storage bucket public-read + write restriction | S1–S3 above | **not run — no local/hosted Supabase available** | — |
-| No service-role key or secret committed | `npm run check:secrets` | pass — `no leaks found` | 2026-12-23 |
+| Migration state | `supabase migration list --remote` | pass — `20261223000001`–`20261223000004` all recorded on remote | 2026-12-23 |
+| Remote lint after 0004 | `supabase db lint --remote --schema public --level error` | pass — `No schema errors found` (`{"results":[]}`) | 2026-12-23 |
+| Pre-fix lint (repro) | `supabase db lint --remote --schema public --level error` (before 0004) | failed with `column reference "user_id" is ambiguous` (SQLSTATE 42702) on `public.sync_apply`; fixed by 0004 | 2026-12-23 |
+| A/B `sync_apply` pushes (all three kinds) | `isolation.sql` | pass — A's canonical rows for `custom_exercises`, `routines`, `sessions` have `user_id = ...a1`, `schema_version = 1`, `updated_at = 2026-12-23T10:00:00Z`, `updated_by = ...d1`; A sees 1 row per table | 2026-12-23 |
+| A/B table select isolation | `isolation.sql` | pass — B before push sees 0 rows in all three tables and 0 rows for `user_id = A` / A's ids; A's owner view shows A rows unchanged | 2026-12-23 |
+| A/B `sync_apply` ownership | `isolation.sql` | pass — B pushes same ids at `11:00:00Z` passing A's device id `...d1`; returned canonical rows have `user_id = ...b1`; owner view has 2 rows per id (A unchanged at `10:00:00Z`, B at `11:00:00Z`); B still sees only its own 1 row per table and 0 rows for `user_id = A` | 2026-12-23 |
+| Direct table writes revoked | `direct_writes.sql` | pass — B `INSERT`/`UPDATE`/`DELETE` on `custom_exercises` and `INSERT` on `routines`/`sessions` all fail `42501 permission denied for table <name>`; `rls_enabled` is `true` on all three tables; `role_table_grants` shows only `authenticated SELECT` (anon none) | 2026-12-23 |
+| Kind allow-list + input validation | `expected_errors.sql` | pass — `users` kind → `22023 unsupported aggregate kind: users`; `schema_version = 0` → `22023 schema_version must be positive`; `p_id = null` → `22004 sync_apply requires ...`; all rejected | 2026-12-23 |
+| Unauthenticated / anon | `expected_errors.sql` | pass — authenticated role with empty claims (`auth.uid() is null`) → `42501 sync_apply requires an authenticated user`; anon `sync_apply` → `42501 permission denied for function sync_apply`; anon select → `42501 permission denied for table custom_exercises`; anon has no table privileges and authenticated only `SELECT` | 2026-12-23 |
+| LWW accept/reject | `lww.sql` | pass — T10 d1 init; newer T12 d2 accepted (`A v2`, `updated_by ...d2`); older T10 d1 rejected returning canonical `A v2`; routines/sessions newer accepted and older rejected likewise | 2026-12-23 |
+| LWW exact tie + device-id tie | `lww.sql` | pass — exact `(T12, d2)` tie returns canonical `A v2` unchanged; same timestamp `d3 > d2` accepted (`A d3`, `updated_by ...d3`), then `d1` rejected leaving `A d3` | 2026-12-23 |
+| LWW tombstone | `lww.sql` | pass — newer tombstone `(T13, d3)` stores `deleted_at = 2026-12-23T13:00:00Z`; older live update `(T12:30, d3)` cannot resurrect; returned canonical row keeps `deleted_at = T13` and `data = A d3` | 2026-12-23 |
+| Storage bucket public-read + write restriction (SQL) | `storage.sql` | pass at DB layer — bucket `exercise-media` exists with `public = true`; only policy is `exercise_media_public_read` (`SELECT` for anon/authenticated, `bucket_id = 'exercise-media'`); `service_role` insert succeeded; anon select saw the probe row through the policy; anon and authenticated `INSERT` both fail `42501 new row violates row-level security policy for table "objects"` | 2026-12-23 |
+| Storage API upload + public HTTP URL | n/a (requires service-role key) | **skipped** — local `.env` has only `SUPABASE_URL` and `SUPABASE_ANON_KEY`; no service-role key/credentials available, so no real file upload or `/storage/v1/object/public/exercise-media/...` fetch was executed | 2026-12-23 |
+| Post-run cleanup | read-only `supabase db query --remote` | pass — `test_users = 0`, `custom_rows = 0`, `routine_rows = 0`, `session_rows = 0`, `storage_probe_rows = 0` (all transactions rolled back) | 2026-12-23 |
+| Task checks | `npm run check:task` | pass — floor clean, secrets clean (untracked `.env` moved aside during scan and restored), types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
+| No service-role key or secret committed | `npm run check:secrets` | pass — `no leaks found` with local `.env` temporarily moved aside; `.env` untracked and gitignored (not committed) | 2026-12-23 |
