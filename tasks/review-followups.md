@@ -327,3 +327,7 @@
 - **N3 [Optional]** `.agents/skills/verify-toprep/verify.sh:533` — fixed `sleep 1` after `am force-stop` could race on slow devices; poll `pidof` with a short deadline instead (consistent with the feature map's "do not rely on fixed sleeps" guidance).
   - **Decision:** Do — Small fix aligned with the feature map's no-fixed-sleeps rule; avoids flaky evidence runs.
   - **Applied:** 3ac8368
+
+## Checkpoint 22 follow-up (3ac8368)
+
+- **N1 [Optional]** `.agents/skills/verify-toprep/verify.sh:209` — `pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"` treats any adb transport/command failure (not just "no process") as empty output and therefore as process death. This matches the previous line's behavior, so it is not a regression, and step 7 would usually fail if adb were broken; consider distinguishing an adb invocation failure from `pidof` finding nothing (e.g. check adb state or require the shell invocation to succeed) if this helper is reused.
