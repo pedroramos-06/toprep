@@ -167,6 +167,9 @@ class SupabaseSyncRemoteDataSourceTest {
         assertThat(request.url.encodedPath).isEqualTo("/rest/v1/sessions")
         assertThat(request.url.parameters["select"]).isEqualTo(COLUMNS)
         assertThat(request.url.parameters["updated_at"]).isEqualTo("gte.2026-12-23T09:00:00.123Z")
+        assertThat(request.url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
+        assertThat(request.url.parameters["offset"]).isEqualTo("0")
+        assertThat(request.url.parameters["limit"]).isEqualTo("1000")
         assertThat(request.headers["apikey"]).isEqualTo(TEST_ANON_KEY)
         assertThat(result)
             .containsExactly(
@@ -189,6 +192,81 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     @Test
+    fun pullPagesThroughOrderedResultsUntilShortPage(): Unit = runBlocking {
+        val firstId = "11111111-1111-4111-8111-111111111111"
+        val secondId = "22222222-2222-4222-8222-222222222222"
+        val thirdId = "33333333-3333-4333-8333-333333333333"
+        val (dataSource, engine) =
+            dataSource(pageSize = 2) { request ->
+                when (request.url.parameters["offset"]) {
+                    "0" -> {
+                        StubResponse(
+                            body =
+                                "[${
+                                    rowJson(
+                                        id = firstId,
+                                        updatedAt = "2026-12-23T10:00:00.000Z",
+                                        updatedBy = "device-1",
+                                    )
+                                },${
+                                    rowJson(
+                                        id = secondId,
+                                        updatedAt = "2026-12-23T10:01:00.000Z",
+                                        updatedBy = "device-2",
+                                    )
+                                }]",
+                        )
+                    }
+
+                    "2" -> {
+                        StubResponse(
+                            body =
+                                "[${
+                                    rowJson(
+                                        id = thirdId,
+                                        updatedAt = "2026-12-23T10:02:00.000Z",
+                                        updatedBy = "device-3",
+                                    )
+                                }]",
+                        )
+                    }
+
+                    else -> {
+                        error("unexpected offset ${request.url.parameters["offset"]}")
+                    }
+                }
+            }
+
+        val result = dataSource.pull(AggregateKind.ROUTINES, Instant.parse("2026-12-23T09:00:00Z")).successValue()
+
+        assertThat(engine.requests).hasSize(2)
+        assertThat(engine.requests[0].url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
+        assertThat(engine.requests[0].url.parameters["offset"]).isEqualTo("0")
+        assertThat(engine.requests[0].url.parameters["limit"]).isEqualTo("2")
+        assertThat(engine.requests[1].url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
+        assertThat(engine.requests[1].url.parameters["offset"]).isEqualTo("2")
+        assertThat(engine.requests[1].url.parameters["limit"]).isEqualTo("2")
+        assertThat(result)
+            .containsExactly(
+                syncRecord(
+                    id = firstId,
+                    updatedAt = Instant.parse("2026-12-23T10:00:00.000Z"),
+                    deviceId = "device-1",
+                ),
+                syncRecord(
+                    id = secondId,
+                    updatedAt = Instant.parse("2026-12-23T10:01:00.000Z"),
+                    deviceId = "device-2",
+                ),
+                syncRecord(
+                    id = thirdId,
+                    updatedAt = Instant.parse("2026-12-23T10:02:00.000Z"),
+                    deviceId = "device-3",
+                ),
+            ).inOrder()
+    }
+
+    @Test
     fun pullWithoutWatermarkOmitsUpdatedAtFilter(): Unit = runBlocking {
         val (dataSource, engine) = dataSource { StubResponse(body = "[]") }
 
@@ -200,6 +278,9 @@ class SupabaseSyncRemoteDataSourceTest {
         assertThat(request.url.encodedPath).isEqualTo("/rest/v1/custom_exercises")
         assertThat(request.url.parameters["select"]).isEqualTo(COLUMNS)
         assertThat(request.url.parameters["updated_at"]).isNull()
+        assertThat(request.url.parameters["order"]).isEqualTo("updated_at.asc.nullslast,id.asc.nullslast")
+        assertThat(request.url.parameters["offset"]).isEqualTo("0")
+        assertThat(request.url.parameters["limit"]).isEqualTo("1000")
     }
 
     @Test
@@ -319,6 +400,7 @@ class SupabaseSyncRemoteDataSourceTest {
 
     private fun dataSource(
         config: SupabaseConfig = SupabaseConfig(url = "https://example.supabase.co", anonKey = TEST_ANON_KEY),
+        pageSize: Int = 1000,
         respond: (RecordedRequest) -> StubResponse,
     ): Pair<SupabaseSyncRemoteDataSource, FakeHttpEngine> {
         val engine = FakeHttpEngine(respond)
@@ -328,7 +410,7 @@ class SupabaseSyncRemoteDataSourceTest {
                 httpEngineFactory = { engine },
                 clientFactory = { _, _, _ -> testClient(engine) },
             )
-        return SupabaseSyncRemoteDataSource(provider) to engine
+        return SupabaseSyncRemoteDataSource(provider, pageSize = pageSize) to engine
     }
 
     private fun testClient(engine: HttpClientEngine): SupabaseClient = createSupabaseClient(

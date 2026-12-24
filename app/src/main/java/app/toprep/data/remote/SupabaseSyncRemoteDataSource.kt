@@ -6,6 +6,7 @@ import app.toprep.domain.sync.SyncRecord
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -23,14 +24,20 @@ import java.time.format.DateTimeParseException
 /**
  * Supabase-backed [SyncRemoteDataSource].
  *
- * Pushes call `public.sync_apply` and pulls select the owner-scoped aggregate table since the
- * watermark; direct table writes are never issued. Every failure is returned as a [RemoteResult]
- * failure without exposing response bodies or tokens.
+ * Pushes call `public.sync_apply`; pulls select the owner-scoped aggregate table since the
+ * watermark in ordered pages so a PostgREST row cap cannot skip rows and advance the watermark
+ * past missing data. Direct table writes are never issued. Every failure is returned as a
+ * [RemoteResult] failure without exposing response bodies or tokens.
  */
 class SupabaseSyncRemoteDataSource(
     private val clientProvider: SupabaseClientProvider,
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val pageSize: Int = DEFAULT_PAGE_SIZE,
 ) : SyncRemoteDataSource {
+    init {
+        require(pageSize > 0) { "pageSize must be positive" }
+    }
+
     override suspend fun push(record: SyncRecord): RemoteResult<SyncRecord> {
         val client =
             when (val state = clientProvider.client()) {
@@ -84,16 +91,32 @@ class SupabaseSyncRemoteDataSource(
                 }
             }
         return runRemote {
-            // RLS restricts this select to the authenticated user's own rows.
-            val result =
-                client.postgrest.from(kind.wireName).select(Columns.raw(COLUMNS)) {
-                    filter {
-                        if (since != null) {
-                            gte("updated_at", since.toString())
-                        }
-                    }
+            val records = mutableListOf<SyncRecord>()
+            var offset = 0L
+            while (true) {
+                // RLS restricts this select to the authenticated user's own rows. Ordering by
+                // updated_at then id keeps pages deterministic across the row cap.
+                val page =
+                    client.postgrest
+                        .from(kind.wireName)
+                        .select(Columns.raw(COLUMNS)) {
+                            filter {
+                                if (since != null) {
+                                    gte("updated_at", since.toString())
+                                }
+                            }
+                            order("updated_at", Order.ASCENDING)
+                            order("id", Order.ASCENDING)
+                            range(offset, offset + pageSize - 1L)
+                        }.decodeList<RemoteRow>()
+                        .map { row -> row.toSyncRecord(kind) }
+                records += page
+                if (page.size < pageSize) {
+                    break
                 }
-            result.decodeList<RemoteRow>().map { row -> row.toSyncRecord(kind) }
+                offset += page.size.toLong()
+            }
+            records
         }
     }
 
@@ -157,5 +180,6 @@ class SupabaseSyncRemoteDataSource(
 
     private companion object {
         const val COLUMNS = "id,user_id,data,schema_version,updated_at,deleted_at,updated_by"
+        const val DEFAULT_PAGE_SIZE = 1000
     }
 }
