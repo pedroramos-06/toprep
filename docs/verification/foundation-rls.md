@@ -54,10 +54,6 @@ storage policy behavior was verified at the SQL level instead.
 
 ## Two-user isolation and sync protocol checks
 
-### Setup
-
-## Two-user isolation and sync protocol checks
-
 The checks below are committed as runnable SQL scripts under
 `docs/verification/sql/`. They were executed with:
 
@@ -113,5 +109,5 @@ verified absent afterwards.
 | Storage bucket public-read + write restriction (SQL) | `storage.sql` | pass at DB layer — bucket `exercise-media` exists with `public = true`; only policy is `exercise_media_public_read` (`SELECT` for anon/authenticated, `bucket_id = 'exercise-media'`); `service_role` insert succeeded; anon select saw the probe row through the policy; anon and authenticated `INSERT` both fail `42501 new row violates row-level security policy for table "objects"` | 2026-12-23 |
 | Storage API upload + public HTTP URL | n/a (requires service-role key) | **skipped** — local `.env` has only `SUPABASE_URL` and `SUPABASE_ANON_KEY`; no service-role key/credentials available, so no real file upload or `/storage/v1/object/public/exercise-media/...` fetch was executed | 2026-12-23 |
 | Post-run cleanup | read-only `supabase db query --remote` | pass — `test_users = 0`, `custom_rows = 0`, `routine_rows = 0`, `session_rows = 0`, `storage_probe_rows = 0` (all transactions rolled back) | 2026-12-23 |
-| Task checks | `npm run check:task` | pass — floor clean, secrets clean (untracked `.env` moved aside during scan and restored), types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
-| No service-role key or secret committed | `npm run check:secrets` | pass — `no leaks found` with local `.env` temporarily moved aside; `.env` untracked and gitignored (not committed) | 2026-12-23 |
+| Task checks | `npm run check:task` | pass — floor clean, secrets clean (historical run before the path-scoped `.env` allowlist; untracked `.env` was moved aside for that scan), types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
+| No service-role key or secret committed | `npm run check:secrets` | pass — `no leaks found` (historical run with local `.env` moved aside before the path-scoped allowlist; current config allowlists only the root local `.env`, so it scans without moving the file); `.env` untracked and gitignored (not committed) | 2026-12-23 |
