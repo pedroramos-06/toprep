@@ -204,9 +204,30 @@ wait_text() {
 wait_process_gone() {
     local timeout="$1"
     local deadline=$((SECONDS + timeout))
-    local pid
+    local pid probe status line
     while true; do
-        pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+        if ! probe="$(adbs shell "pidof $PACKAGE; echo pidof_rc=\$?" 2>/dev/null)"; then
+            die "adb shell failed while checking whether $PACKAGE exited"
+        fi
+        probe="${probe//$'\r'/}"
+        pid=""
+        status=""
+        while IFS= read -r line; do
+            case "$line" in
+                "") ;;
+                pidof_rc=*) status="${line#pidof_rc=}" ;;
+                *) pid="${pid:+$pid }$line" ;;
+            esac
+        done <<< "$probe"
+        if [[ ! "$status" =~ ^[0-9]+$ ]]; then
+            die "adb shell did not report pidof status while checking whether $PACKAGE exited"
+        fi
+        if [[ "$status" != "0" && "$status" != "1" ]]; then
+            die "pidof $PACKAGE failed with status $status while checking whether the process exited"
+        fi
+        if [[ "$status" == "0" && -z "$pid" ]]; then
+            die "pidof $PACKAGE reported success without a pid"
+        fi
         if [[ -z "$pid" ]]; then
             return 0
         fi
@@ -555,6 +576,9 @@ run_settings_journey() {
     adbs shell am force-stop "$PACKAGE" >/dev/null
     local pid
     if ! pid="$(wait_process_gone 10)"; then
+        if [[ -z "$pid" ]]; then
+            die "could not confirm app process death after force-stop"
+        fi
         die "app process still running after force-stop: $pid"
     fi
     note "PASS process death: pidof $PACKAGE returned nothing"
