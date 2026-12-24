@@ -59,5 +59,5 @@ Exceptions need an owner and an expiry date within 90 days. The floor guard flag
 
 - Agent post-edit hook: `.opencode/plugins/constraints.ts` (OpenCode V2 plugin, auto-discovered from `.opencode/plugins/`) runs `npm run check:fast` after `write`/`edit` tool calls and throws with the scanner output when it fails, so the agent sees the violation before continuing.
 - Git hooks: `.githooks/pre-commit` runs `check:fast`; `.githooks/pre-push` runs `check:task`. Run `npm run hooks:install` once per clone (`git config core.hooksPath .githooks`).
-- CI: `.github/workflows/constraints.yml` runs `check:fast` and `check:full` on every pull request and push to `main` (tools pinned to the versions tested locally).
+- CI: `.github/workflows/constraints.yml` runs each gate as a separate parallel job (floor guard, secrets, types, format lint, tests, coverage, Android Lint, Semgrep, dependency scan) on every pull request and push to `main`, calling the individual check scripts rather than the local composite commands (tools pinned to the versions tested locally).
 - Hooks are bypassable with `--no-verify`; CI is the backstop.

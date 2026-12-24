@@ -32,4 +32,4 @@ The Gradle multi-module scaffold is in place (`:app` + `:domain`).
 
 Toolchain pins are recorded at scaffold time: `compileSdk` 37.1, `targetSdk` 36, `buildTools` 37.0.0, and the JDK 17 toolchain. `compileSdk` tracks the newest API supported by the pinned AGP, `targetSdk` follows current Play requirements, and JDK 17 is the AGP 9 baseline and CI runtime; bump them together with the version catalog.
 
-Quality gates live in [CONSTRAINTS.md](CONSTRAINTS.md). After cloning, run `npm run hooks:install` to enable the git hooks; use `npm run check:fast`, `check:task`, or `check:full` manually. CI runs `check:fast` and `check:full` on every PR.
+Quality gates live in [CONSTRAINTS.md](CONSTRAINTS.md). After cloning, run `npm run hooks:install` to enable the git hooks; use `npm run check:fast`, `check:task`, or `check:full` manually. CI runs each gate as a parallel job (floor guard, secrets, types, format lint, tests, coverage, Android Lint, Semgrep, dependency scan) on every PR and push to `main`.
