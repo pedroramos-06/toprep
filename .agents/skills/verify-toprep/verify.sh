@@ -478,7 +478,13 @@ cmd_journey() {
     local evidence_dir="${1:-$EVIDENCE_ROOT/foundation}"
     resolve_serial
     mkdir -p "$evidence_dir"
-    exec > >(tee "$evidence_dir/journey.txt") 2>&1
+    # Pipeline through tee so the shell waits for tee to reach EOF and flush
+    # journey.txt before the script exits (pipefail preserves the journey status).
+    run_settings_journey "$evidence_dir" 2>&1 | tee "$evidence_dir/journey.txt"
+}
+
+run_settings_journey() {
+    local evidence_dir="$1"
 
     cmd_doctor
     note "journey: settings persistence"
