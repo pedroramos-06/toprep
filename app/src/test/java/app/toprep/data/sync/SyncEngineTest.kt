@@ -342,6 +342,56 @@ class SyncEngineTest {
     }
 
     @Test
+    fun pushRejectsCanonicalRowWithDifferentKind(): Unit = runBlocking {
+        val fixture = Fixture()
+        val local = record(kind = AggregateKind.ROUTINES)
+        val mismatched = record(id = local.id, kind = AggregateKind.SESSIONS)
+        fixture.localStore.seed(local, LocalSyncState.PENDING)
+        fixture.remote.pushOverride = { RemoteResult.Success(mismatched) }
+
+        val result = fixture.engine.pushPending(USER_ID)
+
+        assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())))
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
+            .isEqualTo(LocalRecord(local, LocalSyncState.PENDING))
+        assertThat(fixture.localStore.stored(AggregateKind.SESSIONS, local.id)).isNull()
+    }
+
+    @Test
+    fun pullOverwriteFailureReturnsLocalErrorWithoutAdvancingWatermark(): Unit = runBlocking {
+        val fixture = Fixture()
+        val local = record(data = """{"name":"Local"}""")
+        val remote = record(updatedAt = baseTime.plusSeconds(5), deviceId = "device-2")
+        val failure = IllegalStateException("disk full")
+        fixture.localStore.seed(local, LocalSyncState.PENDING)
+        fixture.remote.seedRemote(remote)
+        fixture.localStore.failNextMutate = failure
+
+        val result = fixture.engine.pull(USER_ID)
+
+        assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
+            .isEqualTo(LocalRecord(local, LocalSyncState.PENDING))
+        assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES)).isNull()
+    }
+
+    @Test
+    fun pullAdvanceWatermarkFailureReturnsLocalErrorAndKeepsWatermarkUnset(): Unit = runBlocking {
+        val fixture = Fixture()
+        val local = record()
+        val failure = IllegalStateException("settings write failed")
+        fixture.localStore.seed(local, LocalSyncState.SYNCED)
+        fixture.remote.seedRemote(local)
+        fixture.dataStore.writeFailure = failure
+
+        val result = fixture.engine.pull(USER_ID)
+
+        assertThat(result).isEqualTo(SyncResult.Failure(SyncError.Local(failure)))
+        assertThat(fixture.localStore.saveCalls).isEqualTo(0)
+        assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES)).isNull()
+    }
+
+    @Test
     fun pushSendsPendingRowsInStateMachineOrder(): Unit = runBlocking {
         val fixture = Fixture()
         val routineB = record(id = "routine-b", kind = AggregateKind.ROUTINES)

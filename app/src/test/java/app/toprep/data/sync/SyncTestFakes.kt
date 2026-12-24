@@ -164,6 +164,7 @@ internal class FakePreferencesDataStore : DataStore<Preferences> {
         }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = mutex.withLock {
+        writeFailure?.let { failure -> throw failure }
         val updated = transform(state.value)
         state.value = updated
         updated
