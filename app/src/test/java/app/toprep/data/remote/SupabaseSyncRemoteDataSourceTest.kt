@@ -82,6 +82,28 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     @Test
+    fun pushTruncatesSubMillisecondUpdatedAtToMillis(): Unit = runBlocking {
+        val record =
+            syncRecord(
+                updatedAt = Instant.parse("2026-12-23T10:00:00.123456789Z"),
+            )
+        val (dataSource, engine) =
+            dataSource {
+                StubResponse(
+                    body = "[${rowJson(updatedAt = "2026-12-23T10:00:00.123Z")}]",
+                )
+            }
+
+        val result = dataSource.push(record)
+
+        val body = Json.parseToJsonElement(engine.requests.single().body).jsonObject
+        assertThat(body.getValue("p_updated_at").jsonPrimitive.content)
+            .isEqualTo("2026-12-23T10:00:00.123Z")
+        assertThat(result.successValue().version.updatedAt)
+            .isEqualTo(Instant.parse("2026-12-23T10:00:00.123Z"))
+    }
+
+    @Test
     fun pushSendsTombstoneDeletedAtTimestamp(): Unit = runBlocking {
         val deletedAt = Instant.parse("2026-12-23T11:00:00.456Z")
         val record = syncRecord(deletedAt = deletedAt)
@@ -200,7 +222,7 @@ class SupabaseSyncRemoteDataSourceTest {
     }
 
     @Test
-    fun pullPagesThroughOrderedResultsUntilShortPage(): Unit = runBlocking {
+    fun pullPagesThroughOrderedResultsUntilEmptyPage(): Unit = runBlocking {
         val firstId = "11111111-1111-4111-8111-111111111111"
         val secondId = "22222222-2222-4222-8222-222222222222"
         val thirdId = "33333333-3333-4333-8333-333333333333"
@@ -495,12 +517,14 @@ class SupabaseSyncRemoteDataSourceTest {
 
     @Test
     fun networkFailureReturnsFailure(): Unit = runBlocking {
-        val (dataSource, _) = dataSource { throw IOException("offline") }
+        val token = "secret-session-token"
+        val (dataSource, _) = dataSource { throw IOException("offline with $token") }
 
         val result = dataSource.pull(AggregateKind.ROUTINES)
 
         val error = (result as RemoteResult.Failure).error
         assertThat(error).isInstanceOf(RemoteError.NetworkFailure::class.java)
+        assertThat(error.toString()).doesNotContain(token)
     }
 
     @Test
@@ -511,6 +535,18 @@ class SupabaseSyncRemoteDataSourceTest {
 
         assertThat((result as RemoteResult.Failure).error)
             .isInstanceOf(RemoteError.MalformedResponse::class.java)
+    }
+
+    @Test
+    fun failureToStringRedactsCauseContainingToken() {
+        val token = "secret-session-token"
+        val network = RemoteError.NetworkFailure(IOException("connect failed with $token"))
+        val malformed = RemoteError.MalformedResponse(IllegalArgumentException("bad body $token"))
+
+        assertThat(network.toString()).isEqualTo("NetworkFailure(cause=<redacted>)")
+        assertThat(network.toString()).doesNotContain(token)
+        assertThat(malformed.toString()).isEqualTo("MalformedResponse(cause=<redacted>)")
+        assertThat(malformed.toString()).doesNotContain(token)
     }
 
     @Test
