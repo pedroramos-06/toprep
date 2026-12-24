@@ -12,8 +12,9 @@ import app.toprep.feature.settings.SettingsScreenRoute
 fun TopRepNavHost(
     navController: NavHostController,
     modifier: Modifier = Modifier,
+    settingsContent: @Composable () -> Unit = { SettingsScreenRoute() },
     destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
-        DefaultDestinationContent(destination = destination)
+        DefaultDestinationContent(destination = destination, settingsContent = settingsContent)
     },
 ) {
     NavHost(
@@ -29,9 +30,12 @@ fun TopRepNavHost(
 }
 
 @Composable
-internal fun DefaultDestinationContent(destination: TopLevelDestination) {
+internal fun DefaultDestinationContent(
+    destination: TopLevelDestination,
+    settingsContent: @Composable () -> Unit = { SettingsScreenRoute() },
+) {
     when (destination) {
-        TopLevelDestination.Settings -> SettingsScreenRoute()
+        TopLevelDestination.Settings -> settingsContent()
 
         TopLevelDestination.Routines,
         TopLevelDestination.History,

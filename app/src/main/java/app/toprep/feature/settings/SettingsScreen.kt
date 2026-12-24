@@ -52,10 +52,7 @@ fun SettingsScreen(
             ErrorState(
                 message = stringResource(R.string.settings_load_error),
                 onRetry = onRetry,
-                modifier =
-                    modifier
-                        .fillMaxSize()
-                        .padding(TopRepSpacing.lg),
+                modifier = modifier.padding(TopRepSpacing.lg),
             )
         }
 
@@ -75,8 +72,8 @@ private fun SettingsContent(
     onDefaultRepStyleSelected: (RepStyle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val choices = RepStyle.entries.map { style -> style to stringResource(style.labelRes()) }
-    val selectedLabel = stringResource(defaultRepStyle.labelRes())
+    val choices = RepStyle.entries.map { style -> stringResource(style.labelRes()) }
+    val selectedIndex = RepStyle.entries.indexOf(defaultRepStyle)
 
     Column(
         modifier =
@@ -88,13 +85,9 @@ private fun SettingsContent(
         TopRepSelector(
             title = stringResource(R.string.settings_default_rep_style_title),
             supportingText = stringResource(R.string.settings_default_rep_style_supporting),
-            selectedOption = selectedLabel,
-            options = choices.map { (_, label) -> label },
-            onOptionSelected = { label ->
-                choices
-                    .firstOrNull { (_, optionLabel) -> optionLabel == label }
-                    ?.let { (style, _) -> onDefaultRepStyleSelected(style) }
-            },
+            selectedOption = choices[selectedIndex],
+            options = choices,
+            onOptionSelected = { index -> onDefaultRepStyleSelected(RepStyle.entries[index]) },
         )
         TopRepFormRow(
             title = stringResource(R.string.settings_weight_unit_title),

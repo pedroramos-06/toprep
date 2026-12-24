@@ -2,6 +2,7 @@ package app.toprep.core.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import app.toprep.feature.settings.SettingsScreenRoute
 
 @Composable
 fun TopRepApp(
@@ -9,8 +10,9 @@ fun TopRepApp(
     isOffline: Boolean = false,
     hasPendingSync: Boolean = false,
     modifier: Modifier = Modifier,
+    settingsContent: @Composable () -> Unit = { SettingsScreenRoute() },
     destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
-        DefaultDestinationContent(destination = destination)
+        DefaultDestinationContent(destination = destination, settingsContent = settingsContent)
     },
 ) {
     when (authState) {
@@ -23,6 +25,7 @@ fun TopRepApp(
                 modifier = modifier,
                 isOffline = isOffline,
                 hasPendingSync = hasPendingSync,
+                settingsContent = settingsContent,
                 destinationContent = destinationContent,
             )
         }

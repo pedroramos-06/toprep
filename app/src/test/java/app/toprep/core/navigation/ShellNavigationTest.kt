@@ -187,6 +187,24 @@ class ShellNavigationTest {
     }
 
     @Test
+    fun settingsTabUsesInjectedSettingsContentInsteadOfPlaceholder() {
+        composeRule.setContent {
+            TopRepTheme {
+                TopRepApp(
+                    authState = AuthState.SignedIn,
+                    settingsContent = { Text(text = "Settings content loaded") },
+                )
+            }
+        }
+
+        clickTab(R.string.nav_settings)
+
+        composeRule.onNodeWithText("Settings content loaded").assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.settings_placeholder_title)).assertDoesNotExist()
+        assertSelectedTab(R.string.nav_settings)
+    }
+
+    @Test
     fun offlineBannerIsPlacedUnderTopAppBarAcrossTabs() {
         composeRule.setContent {
             TopRepTheme {

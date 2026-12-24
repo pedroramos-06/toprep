@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.toprep.core.design.components.TopRepTopAppBar
 import app.toprep.core.ui.OfflineBanner
+import app.toprep.feature.settings.SettingsScreenRoute
 
 internal const val TOP_APP_BAR_TEST_TAG = "topAppBar"
 
@@ -32,8 +33,9 @@ fun SignedInShell(
     isOffline: Boolean = false,
     hasPendingSync: Boolean = false,
     navController: NavHostController = rememberNavController(),
+    settingsContent: @Composable () -> Unit = { SettingsScreenRoute() },
     destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
-        DefaultDestinationContent(destination = destination)
+        DefaultDestinationContent(destination = destination, settingsContent = settingsContent)
     },
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -90,6 +92,7 @@ fun SignedInShell(
     ) { innerPadding ->
         TopRepNavHost(
             navController = navController,
+            settingsContent = settingsContent,
             destinationContent = destinationContent,
             modifier = Modifier.padding(innerPadding),
         )

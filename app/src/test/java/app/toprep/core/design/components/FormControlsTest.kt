@@ -77,7 +77,8 @@ class FormControlsTest {
                     supportingText = "Used for suggested targets",
                     selectedOption = selected,
                     options = options,
-                    onOptionSelected = { option ->
+                    onOptionSelected = { index ->
+                        val option = options[index]
                         selections += option
                         selected = option
                     },
