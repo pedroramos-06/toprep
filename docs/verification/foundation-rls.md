@@ -4,19 +4,23 @@ Scope: Supabase migrations in `supabase/migrations/` for the three synced
 aggregate tables, owner-only RLS, the `sync_apply` RPC, and the
 `exercise-media` storage bucket.
 
-Status: **migrations authored, not applied**. Applying them (`supabase db push`)
-requires human review first. The two-user isolation checks below have **not**
-been executed yet because this environment has no Supabase CLI, no Docker, and
-no linked Supabase project/credentials. Record the command output and results
-in the evidence table once they are run.
+Status: project linked (`devleqglmwmucuyoomfj`) and migrations
+`20261223000001`–`20261223000003` are recorded as applied remotely
+(`supabase migration list --remote`). The first live call exposed a runtime
+ambiguity in `sync_apply` (SQLSTATE 42702); forward migration
+`20261223000004_fix_sync_apply_ambiguity.sql` is authored and **pending
+`supabase db push --remote`**. The two-user isolation and LWW checks below
+have still **not** been executed successfully; run them after applying 0004
+and record the command output and results in the evidence table.
 
 ## Migration files
 
 | File | Contents |
 |------|----------|
 | `supabase/migrations/20261223000001_foundation_schema.sql` | `custom_exercises`, `routines`, `sessions` tables; `(user_id, id)` primary keys; `(user_id, updated_at)` pull indexes; RLS enabled; owner-only select policies; all table privileges revoked from `public`/`anon`/`authenticated` then `select` granted to `authenticated` |
-| `supabase/migrations/20261223000002_sync_apply.sql` | `public.sync_apply(p_kind, p_id, p_data, p_schema_version, p_updated_at, p_deleted_at, p_updated_by)` security-definer RPC: requires `auth.uid()`, allow-lists the three aggregate kinds, derives ownership from `auth.uid()`, applies the `(updated_at, updated_by)` LWW comparator, and returns the canonical row |
+| `supabase/migrations/20261223000002_sync_apply.sql` | `public.sync_apply(p_kind, p_id, p_data, p_schema_version, p_updated_at, p_deleted_at, p_updated_by)` security-definer RPC: requires `auth.uid()`, allow-lists the three aggregate kinds, derives ownership from `auth.uid()`, applies the `(updated_at, updated_by)` LWW comparator, and returns the canonical row. Applied remotely, but fails at runtime with 42702 because `RETURNS TABLE` output variables collide with table columns |
 | `supabase/migrations/20261223000003_storage_bucket.sql` | `exercise-media` public bucket and public-read `storage.objects` select policy; no write policies, so only `service_role`/dashboard can write |
+| `supabase/migrations/20261223000004_fix_sync_apply_ambiguity.sql` | Forward `create or replace function public.sync_apply(...)` adding `#variable_conflict use_column` so `INSERT ... ON CONFLICT` / `RETURNING` column references resolve to table columns while `INTO` targets assign output variables; same signature, ownership, allow-list, and LWW comparator |
 
 ## Static checks
 
@@ -26,14 +30,17 @@ in the evidence table once they are run.
 
 ## Human prerequisites (blocked until done)
 
-1. Create the free Supabase project and record the project ref.
-2. Put the Supabase URL and anon key in gitignored local config
+1. ~~Create the free Supabase project and record the project ref.~~ Done:
+   `devleqglmwmucuyoomfj`.
+2. ~~Put the Supabase URL and anon key in gitignored local config
    (`local.properties`/env) — never in tracked files; keep access tokens and
-   any service-role key in env/secrets only.
-3. Link the CLI: `supabase link --project-ref <ref>`.
-4. Review the three migration files above and approve `supabase db push`.
-5. Run the isolation checks below against the local (`supabase start`, needs
-   Docker) or linked hosted project and record evidence.
+   any service-role key in env/secrets only.~~ Done locally (`.env` is
+   gitignored and untracked).
+3. ~~Link the CLI: `supabase link --project-ref <ref>`.~~ Done.
+4. Review the new forward migration (`20261223000004`) and apply it:
+   `supabase db push --remote`. (`0001`–`0003` are already applied.)
+5. Run the isolation checks below against the linked project and record
+   evidence.
 
 ## Two-user isolation and sync protocol checks
 
@@ -338,8 +345,9 @@ rollback;
 |-------|---------------|--------|------|
 | Static secret scan | `npm run check:secrets` | pass — `gitleaks dir . --redact --no-banner`: `no leaks found` | 2026-12-23 |
 | Task checks | `npm run check:task` | pass — floor clean, secrets clean, types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
-| Link project | `supabase link --project-ref <ref>` | **not run — blocked on human project setup and migration review** | — |
-| Apply migrations | `supabase db push` | **not run — requires human review/approval first** | — |
+| Link project | `supabase migration list --remote` | pass — linked `devleqglmwmucuyoomfj` (TopRep); `20261223000001`–`20261223000003` recorded as applied remotely | 2026-12-23 |
+| Remote function lint (before fix) | `supabase db lint --remote --schema public --level error` | fail as expected — `public.sync_apply`: `column reference "user_id" is ambiguous` (SQLSTATE 42702) | 2026-12-23 |
+| Apply fix migration | `supabase db push --remote` | **pending — run after commit; stops before push if DB password prompt appears** | — |
 | A/B table isolation (select/insert/update/delete) | isolation script above | **not run — no local/hosted Supabase available** | — |
 | A/B `sync_apply` ownership + kind allow-list | isolation script above | **not run — no local/hosted Supabase available** | — |
 | LWW accept/reject/tie/tombstone checks | L1–L5 above | **not run — no local/hosted Supabase available** | — |
