@@ -515,6 +515,9 @@ class SyncEngineTest {
         assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES))
             .isEqualTo(tombstone.version.updatedAt)
         assertThat(fixture.localStore.saveCalls).isEqualTo(2)
+        assertThat(fixture.localStore.localRecordsCalls).isEqualTo(1)
+        assertThat(fixture.localStore.localRecordsKinds).containsExactly(AggregateKind.ROUTINES)
+        assertThat(fixture.localStore.localRecordCalls).isEqualTo(0)
     }
 
     @Test
@@ -701,6 +704,8 @@ class SyncEngineTest {
         assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES)).isNull()
         assertThat(fixture.settingsRepository.watermark(AggregateKind.CUSTOM_EXERCISES)).isNull()
         assertThat(fixture.localStore.saveCalls).isEqualTo(0)
+        assertThat(fixture.localStore.localRecordsCalls).isEqualTo(0)
+        assertThat(fixture.localStore.localRecordCalls).isEqualTo(0)
     }
 
     @Test

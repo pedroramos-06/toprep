@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 
+private const val LOCAL_RECORDS_BATCH_SIZE = 500
+
 /**
  * The single place that maps between Room aggregate entities and domain/persistence models and
  * dispatches per-[AggregateKind] DAO calls. Repository and sync storage delegate here so entity
@@ -122,17 +124,27 @@ internal class AggregateEntityMapper(
     ): Map<String, LocalRecord> {
         if (ids.isEmpty()) return emptyMap()
         val dao = database.syncStateDao()
-        return when (kind) {
-            AggregateKind.CUSTOM_EXERCISES -> {
-                dao.allCustomExercises().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
-            }
+        return buildMap {
+            ids.chunked(LOCAL_RECORDS_BATCH_SIZE).forEach { batch ->
+                when (kind) {
+                    AggregateKind.CUSTOM_EXERCISES -> {
+                        dao.customExercisesByIds(batch).forEach { entity ->
+                            put(entity.id, entity.toLocalRecord())
+                        }
+                    }
 
-            AggregateKind.ROUTINES -> {
-                dao.allRoutines().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
-            }
+                    AggregateKind.ROUTINES -> {
+                        dao.routinesByIds(batch).forEach { entity ->
+                            put(entity.id, entity.toLocalRecord())
+                        }
+                    }
 
-            AggregateKind.SESSIONS -> {
-                dao.allSessions().filter { it.id in ids }.associate { it.id to it.toLocalRecord() }
+                    AggregateKind.SESSIONS -> {
+                        dao.sessionsByIds(batch).forEach { entity ->
+                            put(entity.id, entity.toLocalRecord())
+                        }
+                    }
+                }
             }
         }
     }

@@ -336,6 +336,84 @@ class RoomSyncLocalStoreTest {
             .isEqualTo(LocalRecord(tombstone, LocalSyncState.PENDING))
     }
 
+    @Test
+    fun localRecordsReturnsEmptyMapForEmptyIdSet(): Unit = runBlocking {
+        val seeded = syncRecord(id = "routine-seeded", kind = AggregateKind.ROUTINES)
+        store.mutate(AggregateKind.ROUTINES, seeded.id) {
+            LocalMutation.Save(seeded, userId = "user-1", state = LocalSyncState.PENDING)
+        }
+
+        assertThat(store.localRecords(AggregateKind.ROUTINES, emptySet())).isEmpty()
+    }
+
+    @Test
+    fun localRecordsReturnsOnlyRequestedRowsIncludingTombstonesForEachKind(): Unit = runBlocking {
+        val deletedAt = baseTime.plusSeconds(5)
+        AggregateKind.entries.forEach { kind ->
+            val active = syncRecord(id = "active-${kind.wireName}", kind = kind)
+            val tombstone =
+                syncRecord(
+                    id = "tombstone-${kind.wireName}",
+                    kind = kind,
+                    updatedAt = deletedAt,
+                    deletedAt = deletedAt,
+                )
+            val unrequested = syncRecord(id = "other-${kind.wireName}", kind = kind)
+            store.mutate(kind, active.id) {
+                LocalMutation.Save(active, userId = "user-1", state = LocalSyncState.SYNCED)
+            }
+            store.mutate(kind, tombstone.id) {
+                LocalMutation.Save(tombstone, userId = "user-1", state = LocalSyncState.PENDING)
+            }
+            store.mutate(kind, unrequested.id) {
+                LocalMutation.Save(unrequested, userId = "user-1", state = LocalSyncState.SYNCED)
+            }
+
+            val records = store.localRecords(kind, setOf(active.id, tombstone.id, "missing"))
+
+            assertThat(records)
+                .containsExactly(
+                    active.id,
+                    LocalRecord(active, LocalSyncState.SYNCED),
+                    tombstone.id,
+                    LocalRecord(tombstone, LocalSyncState.PENDING),
+                )
+            assertThat(records.getValue(tombstone.id).record.isTombstone).isTrue()
+        }
+    }
+
+    @Test
+    fun localRecordsChunksLargeIdSetsAcrossBatches(): Unit = runBlocking {
+        val kind = AggregateKind.ROUTINES
+        val seeded = syncRecord(id = "routine-0750", kind = kind)
+        store.mutate(kind, seeded.id) {
+            LocalMutation.Save(seeded, userId = "user-1", state = LocalSyncState.PENDING)
+        }
+        val requestedIds =
+            (0 until 1_200)
+                .map { index ->
+                    "routine-${index.toString().padStart(4, '0')}"
+                }.toSet()
+
+        val records = store.localRecords(kind, requestedIds)
+
+        assertThat(records).containsExactly(seeded.id, LocalRecord(seeded, LocalSyncState.PENDING))
+    }
+
+    private fun syncRecord(
+        id: String,
+        kind: AggregateKind,
+        updatedAt: Instant = baseTime,
+        deletedAt: Instant? = null,
+    ): SyncRecord = SyncRecord(
+        id = id,
+        kind = kind,
+        data = """{"name":"Record"}""",
+        schemaVersion = 1,
+        version = RecordVersion(updatedAt = updatedAt, deviceId = "device-1"),
+        deletedAt = deletedAt,
+    )
+
     private suspend fun storedUserId(
         kind: AggregateKind,
         id: String,

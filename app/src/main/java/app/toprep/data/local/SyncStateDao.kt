@@ -29,6 +29,15 @@ interface SyncStateDao {
     @Query("SELECT * FROM sessions ORDER BY id")
     suspend fun allSessions(): List<SessionEntity>
 
+    @Query("SELECT * FROM custom_exercises WHERE id IN (:ids)")
+    suspend fun customExercisesByIds(ids: List<String>): List<CustomExerciseEntity>
+
+    @Query("SELECT * FROM routines WHERE id IN (:ids)")
+    suspend fun routinesByIds(ids: List<String>): List<RoutineEntity>
+
+    @Query("SELECT * FROM sessions WHERE id IN (:ids)")
+    suspend fun sessionsByIds(ids: List<String>): List<SessionEntity>
+
     @Query(
         "SELECT EXISTS(SELECT 1 FROM custom_exercises WHERE sync_state = :state) OR " +
             "EXISTS(SELECT 1 FROM routines WHERE sync_state = :state) OR " +
