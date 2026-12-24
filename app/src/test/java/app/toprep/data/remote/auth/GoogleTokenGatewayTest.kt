@@ -1,5 +1,6 @@
 package app.toprep.data.remote.auth
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import androidx.credentials.CustomCredential
@@ -19,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.security.MessageDigest
@@ -26,19 +28,23 @@ import java.security.MessageDigest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GoogleTokenGatewayTest {
+    private val activityContext: Context by lazy {
+        Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
+
     @Test
     fun buildsGetGoogleIdOptionForConfiguredServerClientIdAndHashedNonce(): Unit = runBlocking {
         var capturedRequest: GetCredentialRequest? = null
         val gateway =
             CredentialManagerGoogleTokenGateway(
-                requestCredential = { request ->
+                requestCredential = { _, request ->
                     capturedRequest = request
                     GetCredentialResponse(customGoogleTokenCredential(TEST_ID_TOKEN))
                 },
                 rawNonceGenerator = { TEST_RAW_NONCE },
             )
 
-        val result = gateway.getIdToken("  server-client-id  ")
+        val result = gateway.getIdToken("  server-client-id  ", activityContext)
 
         assertThat(result).isInstanceOf(GoogleTokenResult.Success::class.java)
         val request = requireNotNull(capturedRequest)
@@ -58,11 +64,11 @@ class GoogleTokenGatewayTest {
     fun acceptsGoogleIdTokenCredentialReturnedDirectly(): Unit = runBlocking {
         val gateway =
             CredentialManagerGoogleTokenGateway(
-                requestCredential = { GetCredentialResponse(googleTokenCredential(TEST_ID_TOKEN)) },
+                requestCredential = { _, _ -> GetCredentialResponse(googleTokenCredential(TEST_ID_TOKEN)) },
                 rawNonceGenerator = { TEST_RAW_NONCE },
             )
 
-        val result = gateway.getIdToken("server-client-id")
+        val result = gateway.getIdToken("server-client-id", activityContext)
 
         val success = result as GoogleTokenResult.Success
         assertThat(success.token.idToken).isEqualTo(TEST_ID_TOKEN)
@@ -74,14 +80,14 @@ class GoogleTokenGatewayTest {
         val requests = mutableListOf<GetCredentialRequest>()
         val gateway =
             CredentialManagerGoogleTokenGateway(
-                requestCredential = { request ->
+                requestCredential = { _, request ->
                     requests += request
                     GetCredentialResponse(customGoogleTokenCredential(TEST_ID_TOKEN))
                 },
             )
 
-        val first = gateway.getIdToken("server-client-id") as GoogleTokenResult.Success
-        val second = gateway.getIdToken("server-client-id") as GoogleTokenResult.Success
+        val first = gateway.getIdToken("server-client-id", activityContext) as GoogleTokenResult.Success
+        val second = gateway.getIdToken("server-client-id", activityContext) as GoogleTokenResult.Success
 
         assertThat(first.token.rawNonce).isNotEqualTo(second.token.rawNonce)
         val firstOption = requests[0].credentialOptions.single() as GetGoogleIdOption
@@ -101,7 +107,7 @@ class GoogleTokenGatewayTest {
                 ),
             )
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.PlayServicesUnavailable),
         )
     }
@@ -110,7 +116,7 @@ class GoogleTokenGatewayTest {
     fun cancellationExceptionMapsToCancelled(): Unit = runBlocking {
         val gateway = gatewayThrowing(GetCredentialCancellationException("user cancelled"))
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Cancelled),
         )
     }
@@ -119,7 +125,7 @@ class GoogleTokenGatewayTest {
     fun noCredentialExceptionMapsToNoCredential(): Unit = runBlocking {
         val gateway = gatewayThrowing(NoCredentialException("no accounts"))
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.NoCredential),
         )
     }
@@ -128,7 +134,7 @@ class GoogleTokenGatewayTest {
     fun otherCredentialExceptionMapsToUnexpected(): Unit = runBlocking {
         val gateway = gatewayThrowing(GetCredentialUnknownException("unknown failure"))
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
         )
     }
@@ -137,7 +143,7 @@ class GoogleTokenGatewayTest {
     fun unexpectedRuntimeExceptionMapsToUnexpectedWithoutCrashing(): Unit = runBlocking {
         val gateway = gatewayThrowing(IllegalStateException("provider exploded"))
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
         )
     }
@@ -147,7 +153,7 @@ class GoogleTokenGatewayTest {
         val gateway = gatewayThrowing(CancellationException("cancelled"))
 
         assertThrows(CancellationException::class.java) {
-            runBlocking { gateway.getIdToken("server-client-id") }
+            runBlocking { gateway.getIdToken("server-client-id", activityContext) }
         }
     }
 
@@ -156,13 +162,13 @@ class GoogleTokenGatewayTest {
         var requested = false
         val gateway =
             CredentialManagerGoogleTokenGateway(
-                requestCredential = {
+                requestCredential = { _, _ ->
                     requested = true
                     error("credential request should not be made")
                 },
             )
 
-        assertThat(gateway.getIdToken("   ")).isEqualTo(
+        assertThat(gateway.getIdToken("   ", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.InvalidServerClientId),
         )
         assertThat(requested).isFalse()
@@ -175,7 +181,7 @@ class GoogleTokenGatewayTest {
                 GetCredentialResponse(CustomCredential("com.example.OTHER_CREDENTIAL", Bundle())),
             )
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
         )
     }
@@ -192,7 +198,7 @@ class GoogleTokenGatewayTest {
                 ),
             )
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
         )
     }
@@ -212,7 +218,7 @@ class GoogleTokenGatewayTest {
                 ),
             )
 
-        assertThat(gateway.getIdToken("server-client-id")).isEqualTo(
+        assertThat(gateway.getIdToken("server-client-id", activityContext)).isEqualTo(
             GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
         )
     }
@@ -229,6 +235,27 @@ class GoogleTokenGatewayTest {
     }
 
     @Test
+    fun forwardsPerCallActivityContextToCredentialManagerRequest(): Unit = runBlocking {
+        var capturedContext: Context? = null
+        val gateway =
+            CredentialManagerGoogleTokenGateway(
+                requestCredential = { context, _ ->
+                    capturedContext = context
+                    GetCredentialResponse(customGoogleTokenCredential(TEST_ID_TOKEN))
+                },
+                rawNonceGenerator = { TEST_RAW_NONCE },
+            )
+
+        val result = gateway.getIdToken("server-client-id", activityContext)
+
+        assertThat(result).isInstanceOf(GoogleTokenResult.Success::class.java)
+        assertThat(capturedContext).isSameInstanceAs(activityContext)
+        assertThat(capturedContext).isNotSameInstanceAs(
+            ApplicationProvider.getApplicationContext<Context>(),
+        )
+    }
+
+    @Test
     fun authModuleProvidesCredentialManagerBackedGateway(): Unit = run {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -239,13 +266,13 @@ class GoogleTokenGatewayTest {
 
     private fun gatewayThrowing(exception: Throwable): CredentialManagerGoogleTokenGateway =
         CredentialManagerGoogleTokenGateway(
-            requestCredential = { throw exception },
+            requestCredential = { _, _ -> throw exception },
             rawNonceGenerator = { TEST_RAW_NONCE },
         )
 
     private fun gatewayReturning(response: GetCredentialResponse): CredentialManagerGoogleTokenGateway =
         CredentialManagerGoogleTokenGateway(
-            requestCredential = { response },
+            requestCredential = { _, _ -> response },
             rawNonceGenerator = { TEST_RAW_NONCE },
         )
 

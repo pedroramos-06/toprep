@@ -23,16 +23,21 @@ import java.util.UUID
  * Each call builds a [GetGoogleIdOption] for the supplied server client ID with a freshly generated
  * nonce. Only the SHA-256 hex digest of the nonce is sent to Google; the raw nonce is returned with
  * the ID token for Supabase's Google provider exchange. Neither value is logged or persisted here.
+ * The Credential Manager instance is created from the application context, but each credential
+ * request is made with the caller's Activity context so Credential Manager can launch its UI.
  */
 class CredentialManagerGoogleTokenGateway(
-    private val requestCredential: suspend (GetCredentialRequest) -> GetCredentialResponse,
+    private val requestCredential: suspend (Context, GetCredentialRequest) -> GetCredentialResponse,
     private val rawNonceGenerator: () -> String = { UUID.randomUUID().toString() },
 ) : GoogleTokenGateway {
-    constructor(context: Context) : this(
-        requestCredential = credentialManagerRequester(context.applicationContext),
+    constructor(applicationContext: Context) : this(
+        requestCredential = credentialManagerRequester(applicationContext.applicationContext),
     )
 
-    override suspend fun getIdToken(serverClientId: String): GoogleTokenResult {
+    override suspend fun getIdToken(
+        serverClientId: String,
+        activityContext: Context,
+    ): GoogleTokenResult {
         val clientId = serverClientId.trim()
         if (clientId.isEmpty()) {
             return GoogleTokenResult.Failure(GoogleTokenError.InvalidServerClientId)
@@ -53,7 +58,7 @@ class CredentialManagerGoogleTokenGateway(
                 .build()
         val response =
             try {
-                requestCredential(request)
+                requestCredential(activityContext, request)
             } catch (exception: GetCredentialCancellationException) {
                 return GoogleTokenResult.Failure(GoogleTokenError.Cancelled)
             } catch (exception: GetCredentialProviderConfigurationException) {
@@ -76,12 +81,14 @@ class CredentialManagerGoogleTokenGateway(
     }
 }
 
-private fun credentialManagerRequester(context: Context): suspend (GetCredentialRequest) -> GetCredentialResponse {
+private fun credentialManagerRequester(
+    applicationContext: Context,
+): suspend (Context, GetCredentialRequest) -> GetCredentialResponse {
     val credentialManager =
         lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-            CredentialManager.create(context)
+            CredentialManager.create(applicationContext)
         }
-    return { request -> credentialManager.value.getCredential(context, request) }
+    return { activityContext, request -> credentialManager.value.getCredential(activityContext, request) }
 }
 
 private fun extractIdToken(credential: Credential): String? {

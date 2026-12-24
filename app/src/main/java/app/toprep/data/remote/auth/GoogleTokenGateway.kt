@@ -1,5 +1,7 @@
 package app.toprep.data.remote.auth
 
+import android.content.Context
+
 /**
  * Requests a Google ID token for Supabase's Google sign-in exchange.
  *
@@ -8,7 +10,17 @@ package app.toprep.data.remote.auth
  * value may be logged or persisted by the gateway.
  */
 interface GoogleTokenGateway {
-    suspend fun getIdToken(serverClientId: String): GoogleTokenResult
+    /**
+     * Requests a Google ID token for [serverClientId].
+     *
+     * [activityContext] must be an Activity-based context: Credential Manager launches its
+     * credential UI from the context passed to `getCredential`, which fails with an application
+     * context on devices using the Play Services provider.
+     */
+    suspend fun getIdToken(
+        serverClientId: String,
+        activityContext: Context,
+    ): GoogleTokenResult
 }
 
 /**
