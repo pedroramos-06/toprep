@@ -36,7 +36,8 @@ const runFixture = (name, files, expectLeak) => {
   }
 };
 
-runFixture('local .env is allowlisted', { '.env': fakeLine }, false);
+runFixture('root local .env is allowlisted', { '.env': fakeLine }, false);
+runFixture('nested .env is not allowlisted', { 'nested/.env': fakeLine }, true);
 runFixture('tracked file with same secret is caught', { 'leaked.properties': fakeLine }, true);
 runFixture(
   'generated build output is allowlisted',

@@ -12,7 +12,8 @@ paths = ['''^app/build/generated/.*''']
 
 # The local Supabase config lives in the gitignored .env file, which
 # `gitleaks dir .` still walks because it does not honor .gitignore. Allowlist
-# only that root local env file; tracked files remain scanned.
+# only that root local env file; nested .env files and tracked paths remain
+# scanned.
 [[allowlists]]
-description = "Gitignored local .env file"
-paths = ['''(^|/)\.env$''']
+description = "Gitignored root local .env file"
+paths = ['''^\.env$''']
