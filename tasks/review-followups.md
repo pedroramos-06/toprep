@@ -308,3 +308,4 @@
 ## Checkpoint 21 follow-up 2 (e3ef15c)
 
 - **N1 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:127-148` — the `when (kind)` dispatch is re-evaluated for every batch inside `ids.chunked(...).forEach`. Dispatching once to a `suspend (List<String>) -> List<LocalRecord>` (or per-kind query lambda) before `buildMap` would make the batching loop read as a single generic query-and-merge instead of repeating the three kind arms. Not required; the current code is correct.
+  - **Decision:** Do — Dispatch per-kind query once before the batch loop; small readability fix with no behavior change.
