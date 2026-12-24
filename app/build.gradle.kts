@@ -155,6 +155,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.androidx.googleid)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
