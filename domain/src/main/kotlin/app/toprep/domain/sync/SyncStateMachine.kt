@@ -83,20 +83,14 @@ fun planPullRecord(
 ): SyncEffect? {
     if (local == null) return SyncEffect.InsertLocal(remote)
     return when (resolveMerge(local.record, remote)) {
-        MergeOutcome.KeepLocal -> {
-            null
-        }
-
-        is MergeOutcome.TakeRemote -> {
-            SyncEffect.OverwriteLocal(remote, markSynced = true)
-        }
-
-        MergeOutcome.NoOp -> {
-            if (local.state == LocalSyncState.PENDING) {
-                SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
-            } else {
-                null
-            }
-        }
+        MergeOutcome.KeepLocal -> null
+        is MergeOutcome.TakeRemote -> SyncEffect.OverwriteLocal(remote, markSynced = true)
+        MergeOutcome.NoOp -> pendingSyncedEffect(local)
     }
+}
+
+private fun pendingSyncedEffect(local: LocalRecord): SyncEffect? = if (local.state == LocalSyncState.PENDING) {
+    SyncEffect.MarkSynced(kind = local.record.kind, id = local.record.id)
+} else {
+    null
 }
