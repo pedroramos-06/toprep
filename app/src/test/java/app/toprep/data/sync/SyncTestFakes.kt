@@ -22,10 +22,11 @@ internal class FakeSyncLocalStore : SyncLocalStore {
     private val savedUserIds: MutableMap<Pair<AggregateKind, String>, String> = mutableMapOf()
     var saveCalls: Int = 0
     var markSyncedCalls: Int = 0
-    var failNextSave: Throwable? = null
-    var failNextMarkSynced: Throwable? = null
+    var mutateCalls: Int = 0
+    var failNextMutate: Throwable? = null
     var failAllLocalRecords: Throwable? = null
     var failLocalRecord: Throwable? = null
+    var afterLocalRecordRead: ((AggregateKind, String, LocalRecord?) -> Unit)? = null
 
     fun seed(
         record: SyncRecord,
@@ -54,36 +55,41 @@ internal class FakeSyncLocalStore : SyncLocalStore {
         id: String,
     ): LocalRecord? {
         failLocalRecord?.let { failure -> throw failure }
-        return records[kind to id]
+        val local = records[kind to id]
+        afterLocalRecordRead?.invoke(kind, id, local)
+        return local
     }
 
-    override suspend fun save(
-        record: SyncRecord,
-        userId: String,
-        state: LocalSyncState,
-    ) {
-        failNextSave?.let { failure ->
-            failNextSave = null
-            throw failure
-        }
-        saveCalls += 1
-        val key = record.kind to record.id
-        records[key] = LocalRecord(record, state)
-        savedUserIds[key] = userId
-    }
-
-    override suspend fun markSynced(
+    override suspend fun mutate(
         kind: AggregateKind,
         id: String,
-    ) {
-        failNextMarkSynced?.let { failure ->
-            failNextMarkSynced = null
+        decide: suspend (LocalRecord?) -> LocalMutation,
+    ): LocalMutation {
+        failNextMutate?.let { failure ->
+            failNextMutate = null
             throw failure
         }
-        markSyncedCalls += 1
+        mutateCalls += 1
         val key = kind to id
-        val existing = records[key] ?: return
-        records[key] = existing.copy(state = LocalSyncState.SYNCED)
+        val current = records[key]
+        return when (val mutation = decide(current)) {
+            LocalMutation.None, is LocalMutation.PushAgain -> {
+                mutation
+            }
+
+            LocalMutation.MarkSynced -> {
+                markSyncedCalls += 1
+                if (current != null) records[key] = current.copy(state = LocalSyncState.SYNCED)
+                mutation
+            }
+
+            is LocalMutation.Save -> {
+                saveCalls += 1
+                records[key] = LocalRecord(mutation.record, mutation.state)
+                savedUserIds[key] = mutation.userId
+                mutation
+            }
+        }
     }
 }
 

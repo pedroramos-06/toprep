@@ -175,7 +175,7 @@ class SyncEngineTest {
         val local = record(updatedAt = baseTime.plusSeconds(5))
         fixture.localStore.seed(local, LocalSyncState.PENDING)
         val ackFailure = IllegalStateException("local ack failed after RPC")
-        fixture.localStore.failNextMarkSynced = ackFailure
+        fixture.localStore.failNextMutate = ackFailure
 
         val first = fixture.engine.pushPending()
 
@@ -193,6 +193,136 @@ class SyncEngineTest {
         assertThat(fixture.remote.remoteRows[Pair(AggregateKind.ROUTINES, local.id)]).isEqualTo(local)
         assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, local.id))
             .isEqualTo(LocalRecord(local, LocalSyncState.SYNCED))
+    }
+
+    @Test
+    fun pushDoesNotMarkNewerLocalEditSyncedFromStaleAckAndPushesItInstead(): Unit = runBlocking {
+        val fixture = Fixture()
+        val v1 = record(updatedAt = baseTime)
+        val v2 = record(updatedAt = baseTime.plusSeconds(5), data = """{"name":"Edited during push"}""")
+        fixture.localStore.seed(v1, LocalSyncState.PENDING)
+        var editedDuringPush = false
+        fixture.remote.pushOverride = { pushed ->
+            if (!editedDuringPush) {
+                editedDuringPush = true
+                fixture.localStore.seed(v2, LocalSyncState.PENDING)
+            }
+            RemoteResult.Success(pushed)
+        }
+
+        val result = fixture.engine.pushPending()
+
+        assertThat(result).isEqualTo(SyncResult.Success)
+        assertThat(fixture.remote.pushCalls).containsExactly(v1, v2).inOrder()
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
+            .isEqualTo(LocalRecord(v2, LocalSyncState.SYNCED))
+    }
+
+    @Test
+    fun pullDoesNotOverwriteNewerLocalEditWithOlderRemoteSnapshot(): Unit = runBlocking {
+        val fixture = Fixture()
+        val v1 = record(updatedAt = baseTime)
+        val remoteV2 = record(updatedAt = baseTime.plusSeconds(5), deviceId = "device-2")
+        val v3 = record(updatedAt = baseTime.plusSeconds(10), data = """{"name":"Edited during pull"}""")
+        fixture.localStore.seed(v1, LocalSyncState.SYNCED)
+        fixture.remote.seedRemote(remoteV2)
+        var editedDuringRead = false
+        fixture.localStore.afterLocalRecordRead = { kind, id, _ ->
+            if (!editedDuringRead && kind == AggregateKind.ROUTINES && id == v1.id) {
+                editedDuringRead = true
+                fixture.localStore.seed(v3, LocalSyncState.PENDING)
+            }
+        }
+
+        val result = fixture.engine.pull()
+
+        assertThat(result).isEqualTo(SyncResult.Success)
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
+            .isEqualTo(LocalRecord(v3, LocalSyncState.PENDING))
+        assertThat(fixture.localStore.saveCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun pushDoesNotOverwriteNewerLocalEditWithCanonicalServerWinner(): Unit = runBlocking {
+        val fixture = Fixture()
+        val v1 = record(updatedAt = baseTime)
+        val serverV2 =
+            record(
+                updatedAt = baseTime.plusSeconds(5),
+                deviceId = "device-2",
+                data = """{"name":"Server"}""",
+            )
+        val v3 = record(updatedAt = baseTime.plusSeconds(10), data = """{"name":"Edited during push"}""")
+        fixture.localStore.seed(v1, LocalSyncState.PENDING)
+        fixture.remote.seedRemote(serverV2)
+        var editedDuringPush = false
+        fixture.remote.pushOverride = { pushed ->
+            if (!editedDuringPush) {
+                editedDuringPush = true
+                fixture.localStore.seed(v3, LocalSyncState.PENDING)
+                RemoteResult.Success(serverV2)
+            } else {
+                RemoteResult.Success(pushed)
+            }
+        }
+
+        val result = fixture.engine.pushPending()
+
+        assertThat(result).isEqualTo(SyncResult.Success)
+        assertThat(fixture.remote.pushCalls).containsExactly(v1, v3).inOrder()
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
+            .isEqualTo(LocalRecord(v3, LocalSyncState.SYNCED))
+    }
+
+    @Test
+    fun pullDoesNotMarkNewerLocalEditSyncedFromEqualVersionRemoteSnapshot(): Unit = runBlocking {
+        val fixture = Fixture()
+        val v1 = record(data = """{"name":"Local"}""")
+        val remoteV1 = record(data = """{"name":"Server equal"}""")
+        val v2 = record(updatedAt = baseTime.plusSeconds(5), data = """{"name":"Edited during pull"}""")
+        fixture.localStore.seed(v1, LocalSyncState.PENDING)
+        fixture.remote.seedRemote(remoteV1)
+        var editedDuringRead = false
+        fixture.localStore.afterLocalRecordRead = { kind, id, _ ->
+            if (!editedDuringRead && kind == AggregateKind.ROUTINES && id == v1.id) {
+                editedDuringRead = true
+                fixture.localStore.seed(v2, LocalSyncState.PENDING)
+            }
+        }
+
+        val result = fixture.engine.pull()
+
+        assertThat(result).isEqualTo(SyncResult.Success)
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, v1.id))
+            .isEqualTo(LocalRecord(v2, LocalSyncState.PENDING))
+        assertThat(fixture.localStore.markSyncedCalls).isEqualTo(0)
+        assertThat(fixture.localStore.saveCalls).isEqualTo(0)
+        assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES))
+            .isEqualTo(remoteV1.version.updatedAt)
+    }
+
+    @Test
+    fun pullDoesNotClobberLocalRowThatAppearedAfterSnapshot(): Unit = runBlocking {
+        val fixture = Fixture()
+        val remoteV1 = record(updatedAt = baseTime, deviceId = "device-2")
+        val localV2 = record(updatedAt = baseTime.plusSeconds(5), data = """{"name":"Local newer"}""")
+        fixture.remote.seedRemote(remoteV1)
+        var createdDuringRead = false
+        fixture.localStore.afterLocalRecordRead = { kind, id, local ->
+            if (!createdDuringRead && kind == AggregateKind.ROUTINES && id == remoteV1.id && local == null) {
+                createdDuringRead = true
+                fixture.localStore.seed(localV2, LocalSyncState.PENDING)
+            }
+        }
+
+        val result = fixture.engine.pull()
+
+        assertThat(result).isEqualTo(SyncResult.Success)
+        assertThat(fixture.localStore.stored(AggregateKind.ROUTINES, remoteV1.id))
+            .isEqualTo(LocalRecord(localV2, LocalSyncState.PENDING))
+        assertThat(fixture.localStore.saveCalls).isEqualTo(0)
+        assertThat(fixture.settingsRepository.watermark(AggregateKind.ROUTINES))
+            .isEqualTo(remoteV1.version.updatedAt)
     }
 
     @Test
@@ -593,7 +723,7 @@ class SyncEngineTest {
         val remote = record()
         val failure = IllegalStateException("disk full")
         fixture.remote.seedRemote(remote)
-        fixture.localStore.failNextSave = failure
+        fixture.localStore.failNextMutate = failure
 
         val result = fixture.engine.pull()
 

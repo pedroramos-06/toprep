@@ -187,7 +187,7 @@ class RoomSyncLocalStoreTest {
     }
 
     @Test
-    fun saveUpsertsRecordWithUserIdVersionAndSyncStateForEveryKind(): Unit = runBlocking {
+    fun mutateSavePersistsRecordWithUserIdVersionAndSyncStateForEveryKind(): Unit = runBlocking {
         AggregateKind.entries.forEach { kind ->
             val id = "record-${kind.wireName}"
             val first =
@@ -199,8 +199,13 @@ class RoomSyncLocalStoreTest {
                     version = RecordVersion(updatedAt = baseTime, deviceId = "device-1"),
                 )
 
-            store.save(first, userId = "user-1", state = LocalSyncState.PENDING)
+            val firstMutation =
+                store.mutate(kind, id) {
+                    LocalMutation.Save(first, userId = "user-1", state = LocalSyncState.PENDING)
+                }
 
+            assertThat(firstMutation)
+                .isEqualTo(LocalMutation.Save(first, userId = "user-1", state = LocalSyncState.PENDING))
             assertThat(store.localRecord(kind, id))
                 .isEqualTo(LocalRecord(first, LocalSyncState.PENDING))
             assertThat(storedUserId(kind, id)).isEqualTo("user-1")
@@ -216,7 +221,9 @@ class RoomSyncLocalStoreTest {
                     deletedAt = deletedAt,
                 )
 
-            store.save(updated, userId = "user-2", state = LocalSyncState.SYNCED)
+            store.mutate(kind, id) {
+                LocalMutation.Save(updated, userId = "user-2", state = LocalSyncState.SYNCED)
+            }
 
             assertThat(store.localRecord(kind, id))
                 .isEqualTo(LocalRecord(updated, LocalSyncState.SYNCED))
@@ -226,7 +233,7 @@ class RoomSyncLocalStoreTest {
     }
 
     @Test
-    fun markSyncedUpdatesOnlyTargetRowAcrossKinds(): Unit = runBlocking {
+    fun mutateMarkSyncedUpdatesOnlyTargetRowAcrossKindsAndSkipsMissingRow(): Unit = runBlocking {
         database.customExerciseDao().upsert(
             CustomExerciseEntity(
                 id = "exercise-1",
@@ -261,7 +268,9 @@ class RoomSyncLocalStoreTest {
             ),
         )
 
-        store.markSynced(AggregateKind.ROUTINES, "routine-1")
+        store.mutate(AggregateKind.ROUTINES, "routine-1") { current ->
+            if (current == null) LocalMutation.None else LocalMutation.MarkSynced
+        }
 
         assertThat(store.localRecord(AggregateKind.ROUTINES, "routine-1")?.state)
             .isEqualTo(LocalSyncState.SYNCED)
@@ -270,15 +279,62 @@ class RoomSyncLocalStoreTest {
         assertThat(store.localRecord(AggregateKind.SESSIONS, "session-1")?.state)
             .isEqualTo(LocalSyncState.PENDING)
 
-        store.markSynced(AggregateKind.CUSTOM_EXERCISES, "exercise-1")
-        store.markSynced(AggregateKind.SESSIONS, "session-1")
-        store.markSynced(AggregateKind.ROUTINES, "missing")
+        store.mutate(AggregateKind.CUSTOM_EXERCISES, "exercise-1") { current ->
+            if (current == null) LocalMutation.None else LocalMutation.MarkSynced
+        }
+        store.mutate(AggregateKind.SESSIONS, "session-1") { current ->
+            if (current == null) LocalMutation.None else LocalMutation.MarkSynced
+        }
+        val missingMutation = store.mutate(AggregateKind.ROUTINES, "missing") { LocalMutation.MarkSynced }
 
         assertThat(store.localRecord(AggregateKind.CUSTOM_EXERCISES, "exercise-1")?.state)
             .isEqualTo(LocalSyncState.SYNCED)
         assertThat(store.localRecord(AggregateKind.SESSIONS, "session-1")?.state)
             .isEqualTo(LocalSyncState.SYNCED)
+        assertThat(missingMutation).isEqualTo(LocalMutation.MarkSynced)
         assertThat(store.localRecord(AggregateKind.ROUTINES, "missing")).isNull()
+    }
+
+    @Test
+    fun mutatePassesCurrentRowIncludingTombstoneAndDoesNotWriteForNoneOrPushAgain(): Unit = runBlocking {
+        val deletedAt = baseTime.plusSeconds(5)
+        val tombstone =
+            SyncRecord(
+                id = "routine-tombstone",
+                kind = AggregateKind.ROUTINES,
+                data = """{"name":"Deleted"}""",
+                schemaVersion = 1,
+                version = RecordVersion(updatedAt = deletedAt, deviceId = "device-2"),
+                deletedAt = deletedAt,
+            )
+        store.mutate(AggregateKind.ROUTINES, tombstone.id) {
+            LocalMutation.Save(tombstone, userId = "user-1", state = LocalSyncState.PENDING)
+        }
+        var seen: LocalRecord? = null
+
+        val noneMutation =
+            store.mutate(AggregateKind.ROUTINES, tombstone.id) { current ->
+                seen = current
+                LocalMutation.None
+            }
+        val pushAgain =
+            SyncRecord(
+                id = tombstone.id,
+                kind = AggregateKind.ROUTINES,
+                data = """{"name":"Newer"}""",
+                schemaVersion = 1,
+                version = RecordVersion(updatedAt = baseTime.plusSeconds(10), deviceId = "device-1"),
+            )
+        val retryMutation =
+            store.mutate(AggregateKind.ROUTINES, tombstone.id) {
+                LocalMutation.PushAgain(pushAgain)
+            }
+
+        assertThat(noneMutation).isEqualTo(LocalMutation.None)
+        assertThat(seen).isEqualTo(LocalRecord(tombstone, LocalSyncState.PENDING))
+        assertThat(retryMutation).isEqualTo(LocalMutation.PushAgain(pushAgain))
+        assertThat(store.localRecord(AggregateKind.ROUTINES, tombstone.id))
+            .isEqualTo(LocalRecord(tombstone, LocalSyncState.PENDING))
     }
 
     private suspend fun storedUserId(

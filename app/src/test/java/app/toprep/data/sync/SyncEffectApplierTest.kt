@@ -4,6 +4,7 @@ import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
+import app.toprep.domain.sync.PushResult
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncEffect
 import app.toprep.domain.sync.SyncRecord
@@ -16,59 +17,128 @@ class SyncEffectApplierTest {
     private val baseTime: Instant = Instant.parse("2026-12-23T10:00:00.000Z")
 
     @Test
-    fun applyInsertLocalPersistsRemoteRecordAsSyncedWithCurrentUser(): Unit = runBlocking {
-        val localStore = FakeSyncLocalStore()
-        val applier = applier(localStore)
-        val remote = record(deletedAt = baseTime.plusSeconds(5))
-
-        applier.applyInsertLocal(SyncEffect.InsertLocal(remote))
-
-        assertThat(localStore.stored(AggregateKind.ROUTINES, remote.id))
-            .isEqualTo(LocalRecord(remote, LocalSyncState.SYNCED))
-        assertThat(localStore.savedUserId(AggregateKind.ROUTINES, remote.id)).isEqualTo(USER_ID)
-    }
-
-    @Test
-    fun applyOverwriteLocalHonorsMarkSyncedFlag(): Unit = runBlocking {
-        val localStore = FakeSyncLocalStore()
-        val applier = applier(localStore)
-        val syncedRecord = record(id = "routine-a")
-        val pendingRecord = record(id = "routine-b", updatedAt = baseTime.plusSeconds(5))
-
-        applier.applyOverwriteLocal(SyncEffect.OverwriteLocal(syncedRecord, markSynced = true))
-        applier.applyOverwriteLocal(SyncEffect.OverwriteLocal(pendingRecord, markSynced = false))
-
-        assertThat(localStore.stored(AggregateKind.ROUTINES, syncedRecord.id))
-            .isEqualTo(LocalRecord(syncedRecord, LocalSyncState.SYNCED))
-        assertThat(localStore.stored(AggregateKind.ROUTINES, pendingRecord.id))
-            .isEqualTo(LocalRecord(pendingRecord, LocalSyncState.PENDING))
-        assertThat(localStore.savedUserId(AggregateKind.ROUTINES, syncedRecord.id)).isEqualTo(USER_ID)
-        assertThat(localStore.savedUserId(AggregateKind.ROUTINES, pendingRecord.id)).isEqualTo(USER_ID)
-    }
-
-    @Test
-    fun applyMarkSyncedUpdatesExistingRecordState(): Unit = runBlocking {
-        val localStore = FakeSyncLocalStore()
+    fun decidePushMapsAcceptedEqualVersionToMarkSynced(): Unit = runBlocking {
+        val applier = applier()
         val record = record()
-        localStore.seed(record, LocalSyncState.PENDING)
-        val applier = applier(localStore)
 
-        applier.applyMarkSynced(SyncEffect.MarkSynced(AggregateKind.ROUTINES, record.id))
+        val mutation = applier.decidePush(LocalRecord(record, LocalSyncState.PENDING), PushResult.Accepted(record))
 
-        assertThat(localStore.stored(AggregateKind.ROUTINES, record.id))
-            .isEqualTo(LocalRecord(record, LocalSyncState.SYNCED))
-        assertThat(localStore.markSyncedCalls).isEqualTo(1)
+        assertThat(mutation).isEqualTo(LocalMutation.MarkSynced)
+    }
+
+    @Test
+    fun decidePushMapsCanonicalServerWinnerToSaveAsSynced(): Unit = runBlocking {
+        val applier = applier()
+        val local = record(data = """{"name":"Local"}""")
+        val canonical =
+            record(
+                updatedAt = baseTime.plusSeconds(10),
+                deviceId = "device-2",
+                data = """{"name":"Server"}""",
+            )
+
+        val mutation =
+            applier.decidePush(LocalRecord(local, LocalSyncState.PENDING), PushResult.Rejected(canonical))
+
+        assertThat(mutation).isEqualTo(
+            LocalMutation.Save(
+                record = canonical,
+                userId = USER_ID,
+                state = LocalSyncState.SYNCED,
+            ),
+        )
+    }
+
+    @Test
+    fun decidePushMapsNewerLocalEditToPushAgain(): Unit = runBlocking {
+        val applier = applier()
+        val staleCanonical = record(updatedAt = baseTime)
+        val newerLocal = record(updatedAt = baseTime.plusSeconds(5), data = """{"name":"Edited"}""")
+
+        val mutation =
+            applier.decidePush(
+                LocalRecord(newerLocal, LocalSyncState.PENDING),
+                PushResult.Accepted(staleCanonical),
+            )
+
+        assertThat(mutation).isEqualTo(LocalMutation.PushAgain(newerLocal))
+    }
+
+    @Test
+    fun decidePushIgnoresMissingOrAlreadySyncedCurrentRow(): Unit = runBlocking {
+        val applier = applier()
+        val record = record()
+
+        assertThat(applier.decidePush(null, PushResult.Accepted(record))).isEqualTo(LocalMutation.None)
+        assertThat(
+            applier.decidePush(LocalRecord(record, LocalSyncState.SYNCED), PushResult.Accepted(record)),
+        ).isEqualTo(LocalMutation.None)
+    }
+
+    @Test
+    fun decidePullRecordMapsInsertOverwriteKeepAndMarkSynced(): Unit = runBlocking {
+        val applier = applier()
+        val remote = record(updatedAt = baseTime.plusSeconds(5), deviceId = "device-2")
+        val olderLocal = record(updatedAt = baseTime)
+        val newerLocal = record(updatedAt = baseTime.plusSeconds(10), data = """{"name":"Local newer"}""")
+
+        assertThat(applier.decidePullRecord(AggregateKind.ROUTINES, null, remote))
+            .isEqualTo(LocalMutation.Save(remote, USER_ID, LocalSyncState.SYNCED))
+        assertThat(
+            applier.decidePullRecord(
+                AggregateKind.ROUTINES,
+                LocalRecord(olderLocal, LocalSyncState.PENDING),
+                remote,
+            ),
+        ).isEqualTo(LocalMutation.Save(remote, USER_ID, LocalSyncState.SYNCED))
+        assertThat(
+            applier.decidePullRecord(
+                AggregateKind.ROUTINES,
+                LocalRecord(newerLocal, LocalSyncState.PENDING),
+                remote,
+            ),
+        ).isEqualTo(LocalMutation.None)
+        assertThat(
+            applier.decidePullRecord(
+                AggregateKind.ROUTINES,
+                LocalRecord(olderLocal, LocalSyncState.PENDING),
+                olderLocal,
+            ),
+        ).isEqualTo(LocalMutation.MarkSynced)
+        assertThat(
+            applier.decidePullRecord(
+                AggregateKind.ROUTINES,
+                LocalRecord(olderLocal, LocalSyncState.SYNCED),
+                olderLocal,
+            ),
+        ).isEqualTo(LocalMutation.None)
+    }
+
+    @Test
+    fun decidePullRecordPreservesRemoteTombstone(): Unit = runBlocking {
+        val applier = applier()
+        val deletedAt = baseTime.plusSeconds(20)
+        val tombstone =
+            record(
+                updatedAt = deletedAt,
+                deviceId = "device-2",
+                deletedAt = deletedAt,
+            )
+        val local = record(updatedAt = baseTime)
+
+        assertThat(
+            applier.decidePullRecord(
+                AggregateKind.ROUTINES,
+                LocalRecord(local, LocalSyncState.SYNCED),
+                tombstone,
+            ),
+        ).isEqualTo(LocalMutation.Save(tombstone, USER_ID, LocalSyncState.SYNCED))
     }
 
     @Test
     fun applyAdvanceWatermarkPersistsWatermarkForKind(): Unit = runBlocking {
         val settingsRepository = SettingsRepository(FakePreferencesDataStore())
-        val applier =
-            SyncEffectApplier(
-                localStore = FakeSyncLocalStore(),
-                settingsRepository = settingsRepository,
-                userIdProvider = { USER_ID },
-            )
+        val applier = SyncEffectApplier(settingsRepository) { USER_ID }
         val watermark = baseTime.plusSeconds(30)
 
         applier.applyAdvanceWatermark(SyncEffect.AdvanceWatermark(AggregateKind.SESSIONS, watermark))
@@ -77,8 +147,7 @@ class SyncEffectApplierTest {
         assertThat(settingsRepository.watermark(AggregateKind.ROUTINES)).isNull()
     }
 
-    private fun applier(localStore: FakeSyncLocalStore): SyncEffectApplier = SyncEffectApplier(
-        localStore = localStore,
+    private fun applier(): SyncEffectApplier = SyncEffectApplier(
         settingsRepository = SettingsRepository(FakePreferencesDataStore()),
         userIdProvider = { USER_ID },
     )
@@ -88,11 +157,12 @@ class SyncEffectApplierTest {
         kind: AggregateKind = AggregateKind.ROUTINES,
         updatedAt: Instant = baseTime,
         deviceId: String = "device-1",
+        data: String = """{"name":"Lower A"}""",
         deletedAt: Instant? = null,
     ): SyncRecord = SyncRecord(
         id = id,
         kind = kind,
-        data = """{"name":"Lower A"}""",
+        data = data,
         schemaVersion = 1,
         version = RecordVersion(updatedAt = updatedAt, deviceId = deviceId),
         deletedAt = deletedAt,
