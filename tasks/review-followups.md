@@ -315,6 +315,7 @@
 
 - **N1 [Optional]** `verification/SyncProtocol.tla:122` / `verification/README.md:69` — `LocalWrite` assumes a device's local timestamps strictly increase (`local[c].time < t`), but `AggregateRepositoryImpl.now()` (`app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:153`) returns the wall clock truncated to milliseconds with no monotonic guard; two writes in the same millisecond produce an equal `(updated_at, updated_by)` version. In that case `sync_apply`'s strict `>` comparator rejects the write and `resolveMerge`'s equal-version `NoOp` marks the local row synced while its data can differ from the canonical server row—exactly what `LocalReplicasConverge` would flag if the model allowed equal/older local timestamps. Since the assumption is explicitly documented, this is not blocking for the protocol model; consider either modeling an equal-timestamp local write as a scratch finding or recording monotonic timestamps as a product assumption/limitation to uphold.
   - **Decision:** Do — Hidden convergence/correctness risk the convergence invariant depends on; add a monotonic local timestamp guard (or model the equal-timestamp case and fix it) and keep the model/README aligned.
+  - **Applied:** aa1f167 (model alignment 5d5d3a2)
 
 ## Task #18 (6202b7a)
 
@@ -322,5 +323,7 @@
   - **Decision:** Skip — Already `BuildConfig.DEBUG`-guarded, tested, and documented for removal when identity lands; moving it to a debug source set now adds source-set plumbing without runtime benefit — defer to the identity module.
 - **N2 [Optional]** `.agents/skills/verify-toprep/verify.sh:481` — `exec > >(tee "$evidence_dir/journey.txt") 2>&1` depends on the process-substitution `tee` flushing before shell exit; slow hosts could truncate the last lines. Consider a form that waits for `tee` or an explicit flush check. Committed `journey.txt` is complete.
   - **Decision:** Do — Small harness fix; evidence integrity depends on the full journey log.
+  - **Applied:** 8f3093d
 - **N3 [Optional]** `.agents/skills/verify-toprep/verify.sh:533` — fixed `sleep 1` after `am force-stop` could race on slow devices; poll `pidof` with a short deadline instead (consistent with the feature map's "do not rely on fixed sleeps" guidance).
   - **Decision:** Do — Small fix aligned with the feature map's no-fixed-sleeps rule; avoids flaky evidence runs.
+  - **Applied:** 3ac8368
