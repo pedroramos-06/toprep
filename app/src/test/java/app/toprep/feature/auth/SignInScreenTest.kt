@@ -139,6 +139,7 @@ class SignInScreenTest {
                 R.string.sign_in_error_network,
                 R.string.sign_in_error_token_rejected,
                 R.string.sign_in_error_unexpected,
+                R.string.sign_in_error_unavailable,
                 R.string.sign_in_notice_session_expired,
             )
         messages.forEach { messageRes ->
