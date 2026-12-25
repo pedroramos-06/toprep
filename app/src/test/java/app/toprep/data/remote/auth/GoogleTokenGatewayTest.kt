@@ -107,6 +107,8 @@ class GoogleTokenGatewayTest {
         assertThat(first.token.rawNonce).isNotEqualTo(second.token.rawNonce)
         val firstOption = requests[0].credentialOptions.single() as GetGoogleIdOption
         val secondOption = requests[1].credentialOptions.single() as GetGoogleIdOption
+        assertThat(firstOption.nonce).isEqualTo(sha256Hex(first.token.rawNonce))
+        assertThat(secondOption.nonce).isEqualTo(sha256Hex(second.token.rawNonce))
         assertThat(firstOption.nonce).isEqualTo(TEST_RAW_NONCE_SHA256)
         assertThat(secondOption.nonce).isEqualTo(TEST_RAW_NONCE_2_SHA256)
         assertThat(firstOption.nonce).isNotEqualTo(first.token.rawNonce)

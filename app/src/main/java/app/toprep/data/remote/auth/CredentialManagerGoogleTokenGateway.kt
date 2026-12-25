@@ -117,7 +117,7 @@ private fun extractIdToken(credential: Credential): String? {
     return googleCredential.idToken.takeIf { it.isNotBlank() }
 }
 
-private fun sha256Hex(value: String): String = MessageDigest
+internal fun sha256Hex(value: String): String = MessageDigest
     .getInstance("SHA-256")
     .digest(value.toByteArray(Charsets.UTF_8))
     .joinToString(separator = "") { byte ->
