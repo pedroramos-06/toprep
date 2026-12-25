@@ -46,7 +46,10 @@ storage policy behavior was verified at the SQL level instead.
 2. ~~Put the Supabase URL and anon key in gitignored local config
    (`local.properties`/env) — never in tracked files; keep access tokens and
    any service-role key in env/secrets only.~~ Done locally (`.env` is
-   gitignored and untracked; anon key redacted in reports).
+   gitignored and untracked; note (historical, 2026-12-23): the key called the
+   anon key is the publishable key the build now reads as
+   `SUPABASE_PUBLISHABLE_KEY` — see `README.md` "Local configuration"; anon key
+   redacted in reports).
 3. ~~Link the CLI: `supabase link --project-ref <ref>`.~~ Done.
 4. ~~Review the forward migration (`20261223000004`) and apply it.~~ Human
    approved and applied all four migrations (`supabase migration list --remote`
