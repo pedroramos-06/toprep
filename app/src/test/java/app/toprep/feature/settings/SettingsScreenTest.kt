@@ -23,6 +23,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
+import app.toprep.core.auth.AuthSignOutCoordinator
 import app.toprep.core.auth.AuthState
 import app.toprep.core.design.TopRepTheme
 import app.toprep.core.navigation.TopRepApp
@@ -37,6 +38,8 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +74,7 @@ class SettingsScreenTest {
     private lateinit var settingsFile: File
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var repository: SettingsRepository
+    private lateinit var signOutScope: CoroutineScope
     private lateinit var authRepository: FakeAuthRepository
     private lateinit var userDataCleaner: FakeUserDataCleaner
 
@@ -79,6 +83,7 @@ class SettingsScreenTest {
         context = ApplicationProvider.getApplicationContext()
         settingsFile = File(tempFolder.root, "settings-screen.preferences_pb")
         job = Job()
+        signOutScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         dataStore =
             PreferenceDataStoreFactory.create(
                 scope = CoroutineScope(job + Dispatchers.IO),
@@ -90,10 +95,14 @@ class SettingsScreenTest {
     }
 
     private fun createViewModel(settingsRepository: SettingsRepository = repository): SettingsViewModel =
-        SettingsViewModel(settingsRepository, authRepository, userDataCleaner)
+        SettingsViewModel(
+            settingsRepository = settingsRepository,
+            signOutCoordinator = AuthSignOutCoordinator(userDataCleaner, authRepository, signOutScope),
+        )
 
     @After
     fun tearDown() {
+        signOutScope.cancel()
         job.cancel()
     }
 
@@ -281,7 +290,11 @@ class SettingsScreenTest {
                     repository.resetUserSettings()
                 }
             }
-        val viewModel = SettingsViewModel(repository, sessionRepository, cleaner)
+        val viewModel =
+            SettingsViewModel(
+                settingsRepository = repository,
+                signOutCoordinator = AuthSignOutCoordinator(cleaner, sessionRepository, signOutScope),
+            )
         val authState = sessionRepository.authState
         composeRule.setContent {
             TopRepTheme {

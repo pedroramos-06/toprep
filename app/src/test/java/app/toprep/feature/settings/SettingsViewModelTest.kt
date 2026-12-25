@@ -2,16 +2,22 @@ package app.toprep.feature.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.toprep.core.auth.AuthSignOutCoordinator
 import app.toprep.core.auth.AuthState
 import app.toprep.data.local.AggregateRepositoryImpl
 import app.toprep.data.local.InMemoryCacheCleaner
 import app.toprep.data.local.LocalDataCleaner
 import app.toprep.data.local.TopRepDatabase
 import app.toprep.data.local.TopRepDatabaseProvider
+import app.toprep.data.local.UserDataCleaner
 import app.toprep.data.remote.auth.AuthBackendSignInResult
 import app.toprep.data.remote.auth.AuthBackendStatus
+import app.toprep.data.remote.auth.AuthRepository
 import app.toprep.data.remote.auth.AuthSessionBackend
 import app.toprep.data.remote.auth.GoogleIdToken
 import app.toprep.data.remote.auth.GoogleTokenGateway
@@ -34,6 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -64,6 +71,7 @@ class SettingsViewModelTest {
 
     private lateinit var context: Context
     private lateinit var dataStoreJob: Job
+    private lateinit var signOutScope: CoroutineScope
     private lateinit var repository: SettingsRepository
 
     @Before
@@ -71,6 +79,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(Dispatchers.Unconfined)
         context = ApplicationProvider.getApplicationContext()
         dataStoreJob = Job()
+        signOutScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val dataStore =
             PreferenceDataStoreFactory.create(
                 scope = CoroutineScope(dataStoreJob + Dispatchers.IO),
@@ -81,9 +90,18 @@ class SettingsViewModelTest {
 
     @After
     fun tearDown() {
+        signOutScope.cancel()
         Dispatchers.resetMain()
         runBlocking { dataStoreJob.cancelAndJoin() }
     }
+
+    private fun createViewModel(
+        authRepository: AuthRepository,
+        cleaner: UserDataCleaner,
+    ): SettingsViewModel = SettingsViewModel(
+        settingsRepository = repository,
+        signOutCoordinator = AuthSignOutCoordinator(cleaner, authRepository, signOutScope),
+    )
 
     @Test
     fun signOutClearsLocalDataBeforeClearingSessionAndReturnsSignedOut() {
@@ -98,7 +116,7 @@ class SettingsViewModelTest {
             }
         val cleaner = FakeUserDataCleaner()
         cleaner.onClear = { events += "clear" }
-        val viewModel = SettingsViewModel(repository, authRepository, cleaner)
+        val viewModel = createViewModel(authRepository, cleaner)
         awaitContent(viewModel)
 
         viewModel.signOut()
@@ -122,7 +140,7 @@ class SettingsViewModelTest {
             started.complete(Unit)
             release.await()
         }
-        val viewModel = SettingsViewModel(repository, authRepository, cleaner)
+        val viewModel = createViewModel(authRepository, cleaner)
         awaitContent(viewModel)
 
         viewModel.signOut()
@@ -135,13 +153,62 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun leavingSettingsDuringSignOutStillCompletesLocalClearAndSessionClear() {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+                onSignOut = {
+                    events += "session"
+                    setAuthState(AuthState.SignedOut)
+                }
+            }
+        val cleaner = FakeUserDataCleaner()
+        cleaner.onClear = {
+            events += "clearStart"
+            started.complete(Unit)
+            release.await()
+            events += "clearDone"
+        }
+        val viewModelStore = ViewModelStore()
+        val viewModel = createViewModel(authRepository, cleaner)
+        lateinit var storedViewModel: SettingsViewModel
+        storedViewModel = viewModel
+        ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    requireNotNull(modelClass.cast(storedViewModel))
+            },
+        ).get(SettingsViewModel::class.java)
+        awaitContent(viewModel)
+
+        viewModel.signOut()
+        runBlocking { withTimeout(5_000) { started.await() } }
+        viewModelStore.clear()
+        release.complete(Unit)
+        runBlocking {
+            withTimeout(5_000) {
+                while ("session" !in events) {
+                    delay(10)
+                }
+            }
+        }
+
+        assertThat(events).containsExactly("clearStart", "clearDone", "session").inOrder()
+        assertThat(authRepository.authState.value).isEqualTo(AuthState.SignedOut)
+    }
+
+    @Test
     fun signOutFailureKeepsSessionAndShowsErrorState() {
         val authRepository =
             FakeAuthRepository().apply {
                 setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
             }
         val cleaner = FakeUserDataCleaner().apply { failure = IOException("disk full") }
-        val viewModel = SettingsViewModel(repository, authRepository, cleaner)
+        val viewModel = createViewModel(authRepository, cleaner)
         awaitContent(viewModel)
 
         viewModel.signOut()
@@ -199,7 +266,7 @@ class SettingsViewModelTest {
         withTimeout(5_000) {
             authRepository.authState.first { state -> state is AuthState.SignedIn }
         }
-        val viewModel = SettingsViewModel(repository, authRepository, cleaner)
+        val viewModel = createViewModel(authRepository, cleaner)
         awaitContent(viewModel)
 
         try {

@@ -2,12 +2,11 @@ package app.toprep.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.toprep.data.local.UserDataCleaner
-import app.toprep.data.remote.auth.AuthRepository
+import app.toprep.core.auth.AuthSignOutCoordinator
+import app.toprep.core.auth.SignOutState
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.model.RepStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,8 +33,7 @@ class SettingsViewModel
     @Inject
     constructor(
         private val settingsRepository: SettingsRepository,
-        private val authRepository: AuthRepository,
-        private val localDataCleaner: UserDataCleaner,
+        private val signOutCoordinator: AuthSignOutCoordinator,
     ) : ViewModel() {
         private val mutableUiState = MutableStateFlow<SettingsUiState>(SettingsUiState.Loading)
         val uiState: StateFlow<SettingsUiState> = mutableUiState.asStateFlow()
@@ -43,6 +41,7 @@ class SettingsViewModel
 
         init {
             observeSettings()
+            observeSignOutState()
         }
 
         fun selectDefaultRepStyle(style: RepStyle) {
@@ -60,20 +59,7 @@ class SettingsViewModel
         }
 
         fun signOut() {
-            val current = mutableUiState.value as? SettingsUiState.Content ?: return
-            if (current.isSigningOut) return
-            mutableUiState.value = current.copy(isSigningOut = true, signOutError = false)
-            viewModelScope.launch {
-                try {
-                    localDataCleaner.clear()
-                    authRepository.signOut()
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    val state = mutableUiState.value as? SettingsUiState.Content ?: return@launch
-                    mutableUiState.value = state.copy(isSigningOut = false, signOutError = true)
-                }
-            }
+            signOutCoordinator.signOut()
         }
 
         private fun observeSettings() {
@@ -84,14 +70,27 @@ class SettingsViewModel
                     settingsRepository.settings
                         .catch { mutableUiState.value = SettingsUiState.Error }
                         .collect { settings ->
-                            val current = mutableUiState.value as? SettingsUiState.Content
+                            val signOutState = signOutCoordinator.state.value
                             mutableUiState.value =
                                 SettingsUiState.Content(
                                     defaultRepStyle = settings.defaultRepStyle,
-                                    isSigningOut = current?.isSigningOut == true,
-                                    signOutError = current?.signOutError == true,
+                                    isSigningOut = signOutState == SignOutState.InProgress,
+                                    signOutError = signOutState == SignOutState.Failed,
                                 )
                         }
                 }
+        }
+
+        private fun observeSignOutState() {
+            viewModelScope.launch {
+                signOutCoordinator.state.collect { signOutState ->
+                    val current = mutableUiState.value as? SettingsUiState.Content ?: return@collect
+                    mutableUiState.value =
+                        current.copy(
+                            isSigningOut = signOutState == SignOutState.InProgress,
+                            signOutError = signOutState == SignOutState.Failed,
+                        )
+                }
+            }
         }
     }

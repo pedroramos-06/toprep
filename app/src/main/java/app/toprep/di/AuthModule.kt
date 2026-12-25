@@ -2,6 +2,7 @@ package app.toprep.di
 
 import android.content.Context
 import app.toprep.core.auth.AuthSessionCoordinator
+import app.toprep.core.auth.AuthSignOutCoordinator
 import app.toprep.data.local.CoilMemoryCacheCleaner
 import app.toprep.data.local.InMemoryCacheCleaner
 import app.toprep.data.local.LocalDataCleaner
@@ -96,6 +97,17 @@ object AuthModule {
         authSessionBackend = authSessionBackend,
         settingsRepository = settingsRepository,
         identityConfig = identityConfig,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
+
+    @Provides
+    @Singleton
+    fun provideAuthSignOutCoordinator(
+        localDataCleaner: UserDataCleaner,
+        authRepository: AuthRepository,
+    ): AuthSignOutCoordinator = AuthSignOutCoordinator(
+        localDataCleaner = localDataCleaner,
+        authRepository = authRepository,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 }
