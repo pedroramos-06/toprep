@@ -14,25 +14,8 @@ import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.HttpClientEngineBase
-import io.ktor.client.engine.HttpClientEngineCapability
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.plugins.HttpTimeoutCapability
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpProtocolVersion
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.Url
-import io.ktor.http.content.OutgoingContent
-import io.ktor.util.date.GMTDate
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.InternalAPI
-import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -46,7 +29,6 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
-import kotlin.coroutines.CoroutineContext
 
 class SupabaseSyncRemoteDataSourceTest {
     @Test
