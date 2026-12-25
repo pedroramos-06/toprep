@@ -171,6 +171,65 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun gatewayExceptionDuringSignInReturnsUnexpectedWithoutCallingBackend(): Unit =
+        runTest(UnconfinedTestDispatcher()) {
+            val gateway =
+                FakeGoogleTokenGateway().apply {
+                    exception = IllegalStateException("gateway exploded")
+                }
+            val backend = FakeAuthSessionBackend()
+            val repository = createRepository(gateway = gateway, backend = backend)
+
+            assertThat(repository.signInWithGoogle(activityContext)).isEqualTo(
+                SignInResult.Failure(SignInError.Unexpected),
+            )
+            assertThat(backend.signInCalls).isEqualTo(0)
+        }
+
+    @Test
+    fun invalidServerClientIdTokenErrorReturnsInvalidConfiguration(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val gateway =
+            FakeGoogleTokenGateway(
+                result = GoogleTokenResult.Failure(GoogleTokenError.InvalidServerClientId),
+            )
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(gateway = gateway, backend = backend)
+
+        assertThat(repository.signInWithGoogle(activityContext)).isEqualTo(
+            SignInResult.Failure(SignInError.InvalidConfiguration),
+        )
+        assertThat(backend.signInCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun unexpectedTokenErrorReturnsUnexpected(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val gateway =
+            FakeGoogleTokenGateway(
+                result = GoogleTokenResult.Failure(GoogleTokenError.Unexpected),
+            )
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(gateway = gateway, backend = backend)
+
+        assertThat(repository.signInWithGoogle(activityContext)).isEqualTo(
+            SignInResult.Failure(SignInError.Unexpected),
+        )
+        assertThat(backend.signInCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun notConfiguredBackendReturnsInvalidConfiguration(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val backend =
+            FakeAuthSessionBackend().apply {
+                signInResult = AuthBackendSignInResult.NotConfigured
+            }
+        val repository = createRepository(backend = backend)
+
+        assertThat(repository.signInWithGoogle(activityContext)).isEqualTo(
+            SignInResult.Failure(SignInError.InvalidConfiguration),
+        )
+    }
+
+    @Test
     fun backendExceptionDuringSignInReturnsUnexpected(): Unit = runTest(UnconfinedTestDispatcher()) {
         val backend =
             FakeAuthSessionBackend().apply {
@@ -262,6 +321,34 @@ class AuthRepositoryTest {
         assertThat(restartedRepository.authState.value).isEqualTo(
             AuthState.SignedIn(userId = "user-1", isNewUser = false),
         )
+    }
+
+    @Test
+    fun refreshFailureWithoutUserIdFallsBackToLastKnownUser(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        backend.emit(AuthBackendStatus.RefreshFailed(userId = null))
+
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+    }
+
+    @Test
+    fun refreshFailureWithoutAnyKnownUserStaysLoading(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend)
+
+        backend.emit(AuthBackendStatus.RefreshFailed(userId = null))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.Loading)
     }
 
     @Test
@@ -475,6 +562,7 @@ class AuthRepositoryTest {
         var calls: Int = 0
         var lastServerClientId: String? = null
         var lastContext: Context? = null
+        var exception: Exception? = null
 
         override suspend fun getIdToken(
             serverClientId: String,
@@ -483,6 +571,7 @@ class AuthRepositoryTest {
             calls += 1
             lastServerClientId = serverClientId
             lastContext = activityContext
+            exception?.let { throw it }
             return result
         }
     }
