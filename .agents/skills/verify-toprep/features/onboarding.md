@@ -93,7 +93,8 @@ Preconditions:
 - Selecting a style does not persist until `Continue`; `Continue` writes the
   style and onboarding flag together. `Continue` disables the choice rows while
   saving and shows the button loading indicator until the auth gate swaps to the
-  shell.
+  shell. An unpersisted selection is discarded after a signed-out transition
+  (sign-out or session expiry) so it is not carried to the next sign-in.
 - A transient DataStore write failure during sign-out leaves the onboarding reset
   degraded (`onboarding_completed` still true) until the next signed-out
   initialization or sign-out retries it successfully.

@@ -2,6 +2,8 @@ package app.toprep.feature.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.toprep.core.auth.AuthState
+import app.toprep.data.remote.auth.AuthRepository
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.model.RepStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,20 +34,32 @@ class OnboardingViewModel
     @Inject
     constructor(
         private val settingsRepository: SettingsRepository,
+        private val authRepository: AuthRepository,
     ) : ViewModel() {
         private val mutableUiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Loading)
         val uiState: StateFlow<OnboardingUiState> = mutableUiState.asStateFlow()
         private var loadJob: Job? = null
         private var routeEntered = false
+        private var reloadOnNextEntry = false
 
         init {
+            viewModelScope.launch {
+                var previousState = authRepository.authState.value
+                authRepository.authState.collect { state ->
+                    if (previousState is AuthState.SignedIn && state == AuthState.SignedOut) {
+                        reloadOnNextEntry = true
+                    }
+                    previousState = state
+                }
+            }
             load()
         }
 
         /**
          * Re-entering the route after a configuration change must keep an in-progress selection,
-         * while returning after a completed submission (for example after sign-out and sign-in
-         * again) must reload the cleared local defaults.
+         * while returning after a completed submission or after a signed-out transition (for
+         * example session expiry mid-onboarding) must reload the cleared local defaults so one
+         * session's unpersisted choice is not carried to the next user.
          */
         fun onRouteEntered() {
             if (!routeEntered) {
@@ -53,12 +67,16 @@ class OnboardingViewModel
                 return
             }
             val shouldReload =
-                when (val state = mutableUiState.value) {
-                    OnboardingUiState.Loading -> loadJob?.isActive != true
-                    OnboardingUiState.LoadError -> true
-                    is OnboardingUiState.Content -> state.isCompleted
-                }
-            if (shouldReload) load()
+                reloadOnNextEntry ||
+                    when (val state = mutableUiState.value) {
+                        OnboardingUiState.Loading -> loadJob?.isActive != true
+                        OnboardingUiState.LoadError -> true
+                        is OnboardingUiState.Content -> state.isCompleted
+                    }
+            if (shouldReload) {
+                reloadOnNextEntry = false
+                load()
+            }
         }
 
         fun load() {

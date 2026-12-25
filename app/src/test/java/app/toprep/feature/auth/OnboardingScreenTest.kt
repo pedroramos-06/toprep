@@ -23,10 +23,12 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
+import app.toprep.core.auth.AuthState
 import app.toprep.core.design.TopRepTheme
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.model.RepStyle
 import app.toprep.testing.AuthUiSourceGuard
+import app.toprep.testing.FakeAuthRepository
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CoroutineScope
@@ -136,7 +138,7 @@ class OnboardingScreenTest {
 
     @Test
     fun selectingStrengthAndContinuePersistsStyleAndFlagAcrossRestart() {
-        val viewModel = OnboardingViewModel(repository)
+        val viewModel = createViewModel()
         showOnboarding(viewModel)
         waitForText(string(R.string.onboarding_title))
 
@@ -173,7 +175,7 @@ class OnboardingScreenTest {
 
     @Test
     fun recreatingRouteWithSameViewModelRetainsInProgressSelection() {
-        val viewModel = OnboardingViewModel(repository)
+        val viewModel = createViewModel()
         var routeVisible by mutableStateOf(true)
         composeRule.setContent {
             TopRepTheme {
@@ -202,7 +204,7 @@ class OnboardingScreenTest {
 
     @Test
     fun reenteringAfterCompletedOnboardingReloadsFreshDefaults() {
-        val viewModel = OnboardingViewModel(repository)
+        val viewModel = createViewModel()
         var routeVisible by mutableStateOf(true)
         composeRule.setContent {
             TopRepTheme {
@@ -313,7 +315,15 @@ class OnboardingScreenTest {
             .isEmpty()
     }
 
-    private fun showOnboarding(viewModel: OnboardingViewModel = OnboardingViewModel(repository)) {
+    private fun createViewModel(): OnboardingViewModel {
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = "user-1", isNewUser = true))
+            }
+        return OnboardingViewModel(repository, authRepository)
+    }
+
+    private fun showOnboarding(viewModel: OnboardingViewModel = createViewModel()) {
         composeRule.setContent {
             TopRepTheme {
                 OnboardingScreenRoute(viewModel = viewModel)
