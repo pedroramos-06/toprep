@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -355,6 +356,149 @@ class AuthSessionCoordinatorTest {
         assertThat(trigger.enqueueCalls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(0)
         assertThat(store.writeCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun signedInHookFailureRetriesEnqueueWithoutNewAuthEmission(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(signedInFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(0)
+        assertThat(store.writeCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun signOutCancelsPendingEnqueueRetry(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(signedInFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedOut
+        runCurrent()
+
+        assertThat(trigger.signedOutCalls).isEqualTo(1)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedOut)
+
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+        assertThat(trigger.signedOutCalls).isEqualTo(1)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedOut)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun userSwitchInvalidatesPendingEnqueueRetryForPreviousUser(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(signedInFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedIn(userId = USER_B, isNewUser = false)
+        runCurrent()
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+
+        assertThat(cleaner.calls).isEqualTo(1)
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_B, isNewUser = false))
+        assertThat(store.lastUserId).isEqualTo(USER_B)
+    }
+
+    @Test
+    fun signedInHookFailureStopsRetryingAfterBoundedAttempts(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(signedInFailures = 10)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+        assertThat(trigger.signedInCalls).isEqualTo(AuthSessionCoordinator.MAX_ENQUEUE_ATTEMPTS)
+
+        advanceTimeBy(AuthSessionCoordinator.ENQUEUE_RETRY_DELAY_MILLIS)
+        runCurrent()
+        assertThat(trigger.signedInCalls).isEqualTo(AuthSessionCoordinator.MAX_ENQUEUE_ATTEMPTS)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
     }
 
     @Test

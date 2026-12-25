@@ -5,21 +5,28 @@ import app.toprep.data.sync.SyncTrigger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Owns auth-driven side effects and the auth state delivered to the app shell.
  *
  * Side effects are driven by the token-free [AuthState] stream only:
  * - a signed-in user session enqueues the debounced sync job once, even when `isNewUser` changes;
- * - signing out cancels pending sync work and re-arms the next sign-in session;
+ *   a failed enqueue retries with bounded backoff without waiting for a new auth emission;
+ * - signing out cancels pending sync work and invalidates pending enqueue retries before re-arming
+ *   the next sign-in session;
  * - a restored session at app start enqueues sync only after [AuthState.SignedIn] arrives;
- * - when a different non-null user id appears, user-scoped local data is cleared before the new
- *   [AuthState.SignedIn] state is delivered to the gate.
+ * - when a different non-null user id appears, user-scoped local data is cleared and pending
+ *   enqueue retries for the previous user are invalidated before the new [AuthState.SignedIn]
+ *   state is delivered to the gate.
  */
 class AuthSessionCoordinator(
     private val sourceAuthState: Flow<AuthState>,
@@ -35,6 +42,9 @@ class AuthSessionCoordinator(
     private var lastSignedInUserId: String? = null
     private var enqueuedUserId: String? = null
     private var isFirstObservation = true
+    private val enqueueMutex = Mutex()
+    private var enqueueRetryJob: Job? = null
+    private var enqueueGeneration = 0L
 
     /** Starts collecting auth state; repeated calls while running are ignored. */
     fun start() {
@@ -69,7 +79,7 @@ class AuthSessionCoordinator(
 
             AuthState.SignedOut -> {
                 reportSignedOutAppStart()
-                enqueuedUserId = null
+                invalidateEnqueueState()
                 syncTriggers.onSignedOut().await()
                 _authState.value = AuthState.SignedOut
             }
@@ -84,6 +94,9 @@ class AuthSessionCoordinator(
         try {
             val previousUserId = lastSignedInUserId ?: lastSignedInUserStore.lastSignedInUserId()
             if (previousUserId != null && previousUserId != state.userId) {
+                // Stop any pending retry for the previous user before clearing their local data so
+                // stale sync cannot be enqueued once the new user session starts.
+                invalidateEnqueueState()
                 // Hide the shell while the previous user's local data is cleared so none of it can be
                 // shown to the new user.
                 _authState.value = AuthState.Loading
@@ -103,25 +116,84 @@ class AuthSessionCoordinator(
         }
         _authState.value = state
         isFirstObservation = false
-        if (enqueuedUserId != state.userId) {
-            val enqueued =
-                try {
-                    syncTriggers.onSignedIn()
-                    true
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    false
-                }
-            if (enqueued) {
-                enqueuedUserId = state.userId
-            }
+        enqueueSyncIfNeeded(state.userId)
+    }
+
+    private suspend fun enqueueSyncIfNeeded(userId: String) {
+        enqueueMutex.withLock {
+            if (enqueuedUserId == userId) return@withLock
+            cancelPendingRetryLocked()
+            attemptEnqueueLocked(userId, attempt = 1)
         }
+    }
+
+    private fun attemptEnqueueLocked(
+        userId: String,
+        attempt: Int,
+    ) {
+        if (tryEnqueueSignedIn()) {
+            enqueuedUserId = userId
+            enqueueRetryJob = null
+            return
+        }
+        if (attempt >= MAX_ENQUEUE_ATTEMPTS) {
+            enqueueRetryJob = null
+            return
+        }
+        val generation = enqueueGeneration
+        enqueueRetryJob =
+            scope.launch {
+                delay(ENQUEUE_RETRY_DELAY_MILLIS)
+                retryEnqueue(userId, generation, attempt + 1)
+            }
+    }
+
+    private suspend fun retryEnqueue(
+        userId: String,
+        generation: Long,
+        attempt: Int,
+    ) {
+        enqueueMutex.withLock {
+            if (generation != enqueueGeneration) return@withLock
+            attemptEnqueueLocked(userId, attempt)
+        }
+    }
+
+    private fun tryEnqueueSignedIn(): Boolean = try {
+        syncTriggers.onSignedIn()
+        true
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun cancelPendingRetryLocked() {
+        enqueueGeneration += 1
+        enqueueRetryJob?.cancel()
+        enqueueRetryJob = null
+    }
+
+    private suspend fun invalidateEnqueueState() {
+        val pending =
+            enqueueMutex.withLock {
+                enqueueGeneration += 1
+                enqueuedUserId = null
+                val job = enqueueRetryJob
+                enqueueRetryJob = null
+                job
+            }
+        pending?.cancelAndJoin()
     }
 
     private fun reportSignedOutAppStart() {
         if (!isFirstObservation) return
         isFirstObservation = false
         syncTriggers.onAppStart()
+    }
+
+    companion object {
+        internal const val MAX_ENQUEUE_ATTEMPTS = 3
+        internal const val ENQUEUE_RETRY_DELAY_MILLIS = 1_000L
     }
 }
