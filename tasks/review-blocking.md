@@ -12,3 +12,9 @@
 - **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:140-146` — race could emit a spurious `AuthNotice.SessionExpired` on an explicit sign-out because the flag was consumed after publishing status.
   - **Disposition:** fixed in `6bca793` — explicit sign-out flag is claimed with `compareAndSet(true, false)` before publishing the status, with a barrier-synchronized regression test.
   - **Regression test:** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt::explicitSignOutSuppressesExpiredNoticeWithConcurrentCollectors`
+
+## Checkpoint 31 follow-up (7b44d17)
+
+- **F1 [Required] [class: correctness]** `scripts/floor-guard.mjs:142-167` — the new rename carve-out was non-injective and mapped symbols loosely, so a deleted assertion could pass the floor guard.
+  - **Disposition:** fixed in `bd86e77` — assertion matching consumes added lines 1:1 and declaration renames are paired via an injective old→new symbol map, with `scripts/floor-guard-fixture.mjs` coverage.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt::floorGuardFixtureValidatesRenamePreservationCases`
