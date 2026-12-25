@@ -470,16 +470,20 @@
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:133-143` — `everyFailureStatusRendersItsMessageWithRetryAction` enumerates failure strings but omits the newly added `R.string.sign_in_error_unavailable`, so the "every failure status" list is no longer exhaustive. Suggested fix: add it to `messages` (the dedicated route test already renders it, so this is completeness only).
   - **Decision:** Do — Add sign_in_error_unavailable to the failure-message enumeration; test-gap class enforced by scripts/check-test-quality.mjs and check-coverage.mjs.
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Applied:** 4326be2
 - **N2 [Optional] [class: other: guard-robustness]** `app/src/test/java/app/toprep/testing/AuthUiSourceGuard.kt:13,29` — comments are stripped with `//[^\n]*` before string-literal matching, so a hard-coded copy literal containing `//` (e.g. a URL or `"a // b"`) loses its closing quote; if that dangling quote is the last quote in the combined sanitized source, `HARD_CODED_TEXT_LITERAL` finds no pair and the guard passes. Suggested fix: strip comments with a string-aware scan (or run the literal regex before comment stripping).
   - **Decision:** Do — Make comment stripping string-aware (or match literals before comment stripping) so a `//` inside a literal cannot hide copy; small test-guard fix with a regression test.
+  - **Applied:** 4ef3deb
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:155-157` — the unconditional reset on every `NotAuthenticated(isSignOut = false)` also runs on every signed-out cold start, including when `SupabaseAuthSessionBackend.kt:106-109` maps `Initializing` + a transiently failing `storedUserId()` read to `NotAuthenticated(false)` (or unconfigured client, `:36-37`), which would wipe `onboardingCompleted`, rep style and sync watermarks of a stored-session user. Suggested fix: gate the retry on a persisted pending-reset marker from a failed explicit reset so the retry covers only the degraded state.
   - **Decision:** Do — Gate the degraded-state reset retry so a transient storedUserId read failure or unconfigured cold start cannot wipe a stored-session user's onboarding/settings/watermarks; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Applied:** dd21209
 - **N4 [Optional] [class: duplicated-logic]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:192-202` and `OnboardingScreenTest.kt:306-316` — both test functions now run the identical `AuthUiSourceGuard.sanitizedAuthUiSource()` token/copy assertions twice. Suggested fix: extract one shared assertion helper (e.g. `AuthUiSourceGuard.assertNoHardCodedCopyOrTokens()`) so the shared guard remains single-sourced.
   - **Decision:** Do — Extract one shared AuthUiSourceGuard assertion helper used by both auth/onboarding tests; duplicated-logic class enforced by scripts/check-duplication.mjs.
   - **Structural:** scripts/check-duplication.mjs — 243fbbd
 
 ## Checkpoint 32 follow-up 2 (dd21209)
+  - **Applied:** 027be6d
 
 - **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:173-177` — `retryPendingUserSettingsReset()` calls `settingsRepository.userSettingsResetPending()` without the `IOException` guard its sibling `clearPendingUserSettingsResetSafely()` uses (`:199-209`). An `IOException` from `dataStore.data` here would escape `handleBackendStatus()` and cancel the `authSessionBackend.status` collector launched in `init` (`:61-65`) inside `CoroutineScope(SupervisorJob() + Dispatchers.Default)` with no exception handler (`AuthModule.kt:48-53`). Suggested fix: wrap the read in `try/catch IOException` (treat as "no retry this round") to match the sibling, and add a fixture whose `data` flow throws `IOException`.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
