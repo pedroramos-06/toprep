@@ -541,23 +541,37 @@
 
 - **N1 [Optional] [class: other: design-spec]** `app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt:185-193` — The dialog's confirm `TextButton` uses the default primary label color, while sign-out irreversibly clears local (including unsynced) data and DESIGN.md says "destructive confirmation uses `error` label" (and reserves `error` for destructive actions). Suggested fix: if sign-out is classified destructive, tint the confirm label with `colors.error` and extend the source-guard test; otherwise document explicitly that sign-out is treated as non-destructive (unlike delete routine/account).
   - **Decision:** Do — Align confirm-button styling/classification with DESIGN.md so destructive vs non-destructive intent is explicit and source-guarded.
+  - **Applied:** c02cc14
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/settings/SettingsScreenTest.kt:336-347` — The source-guard test checks strings and design tokens but not that the confirmation uses an `AlertDialog` with `TextButton`s (C1/C6 "M3 confirmation dialog with text buttons"), and no test exercises scrim/Back dismissal (`onDismissRequest`) even though `features/sign-out.md` documents it as leaving state untouched. Suggested fix: add `AlertDialog(` / `TextButton(` assertions and a back-press dismissal test.
   - **Decision:** Do — Recurring test-gap (scan); add AlertDialog/TextButton source assertions and back/scrim dismissal test; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Applied:** c37480f
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 
 ## Task #46 (fbe58e0)
 
 - **N1 [Optional] [class: test-gap]** `supabase/functions/delete-account/index.test.ts:41-43` — every expectation iterates the exported `USER_DATA_TABLES` / `USER_SCOPED_BUCKETS` constants imported from the implementation, so a mutation removing `routines` from `USER_DATA_TABLES` or `exercise-media` from `USER_SCOPED_BUCKETS` would keep the suite green while violating SPEC-identity. Suggested fix: add an assertion pinning the literal lists (`["custom_exercises","routines","sessions"]`, `["exercise-media"]`) once.
   - **Decision:** Do — Recurring test-gap (scan); pin literal `USER_DATA_TABLES` and `USER_SCOPED_BUCKETS` lists so removing a required table/bucket fails tests; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Applied:** b2d6063
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 - **N2 [Optional] [class: test-gap]** `supabase/functions/delete-account/index.ts:121-122,136-192,272-286` — storage pagination and batch-split paths are not exercised (fixtures contain at most 2 objects per bucket), so dropping the page loop, failing to advance `offset`, or processing only the first delete batch would stay green. Suggested fix: add a test with >100 objects in one user prefix (or parameterize page/batch size) to cover page advance and multiple DELETE batches.
   - **Decision:** Do — Recurring test-gap (scan); add a >100-object/parameterized test covering page advance and second DELETE batch; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Applied:** bfc2d48
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 - **N3 [Optional] [class: doc-drift]** `supabase/functions/delete-account/README.md:41-46` — The deployment procedure lists only `supabase secrets set` and `supabase functions deploy`; after the new `20261225000001_service_role_aggregate_grants.sql` migration, a fresh deploy without pushed migrations would hit PostgREST 403/42501 on row deletion. Suggested fix: add `supabase db push` (or note migrations through `20261225000001` must be applied for the `service_role` SELECT/DELETE grants) to the deployment procedure.
   - **Decision:** Do — Recurring doc-drift (scan); document `supabase db push`/migration prerequisite so fresh deployments don't hit 403; enforcement `scripts/check-doc-keys.mjs`.
+  - **Applied:** e3c5051
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
 
 ## Task #47 (a0d1d7d)
 
 - **N1 [Optional] [class: duplicated-logic]** `app/src/main/java/app/toprep/core/auth/AccountDeletionCoordinator.kt:22-63` — repeats the same Idle/InProgress/Failed sealed state, `synchronized(lock)` single-flight guard, app-scope launch, and cancellation/exception -> Failed skeleton as `AuthSignOutCoordinator.kt:20-52`; only the success branch differs. Suggested fix: extract a small single-flight operation helper or have the deletion coordinator delegate the clear/session step to `AuthSignOutCoordinator`.
   - **Decision:** Do — Recurring duplicated-logic (scan); extract a single-flight helper or delegate clear/session to avoid mirrored coordination code; enforcement `scripts/check-duplication.mjs`.
+  - **Applied:** 57f3d90
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
 - **N2 [Nit] [class: other: api-order]** `app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt:66-72` — `onConfirmDeleteAccount: () -> Unit = {}` is added after `modifier` with a default, contrary to Compose convention (modifier first optional, last non-default slot before it) and silently disables deletion if a caller forgets it. Suggested fix: make it required and place it before `modifier` (update test call sites to pass `{}`).
   - **Decision:** Do — Small local API cleanup; make the callback required and place it before `modifier`.
+  - **Applied:** e816fdd
 - **N3 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/settings/SettingsViewModelTest.kt:313-343` — "success -> SignedOut after clear" is proven only with `FakeAuthRepository.onSignOut`; the sign-out suite has a real `SupabaseAuthRepository` + `LocalDataCleaner` test (lines 242-311). Suggested fix: add analogous deletion-success test proving DataStore/Room clearing and `AuthState.SignedOut` through production collaborators.
   - **Decision:** Do — Recurring test-gap (scan); add a real `LocalDataCleaner` + `SupabaseAuthRepository` deletion-success test; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Applied:** d211ad5
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
