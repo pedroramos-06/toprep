@@ -180,7 +180,7 @@ class SupabaseSyncRemoteDataSource(
 
     private fun SupabaseConfigError.toRemoteConfigError(): RemoteConfigError = when (this) {
         SupabaseConfigError.MissingUrl -> RemoteConfigError.MissingUrl
-        SupabaseConfigError.MissingAnonKey -> RemoteConfigError.MissingAnonKey
+        SupabaseConfigError.MissingPublishableKey -> RemoteConfigError.MissingPublishableKey
         SupabaseConfigError.InvalidUrl -> RemoteConfigError.InvalidUrl
         SupabaseConfigError.ServiceRoleKeyNotAllowed -> RemoteConfigError.ServiceRoleKeyNotAllowed
     }

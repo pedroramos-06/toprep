@@ -28,10 +28,13 @@ storage policy behavior was verified at the SQL level instead.
 
 ## Static checks
 
-- `npm run check:secrets` / `npm run check:task` — see evidence table. Note:
-  the local gitignored `.env` holds `SUPABASE_URL`/`SUPABASE_ANON_KEY`; it is
-  never committed, and `.gitleaks.toml` allowlists only that local `.env` path
-  while tracked files remain scanned (proven by `scripts/check-secrets-fixture.mjs`).
+- `npm run check:secrets` / `npm run check:task` — see evidence table. Note
+  (historical, 2026-12-23): at verification time the local gitignored `.env`
+  held `SUPABASE_URL`/`SUPABASE_ANON_KEY`; the build now reads
+  `SUPABASE_PUBLISHABLE_KEY` (see `README.md` "Local configuration"). The
+  `.env` file is never committed, and `.gitleaks.toml` allowlists only that
+  local `.env` path while tracked files remain scanned (proven by
+  `scripts/check-secrets-fixture.mjs`).
 - No service-role key, JWT secret, or other secret is committed; the project
   ref is recorded in this document per the setup prerequisite. `local.properties`,
   `.env*`, and `supabase/.temp/` stay gitignored.
@@ -43,7 +46,10 @@ storage policy behavior was verified at the SQL level instead.
 2. ~~Put the Supabase URL and anon key in gitignored local config
    (`local.properties`/env) — never in tracked files; keep access tokens and
    any service-role key in env/secrets only.~~ Done locally (`.env` is
-   gitignored and untracked; anon key redacted in reports).
+   gitignored and untracked; note (historical, 2026-12-23): the key called the
+   anon key is the publishable key the build now reads as
+   `SUPABASE_PUBLISHABLE_KEY` — see `README.md` "Local configuration"; anon key
+   redacted in reports).
 3. ~~Link the CLI: `supabase link --project-ref <ref>`.~~ Done.
 4. ~~Review the forward migration (`20261223000004`) and apply it.~~ Human
    approved and applied all four migrations (`supabase migration list --remote`
@@ -107,7 +113,7 @@ verified absent afterwards.
 | LWW exact tie + device-id tie | `lww.sql` | pass — exact `(T12, d2)` tie returns canonical `A v2` unchanged; same timestamp `d3 > d2` accepted (`A d3`, `updated_by ...d3`), then `d1` rejected leaving `A d3` | 2026-12-23 |
 | LWW tombstone | `lww.sql` | pass — newer tombstone `(T13, d3)` stores `deleted_at = 2026-12-23T13:00:00Z`; older live update `(T12:30, d3)` cannot resurrect; returned canonical row keeps `deleted_at = T13` and `data = A d3` | 2026-12-23 |
 | Storage bucket public-read + write restriction (SQL) | `storage.sql` | pass at DB layer — bucket `exercise-media` exists with `public = true`; only policy is `exercise_media_public_read` (`SELECT` for anon/authenticated, `bucket_id = 'exercise-media'`); `service_role` insert succeeded; anon select saw the probe row through the policy; anon and authenticated `INSERT` both fail `42501 new row violates row-level security policy for table "objects"` | 2026-12-23 |
-| Storage API upload + public HTTP URL | n/a (requires service-role key) | **skipped** — local `.env` has only `SUPABASE_URL` and `SUPABASE_ANON_KEY`; no service-role key/credentials available, so no real file upload or `/storage/v1/object/public/exercise-media/...` fetch was executed | 2026-12-23 |
+| Storage API upload + public HTTP URL | n/a (requires service-role key) | **skipped** — local `.env` at the time had only `SUPABASE_URL` and `SUPABASE_ANON_KEY` (historical; the build now reads `SUPABASE_PUBLISHABLE_KEY`); no service-role key/credentials available, so no real file upload or `/storage/v1/object/public/exercise-media/...` fetch was executed | 2026-12-23 |
 | Post-run cleanup | read-only `supabase db query --remote` | pass — `test_users = 0`, `custom_rows = 0`, `routine_rows = 0`, `session_rows = 0`, `storage_probe_rows = 0` (all transactions rolled back) | 2026-12-23 |
 | Task checks | `npm run check:task` | pass — floor clean, secrets clean (historical run before the path-scoped `.env` allowlist; untracked `.env` was moved aside for that scan), types/lint/tests build successful, changed-line coverage 97.1%, sync branches 97.6% | 2026-12-23 |
 | No service-role key or secret committed | `npm run check:secrets` | pass — `no leaks found` (historical run with local `.env` moved aside before the path-scoped allowlist; current config allowlists only the root local `.env`, so it scans without moving the file); `.env` untracked and gitignored (not committed) | 2026-12-23 |

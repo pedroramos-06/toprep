@@ -26,6 +26,18 @@ TopRep is a native Android gym app that logs your lifts, tells you what to lift 
 - Supabase: Google Sign-In via Supabase Auth, Postgres with Row Level Security, offline-first sync
 - Room as the on-device source of truth
 
+## Local configuration
+
+Build-time configuration lives in a gitignored `.env` file at the repo root (or environment variables; `local.properties` is also read). Never commit these values. Add keys in `KEY=value` form:
+
+- `SUPABASE_URL` — Supabase project URL
+- `SUPABASE_PUBLISHABLE_KEY` — Supabase publishable key; service-role/secret keys are rejected
+- `GOOGLE_SERVER_CLIENT_ID` — Google OAuth server client ID used for sign-in
+- `PRIVACY_POLICY_URL` — HTTPS link to the privacy policy
+- `TERMS_URL` — HTTPS link to the terms of service
+
+Identity values are validated at runtime with typed config errors when missing or malformed; the build still succeeds with empty values so local builds work without real credentials.
+
 ## Development
 
 The Gradle multi-module scaffold is in place (`:app` + `:domain`).

@@ -51,7 +51,26 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", buildConfigString(localConfigValue("SUPABASE_URL")))
-        buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localConfigValue("SUPABASE_ANON_KEY")))
+        buildConfigField(
+            "String",
+            "SUPABASE_PUBLISHABLE_KEY",
+            buildConfigString(localConfigValue("SUPABASE_PUBLISHABLE_KEY")),
+        )
+        buildConfigField(
+            "String",
+            "GOOGLE_SERVER_CLIENT_ID",
+            buildConfigString(localConfigValue("GOOGLE_SERVER_CLIENT_ID")),
+        )
+        buildConfigField(
+            "String",
+            "PRIVACY_POLICY_URL",
+            buildConfigString(localConfigValue("PRIVACY_POLICY_URL")),
+        )
+        buildConfigField(
+            "String",
+            "TERMS_URL",
+            buildConfigString(localConfigValue("TERMS_URL")),
+        )
     }
 
     buildTypes {
@@ -136,6 +155,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.androidx.googleid)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

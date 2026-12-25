@@ -2,6 +2,7 @@ package app.toprep.data.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -16,6 +17,7 @@ import java.util.UUID
 data class AppSettings(
     val defaultRepStyle: RepStyle = RepStyle.HYPERTROPHY,
     val watermarks: Map<AggregateKind, Instant> = emptyMap(),
+    val onboardingCompleted: Boolean = false,
 )
 
 class SettingsRepository(
@@ -27,6 +29,7 @@ class SettingsRepository(
             AppSettings(
                 defaultRepStyle = parseRepStyle(preferences[Keys.DEFAULT_REP_STYLE]),
                 watermarks = parseWatermarks(preferences),
+                onboardingCompleted = preferences[Keys.ONBOARDING_COMPLETED] ?: false,
             )
         }
 
@@ -47,6 +50,14 @@ class SettingsRepository(
     suspend fun setDefaultRepStyle(style: RepStyle) {
         dataStore.edit { preferences ->
             preferences[Keys.DEFAULT_REP_STYLE] = style.name
+        }
+    }
+
+    suspend fun onboardingCompleted(): Boolean = settings.first().onboardingCompleted
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[Keys.ONBOARDING_COMPLETED] = completed
         }
     }
 
@@ -72,6 +83,7 @@ class SettingsRepository(
     suspend fun resetUserSettings() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.DEFAULT_REP_STYLE)
+            preferences.remove(Keys.ONBOARDING_COMPLETED)
             AggregateKind.entries.forEach { kind ->
                 preferences.remove(Keys.watermark(kind))
             }
@@ -89,6 +101,7 @@ class SettingsRepository(
     private object Keys {
         val DEVICE_ID = stringPreferencesKey("device_id")
         val DEFAULT_REP_STYLE = stringPreferencesKey("default_rep_style")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
 
         fun watermark(kind: AggregateKind) = longPreferencesKey("sync_watermark_${kind.wireName}")
     }

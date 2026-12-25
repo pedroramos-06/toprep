@@ -236,6 +236,9 @@ for (const [f, lines] of changed) {
           dataBranches.missed += branch.missed;
         }
       }
+    } else if (lookup(f) === null && added.length > 0) {
+      // Fail closed: a changed data file missing from the report has no measured coverage.
+      dataBranches.missed += added.length;
     }
   }
   if (!reportLines) {
@@ -269,21 +272,32 @@ const warnWindowOpen = () => {
   }
 };
 
-const failures = [];
-if (totalLines > 0 && changedPct < 80) failures.push(`changed-line coverage ${changedPct.toFixed(1)}% < 80% (${coveredLines}/${totalLines})`);
-if (syncPct !== null && syncPct < 95) failures.push(`domain/sync branch coverage ${syncPct.toFixed(1)}% < 95% (${sync.covered}/${sync.covered + sync.missed})`);
+const blockingFailures = [];
+const windowFailures = [];
+if (totalLines > 0 && changedPct < 80) {
+  windowFailures.push(`changed-line coverage ${changedPct.toFixed(1)}% < 80% (${coveredLines}/${totalLines})`);
+}
+if (syncPct !== null && syncPct < 95) {
+  windowFailures.push(`domain/sync branch coverage ${syncPct.toFixed(1)}% < 95% (${sync.covered}/${sync.covered + sync.missed})`);
+}
 if (dataBranchPct !== null && dataBranchPct < 80) {
-  failures.push(`changed-line branch coverage in data/{local,remote,sync} ${dataBranchPct.toFixed(1)}% < 80% (${dataBranches.covered}/${dataBranches.covered + dataBranches.missed})`);
+  blockingFailures.push(
+    `changed-line branch coverage in data/{local,remote,sync} ${dataBranchPct.toFixed(1)}% < 80% (${dataBranches.covered}/${dataBranches.covered + dataBranches.missed})`,
+  );
 }
 
 console.log(`check-coverage: changed lines ${changedPct.toFixed(1)}% (${coveredLines}/${totalLines})` +
   (syncPct === null ? '' : `, domain/sync branches ${syncPct.toFixed(1)}%`) +
   (dataBranchPct === null ? '' : `, data branches ${dataBranchPct.toFixed(1)}%`));
 
-if (failures.length === 0) process.exit(0);
-if (warnWindowOpen()) {
-  for (const f of failures) console.error(`check-coverage: warning (within activation window): ${f}`);
-  process.exit(0);
+if (blockingFailures.length === 0 && windowFailures.length === 0) process.exit(0);
+const failures = [...blockingFailures];
+if (windowFailures.length > 0) {
+  if (warnWindowOpen()) {
+    for (const f of windowFailures) console.error(`check-coverage: warning (within activation window): ${f}`);
+  } else {
+    failures.push(...windowFailures);
+  }
 }
 for (const f of failures) console.error(`check-coverage: FAIL: ${f}`);
-process.exit(1);
+process.exit(failures.length > 0 ? 1 : 0);

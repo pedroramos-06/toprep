@@ -175,24 +175,30 @@
   - **Decision:** Do — Add missing session tombstone assertions.
   - **Applied:** 976c054
 - **N3 [Nit]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseTest.kt:63` — `assertThat(original.syncState).isEqualTo(SyncState.PENDING)` asserts the Kotlin default property value rather than anything persisted; the following `activeById` equality already exercises the stored value, so this line adds noise.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
   - **Decision:** Do — Remove noise assertion.
   - **Applied:** 976c054
 
+  - **Structural:** scripts/check-test-quality.mjs — 68ca15e
 ## Task 12 (c81cb2d)
 
 - **N1 [Optional]** `app/src/test/java/app/toprep/data/local/AggregateRepositoryTest.kt:237,283` — the names promise "WithoutWriting"/"WithoutPersisting", but neither test asserts the DB stayed clean for the operation in question. In `missingDocumentsReturnNotFoundWithoutWriting` only `getActive` (which hides tombstones) is checked; in `blankDeviceIdFailsWritesWithoutPersisting` the blank `create` result is checked but the table is never inspected for an inserted row. Suggested fix: assert `syncStateDao().customExercisesInState(SyncState.PENDING)` (or `byIdIncludingDeleted(missingId) == null`) is empty in both places. Evidence/mutation: in `AggregateRepositoryImpl.kt:88-101`, moving the `deviceId.isBlank()` check after `upsert(document)` would leave `blankDeviceIdFailsWritesWithoutPersisting` green.
   - **Decision:** Do — Tests do not assert the no-write behavior in their names.
   - **Applied:** 976c054
 - **N2 [Optional]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:173,244` — the three `when (kind)` dispatchers (`activeDocument`, `documentIncludingDeleted`, `upsert`, `markTombstone`) and the six entity↔document mappers are verbatim copies differing only in type names. Not a correctness risk today because exhaustive `when` forces updates when a kind is added, but Task 15 will need the same conversions; consider a small per-kind adapter (or an `AggregateEntity` interface) to keep conversion/dispatch in one place.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
   - **Decision:** Do — Recurring with Task 15 N3: extract shared per-kind mapper/adapter.
   - **Applied:** 976c054
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
 - **N3 [Nit]** `app/src/main/java/app/toprep/data/local/AggregateRepository.kt:53-56` — the KDoc says "Every write stamps `updated_at`, `updated_by`, and `sync_state = PENDING`", while repeated `delete` on an existing tombstone intentionally returns the stored tombstone untouched (`AggregateRepositoryImpl.kt:143-145`; asserted by `deleteIsIdempotentAndKeepsTheOriginalTombstoneVersion`). Documenting that idempotent-delete rule on `delete` would make the contract explicit for feature modules.
   - **Decision:** Do — Document idempotent delete contract.
   - **Applied:** 976c054
 - **N4 [Nit]** `app/src/test/java/app/toprep/data/local/AggregateRepositoryTest.kt:94` — `created.updatedAt.toEpochMilli()` equals `expectedTimestamp.toEpochMilli()` is tautological after the preceding `isEqualTo(expectedTimestamp)`; the Instant equality already proves millisecond truncation.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
   - **Decision:** Do — Remove tautological assertion.
   - **Applied:** 976c054
 
+  - **Structural:** scripts/check-test-quality.mjs — 68ca15e
 ## Task 13 (4d97bee)
 
 - **N1 [Optional]** `docs/verification/foundation-rls.md:35` — the sentence says "No service-role key, JWT secret, project ref, or other secret is committed", but the same file commits the project ref `devleqglmwmucuyoomfj` at lines 7, 41 and 355. The ref is intentionally recorded per the setup prerequisite, so reword the sentence (drop "project ref") to keep the verification claim accurate.
@@ -246,8 +252,10 @@
   - **Decision:** Do — Reduce query count and duplicate sorting with N1.
   - **Applied:** 177ac7a
 - **N3 [Optional]** `app/src/main/java/app/toprep/data/sync/SyncLocalStore.kt:108-187` — the six per-kind mappers duplicate the entity↔model mappings in `AggregateRepositoryImpl.kt:244-311` (Task 12 N2 already anticipated this: "Task 15 will need the same conversions; consider a small per-kind adapter"). Extracting a shared per-kind mapper would keep the conversion in one place.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
   - **Decision:** Do — Recurring with Task 12 N2: share per-kind mapper.
   - **Applied:** 976c054
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
 - **N4 [Optional]** `app/src/test/java/app/toprep/data/sync/SyncEngineTest.kt` — branch gaps: `executePush`'s canonical `kind` mismatch (`SyncEngine.kt:163`) is not tested (only id mismatch), and failures of `AdvanceWatermark` / `OverwriteLocal` effects are not tested (only `MarkSynced`, `InsertLocal`, and `allLocalRecords`/`localRecord`/watermark-read failures). One test per branch would close them.
   - **Decision:** Do — Add missing branch tests.
   - **Applied:** (commits 177ac7a, c300251)
@@ -333,3 +341,85 @@
 - **N1 [Optional]** `.agents/skills/verify-toprep/verify.sh:209` — `pid="$(adbs shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"` treats any adb transport/command failure (not just "no process") as empty output and therefore as process death. This matches the previous line's behavior, so it is not a regression, and step 7 would usually fail if adb were broken; consider distinguishing an adb invocation failure from `pidof` finding nothing (e.g. check adb state or require the shell invocation to succeed) if this helper is reused.
   - **Decision:** Do — Small local robustness fix; `wait_process_gone` should fail on an adb transport/command error instead of treating it as proven process death, so the journey cannot silently pass a broken check.
   - **Applied:** ca4d6c4
+
+## Task #36 (d160b1b)
+
+- **N1 [Nit] [class: naming-style]** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt:171` (also `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt:640`, literal at `SupabaseClientProviderTest.kt:56`) — after the anon-key → publishable-key rename, the test name `configToStringRedactsAnonKey` and `TEST_ANON_KEY` constant still use the old term. Suggested fix: rename for consistency (the commit message records why the constant was kept to avoid the diff-scoped floor guard false positive, which is acceptable).
+  - **Decision:** Do — Tiny consistency rename of the stale anon-key test name after the publishable-key rename.
+  - **Applied:** 7a9e7fd
+- **N2 [Nit] [class: doc-drift]** `docs/verification/foundation-rls.md:32` (also `:110`) — the dated foundation verification notes still say local `.env` holds `SUPABASE_URL`/`SUPABASE_ANON_KEY`, but this change makes `SUPABASE_PUBLISHABLE_KEY` the key the build reads; a reader recreating `.env` from this record would get `MissingPublishableKey`. Suggested fix: annotate the historical evidence rather than rewriting it.
+  - **Decision:** Do — Annotate historical verification notes; enforce active-doc key consistency with scripts/check-doc-keys.mjs.
+
+  - **Applied:** 3748589
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+## Task #37 (fa6f517)
+
+- **N1 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:62-64` — the Code Style snippet still declares `suspend fun getIdToken(serverClientId: String): Result<String>`, which cannot carry the per-attempt nonce and contradicts the frozen `GoogleTokenResult`/`GoogleIdToken` contract and `docs/plans/identity.md:15,82`. Suggested fix: update the spec snippet/note so #38/#39 do not implement against the stale signature.
+  - **Decision:** Do — Fix stale SPEC-identity snippet; enforced by scripts/check-doc-keys.mjs doc/source contract check.
+  - **Applied:** 5e4b466
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+- **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:231-238` — `authModuleProvidesCredentialManagerBackedGateway` only asserts `isInstanceOf(CredentialManagerGoogleTokenGateway::class.java)`; the real `credentialManagerRequester` (`CredentialManager.create`, `getCredential`, and the context passed to them) is never executed, so a context or wiring regression stays green. Suggested fix: inject a credential-manager/requester factory seam and assert the context passed to `getCredential`, or cover the real requester in an instrumented/live test.
+  - **Decision:** Do — Exercise the requester seam and promote data branch coverage to a blocking ≥80% gate.
+  - **Applied:** cc9835e
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+- **N3 [Nit] [class: duplicated-logic]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:263-268` — `sha256Hex` is a verbatim copy of the production helper at `CredentialManagerGoogleTokenGateway.kt:110-115`; the fixed `TEST_RAW_NONCE_SHA256` vector already pins the digest, so the helper copy in the per-attempt test adds duplicate logic to maintain. Suggested fix: reuse a fixed nonce/digest fixture or compute expected values from a shared test helper.
+  - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
+  - **Decision:** Do — Reuse fixed digest fixture; add scripts/check-duplication.mjs for duplicate Kotlin helpers.
+
+  - **Applied:** 600f585
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
+## Task #38 (19c9cfd)
+
+- **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/SupabaseAuthSessionBackendTest.kt:32-83` — the real-backend tests only cover initial status with/without a stored session; the notice path depends entirely on auth-kt emitting `NotAuthenticated(isSignOut = true)` after a server-rejected refresh, and nothing exercises `clearSession()` / `signOut()` or a rejected refresh through `SupabaseAuthSessionBackend`. Suggested fix: add a test on a ready client with a saved session that calls `client.auth.clearSession()` (and/or a fake `HttpClientEngine` returning 400 on `/token?grant_type=refresh_token`) and asserts `AuthBackendStatus.NotAuthenticated(isSignOut = true)`.
+  - **Decision:** Do — Add real-backend sign-out/rejected-refresh test; enforced by blocking data branch coverage gate.
+  - **Applied:** 5b4b1b0
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+- **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt` — several error/fallback branches added by this task are untested, consistent with the builder's reported 75.7% data branch coverage: gateway throwing an exception (`SupabaseAuthRepository.kt:87-89`), `GoogleTokenError.InvalidServerClientId` and `Unexpected` (`SupabaseAuthRepository.kt:195-200`), `AuthBackendSignInResult.NotConfigured` (`SupabaseAuthRepository.kt:107`), and `RefreshFailed(userId = null)` falling back to `lastKnownUserId` (`SupabaseAuthRepository.kt:154-156`, `182`). Suggested fix: add one test per branch.
+  - **Decision:** Do — Add tests for untested branches; same blocking data branch coverage gate.
+  - **Applied:** e68d42f
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+- **N3 [Nit] [class: vacuous-test]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:377,385-386` — `val notice = AuthNotice.SessionExpired` and asserting its `toString()` is tautological (a data object cannot hold tokens). Suggested fix: collect the actual notice from `repository.notices` after the rejection emission (as in `noticesFlowYieldsBufferedRejectionNoticeToLaterSubscriber`) and assert its `toString()` there instead.
+  - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
+  - **Decision:** Do — Assert the real collected notice; add scripts/check-test-quality.mjs tautological-assertion check.
+  - **Applied:** 7677c47
+  - **Structural:** scripts/check-test-quality.mjs — 68ca15e
+- **N4 [Nit] [class: other: test-cleanup]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:397-411` — `releaseStop.complete(Unit)` runs only on the happy path; if `withTimeout(5_000) { signOutJob.join() }` (line 408) or `stopEntered.await()` times out, the repository collector thread remains blocked in `runBlocking { releaseStop.await() }` inside `FakeAuthSessionBackend.stopAutoRefresh`, and `scope.cancel()` in `finally` cannot unblock it. Suggested fix: complete `releaseStop` in a `finally` (or before rethrowing) so a regression in this test fails cleanly instead of leaking a blocked thread.
+  - **Decision:** Do — Complete releaseStop in finally so timeout failures do not leak blocked threads.
+
+  - **Applied:** af25bbf
+## Checkpoint 31 follow-up (7b44d17)
+
+- **N1 [Optional] [class: other: floor-guard-coverage]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:110-111` — replacing `assertThat(...).isEqualTo(sha256Hex(...))` with fixed-constant assertions changes the lines structurally, so the rename-only floor-guard carve-out would flag them as `assertion-removed` when diffed from cf2d883. Suggested fix: keep assertion lines unchanged via a shared test helper or record the refactor case explicitly.
+  - **Decision:** Do — Restore original assertion expressions via a shared production helper so the diff from cf2d883 stays floor-guard clean without reintroducing duplicated logic.
+  - **Applied:** 9d5e9e5
+- **N2 [Optional] [class: other: checker-gap]** `scripts/check-review-blocking.mjs:63-68` — resolved entries are only validated when `**Disposition:**` contains literal words `fixed`/`resolved`; entries saying "addressed"/"done" or missing Disposition are silently skipped. Suggested fix: treat any `- **F<n>` without explicit rejection disposition as resolved, or accept addressed|done|fixed|resolved.
+  - **Decision:** Do — Treat non-rejected F entries as resolved and accept addressed/done/fixed/resolved, with fixture coverage.
+  - **Applied:** 435f40d
+- **N3 [Optional] [class: other: checker-gap]** `scripts/check-coverage.mjs:229-240` — a changed data file absent from the coverage report gets `lookupBranches(f) == null` and its branches are skipped rather than treated as missed. Suggested fix: treat missing branch data for changed data files as missed/fail closed.
+  - **Decision:** Do — Fail closed when a changed data file has no branch data in the report; extend the coverage fixture.
+  - **Applied:** c1b5cc8
+- **N4 [Optional] [class: doc-drift]** `CONSTRAINTS.md:56` — Lifecycle placement row still says `changed-line/sync coverage`; update to mention the new data-branch gate enforced by `check:coverage`.
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Decision:** Do — Update the lifecycle row to include the enforced data-branch coverage gate.
+  - **Applied:** 64b961d
+- **N5 [Optional] [class: doc-drift]** `docs/verification/foundation-rls.md:46-49` — completed human-prerequisite still says "anon key" with no historical-key note. Suggested fix: annotate like the other two notes.
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Decision:** Do — Annotate the historical anon-key note consistently with the other two notes.
+  - **Applied:** 6ac2daf
+- **N6 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:282-315` — requester seam test invokes requester once, so `createCalls == 1` doesn't distinguish lazy caching from re-creating per call. Suggested fix: invoke twice and assert `createCalls` stays 1.
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+  - **Decision:** Do — Invoke the requester twice and assert createCalls stays 1 so the test proves lazy caching.
+  - **Applied:** 24a3143
+- **N7 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:74-82` — snippet references `GoogleTokenError` without defining it despite frozen contract having the sealed interface. Suggested fix: add variants or link them.
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Decision:** Do — Document the GoogleTokenError variants in the spec snippet/link so implementers do not invent error cases.
+  - **Applied:** 800198f
+- **N8 [Optional] [class: other: diagnostics]** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt:20-26` — when the fixture exits non-zero, assertions report only the exit code; attach the captured merged output (e.g. `assertWithMessage(output)`) so a failing fixture prints which case failed. On timeout `destroyForcibly()` is followed by reading the stream without reaping the process; calling `waitFor()` after `destroyForcibly()` would avoid a lingering process if the kill is delayed. Suggested fix: include output in failure message and reap the process after forced destroy.
+  - **Decision:** Do — Include captured fixture output in failure messages and reap the process after forced destroy.
+  - **Applied:** bee414b
+
+## Checkpoint 31 follow-up 2 (bee414b)
+
+- **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:67` — the rejection regex matches broad tokens such as `invalid` anywhere in the Disposition text, so a resolved entry worded like "Disposition: fixed in `abc1234` — invalid input now rejected" would be treated as a rejection and skip fix-commit/regression-test validation. Suggested fix: require rejection wording near the start of the disposition (or narrow to explicit rejection forms like "rejected", "declined", "not a finding") and add a fixture case with a resolved disposition containing the word "invalid".
+  - **Decision:** Do — Narrow rejection matching to explicit disposition forms and add a regression fixture so resolved entries containing words like "invalid" are still validated.
+  - **Applied:** 9c6bf7f

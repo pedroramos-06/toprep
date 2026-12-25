@@ -129,16 +129,50 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun onboardingCompletedDefaultsToFalse(): Unit = runBlocking {
+        assertThat(repository.onboardingCompleted()).isFalse()
+        assertThat(repository.settings.first().onboardingCompleted).isFalse()
+    }
+
+    @Test
+    fun onboardingCompletedCanBeSetAndRead(): Unit = runBlocking {
+        repository.setOnboardingCompleted(true)
+
+        assertThat(repository.onboardingCompleted()).isTrue()
+        assertThat(repository.settings.first().onboardingCompleted).isTrue()
+
+        repository.setOnboardingCompleted(false)
+
+        assertThat(repository.onboardingCompleted()).isFalse()
+    }
+
+    @Test
+    fun onboardingCompletedPersistsAcrossProcessRestart(): Unit = runBlocking {
+        val restartFile = File(tempFolder.root, "restart-onboarding.preferences_pb")
+        val firstJob = Job()
+        val firstRepository = SettingsRepository(openDataStore(restartFile, firstJob))
+        firstRepository.setOnboardingCompleted(true)
+        firstJob.cancelAndJoin()
+
+        val secondJob = Job()
+        val secondRepository = SettingsRepository(openDataStore(restartFile, secondJob))
+        assertThat(secondRepository.onboardingCompleted()).isTrue()
+        secondJob.cancelAndJoin()
+    }
+
+    @Test
     fun resetUserSettingsKeepsDeviceIdAndRestoresDefaults(): Unit = runBlocking {
         val deviceId = repository.deviceId()
         repository.setDefaultRepStyle(RepStyle.STRENGTH)
         repository.setWatermark(AggregateKind.ROUTINES, Instant.parse("2026-12-04T00:00:00Z"))
+        repository.setOnboardingCompleted(true)
 
         repository.resetUserSettings()
 
         assertThat(repository.deviceId()).isEqualTo(deviceId)
         assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
         assertThat(repository.watermarks()).isEmpty()
+        assertThat(repository.onboardingCompleted()).isFalse()
     }
 
     @Test

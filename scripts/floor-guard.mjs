@@ -120,11 +120,95 @@ for (const l of added) {
 for (const f of deleted) {
   if (isTest(f) && !isIgnored(f)) flag('test-deleted', `${f} (file deleted)`);
 }
-for (const l of removed) {
-  if (isTest(l.file) && !deleted.includes(l.file) && !isIgnored(l.file)
-      && /\b(expect|assert|assertThat|assertEquals|assertTrue|assertFalse|assertNull|assertNotNull|verify|should)\b/.test(l.text)) {
-    flag('assertion-removed', atBase(l));
+// An assertion whose only edit is renaming a symbol declared by a paired declaration rename in
+// the same file (for example a constant rename) is preserved, not removed. Added assertions are
+// consumed 1:1, and declarations are only paired when the rename is unambiguous, so one added
+// line cannot hide multiple removed assertions and an unrelated declared symbol cannot satisfy
+// the carve-out. Other edits or deletions still flag.
+const assertionRe = /\b(expect|assert|assertThat|assertEquals|assertTrue|assertFalse|assertNull|assertNotNull|verify|should)\b/;
+const tokenRe = /[A-Za-z_][A-Za-z0-9_]*/g;
+const declarationInfo = (line) => {
+  const match = /\b(?:const\s+)?(?:val|var|fun|class|object|interface)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(line.text);
+  if (!match) return null;
+  const name = match[1];
+  const nameStart = match.index + match[0].lastIndexOf(name);
+  const withoutName =
+    line.text.slice(0, nameStart) + '\u0000' + line.text.slice(nameStart + name.length);
+  const skeleton = withoutName
+    .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '\u0000')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '\u0000')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { name, skeleton };
+};
+const addedAssertionsByFile = new Map();
+for (const l of added) {
+  if (!isTest(l.file) || !assertionRe.test(l.text)) continue;
+  if (!addedAssertionsByFile.has(l.file)) addedAssertionsByFile.set(l.file, []);
+  addedAssertionsByFile.get(l.file).push(l);
+}
+const renameMapByFile = new Map();
+const renameMapFor = (file) => {
+  if (renameMapByFile.has(file)) return renameMapByFile.get(file);
+  const removedDecls = removed
+    .filter((r) => r.file === file)
+    .map(declarationInfo)
+    .filter(Boolean);
+  const addedDecls = added
+    .filter((a) => a.file === file)
+    .map(declarationInfo)
+    .filter(Boolean);
+  const groupBySkeleton = (decls) => {
+    const groups = new Map();
+    for (const d of decls) {
+      if (!groups.has(d.skeleton)) groups.set(d.skeleton, []);
+      groups.get(d.skeleton).push(d.name);
+    }
+    return groups;
+  };
+  const removedGroups = groupBySkeleton(removedDecls);
+  const addedGroups = groupBySkeleton(addedDecls);
+  const renameMap = new Map();
+  for (const [skeleton, oldNames] of removedGroups) {
+    const newNames = addedGroups.get(skeleton);
+    // Pair only unambiguous 1:1 declaration renames.
+    if (oldNames.length === 1 && newNames?.length === 1 && oldNames[0] !== newNames[0]) {
+      renameMap.set(oldNames[0], newNames[0]);
+    }
   }
+  renameMapByFile.set(file, renameMap);
+  return renameMap;
+};
+const usedAddedAssertions = new Set();
+for (const l of removed) {
+  if (!isTest(l.file) || deleted.includes(l.file) || isIgnored(l.file) || !assertionRe.test(l.text)) continue;
+  const renameMap = renameMapFor(l.file);
+  const candidates = addedAssertionsByFile.get(l.file) ?? [];
+  const removedTokens = l.text.match(tokenRe) ?? [];
+  const removedSkeleton = l.text.replace(tokenRe, '\u0000');
+  let preserved = false;
+  for (const a of candidates) {
+    if (usedAddedAssertions.has(a)) continue;
+    if (removedSkeleton !== a.text.replace(tokenRe, '\u0000')) continue;
+    const addedTokens = a.text.match(tokenRe) ?? [];
+    if (removedTokens.length !== addedTokens.length) continue;
+    let changed = false;
+    let validRename = true;
+    for (let i = 0; i < removedTokens.length; i++) {
+      if (removedTokens[i] === addedTokens[i]) continue;
+      if (renameMap.get(removedTokens[i]) !== addedTokens[i]) {
+        validRename = false;
+        break;
+      }
+      changed = true;
+    }
+    if (validRename && changed) {
+      usedAddedAssertions.add(a);
+      preserved = true;
+      break;
+    }
+  }
+  if (!preserved) flag('assertion-removed', atBase(l));
 }
 
 // 1b/2c. A rule in CONSTRAINTS.md weakened or removed. A rule is a floor bullet or a table row,

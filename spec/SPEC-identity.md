@@ -60,9 +60,41 @@ sealed interface AuthState {
 }
 
 interface GoogleTokenGateway {
-    suspend fun getIdToken(serverClientId: String): Result<String>
+    suspend fun getIdToken(
+        serverClientId: String,
+        activityContext: Context,
+    ): GoogleTokenResult
+}
+
+data class GoogleIdToken(
+    val idToken: String,
+    val rawNonce: String,
+)
+
+sealed interface GoogleTokenResult {
+    data class Success(
+        val token: GoogleIdToken,
+    ) : GoogleTokenResult
+
+    data class Failure(
+        val error: GoogleTokenError,
+    ) : GoogleTokenResult
+}
+
+sealed interface GoogleTokenError {
+    data object PlayServicesUnavailable : GoogleTokenError
+
+    data object Cancelled : GoogleTokenError
+
+    data object NoCredential : GoogleTokenError
+
+    data object InvalidServerClientId : GoogleTokenError
+
+    data object Unexpected : GoogleTokenError
 }
 ```
+
+The gateway generates a fresh raw nonce per attempt: Credential Manager receives its SHA-256 digest while the raw nonce travels with the ID token in `GoogleIdToken` for Supabase's Google provider exchange. `activityContext` must be Activity-backed so Credential Manager can launch its UI. Keep this snippet aligned with the frozen contract in `app/src/main/java/app/toprep/data/remote/auth/GoogleTokenGateway.kt`.
 
 Use sealed auth states in the ViewModel; never expose the raw session/token to composables. Keep gateway/repository interfaces in `:app` so UI tests can substitute fakes.
 

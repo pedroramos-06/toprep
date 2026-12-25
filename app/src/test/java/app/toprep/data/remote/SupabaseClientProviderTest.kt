@@ -5,7 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.toprep.BuildConfig
 import app.toprep.testing.AndroidStartup
 import com.google.common.truth.Truth.assertThat
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.SettingsSessionManager
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.logging.LogLevel
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +32,7 @@ class SupabaseClientProviderTest {
         var engineCreated = false
         val provider =
             SupabaseClientProvider(
-                config = SupabaseConfig(url = "", anonKey = ""),
+                config = SupabaseConfig(url = "", publishableKey = ""),
                 httpEngineFactory = {
                     engineCreated = true
                     error("engine should not be created")
@@ -37,7 +43,7 @@ class SupabaseClientProviderTest {
 
         assertThat(state).isEqualTo(
             SupabaseClientState.NotConfigured(
-                listOf(SupabaseConfigError.MissingUrl, SupabaseConfigError.MissingAnonKey),
+                listOf(SupabaseConfigError.MissingUrl, SupabaseConfigError.MissingPublishableKey),
             ),
         )
         assertThat(engineCreated).isFalse()
@@ -47,7 +53,7 @@ class SupabaseClientProviderTest {
     fun invalidUrlIsRejected(): Unit = run {
         val provider =
             SupabaseClientProvider(
-                config = SupabaseConfig(url = "http://example.supabase.co", anonKey = "test-anon-key"),
+                config = SupabaseConfig(url = "http://example.supabase.co", publishableKey = "test-publishable-key"),
                 httpEngineFactory = { error("engine should not be created") },
             )
 
@@ -63,7 +69,7 @@ class SupabaseClientProviderTest {
                 config =
                     SupabaseConfig(
                         url = "https://example.supabase.co",
-                        anonKey = "sb_secret_do-not-ship",
+                        publishableKey = "sb_secret_do-not-ship",
                     ),
                 httpEngineFactory = { error("engine should not be created") },
             )
@@ -80,7 +86,7 @@ class SupabaseClientProviderTest {
                 config =
                     SupabaseConfig(
                         url = "https://example.supabase.co",
-                        anonKey = jwt(role = "service_role"),
+                        publishableKey = jwt(role = "service_role"),
                     ),
                 httpEngineFactory = { error("engine should not be created") },
             )
@@ -97,7 +103,7 @@ class SupabaseClientProviderTest {
                 config =
                     SupabaseConfig(
                         url = "https://example.supabase.co/",
-                        anonKey = jwt(role = "anon"),
+                        publishableKey = jwt(role = "anon"),
                     ),
             )
 
@@ -114,7 +120,7 @@ class SupabaseClientProviderTest {
                 config =
                     SupabaseConfig(
                         url = "https://example.supabase.co/",
-                        anonKey = " $key ",
+                        publishableKey = " $key ",
                     ),
             )
 
@@ -128,9 +134,43 @@ class SupabaseClientProviderTest {
     }
 
     @Test
-    fun configToStringRedactsAnonKey(): Unit = run {
+    fun authPluginEnablesPersistentSessionsAndAutoRefreshWithLoggingDisabled(): Unit = run {
+        val client = readyClient(url = "https://auth-config-test.supabase.co")
+        val auth = client.auth
+
+        assertThat(auth.config.autoLoadFromStorage).isTrue()
+        assertThat(auth.config.autoSaveToStorage).isTrue()
+        assertThat(auth.config.alwaysAutoRefresh).isTrue()
+        assertThat(client.config.loggingConfig.defaultLogLevel).isEqualTo(LogLevel.NONE)
+    }
+
+    @Test
+    fun authSessionManagerUsesAndroidSettingsStorageAndPersistsSession(): Unit = runBlocking {
+        val client = readyClient(url = "https://auth-session-test.supabase.co")
+        val manager = client.auth.sessionManager
+        assertThat(manager).isInstanceOf(SettingsSessionManager::class.java)
+        val session =
+            UserSession(
+                accessToken = "test-access-token",
+                refreshToken = "test-refresh-token",
+                expiresIn = 3600,
+                tokenType = "bearer",
+                user = UserInfo(aud = "authenticated", id = "user-1", factors = emptyList()),
+            )
+
+        try {
+            manager.saveSession(session)
+
+            assertThat(manager.loadSession()).isEqualTo(session)
+        } finally {
+            manager.deleteSession()
+        }
+    }
+
+    @Test
+    fun configToStringRedactsPublishableKey(): Unit = run {
         val key = "sb_publishable_secret-looking-value"
-        val config = SupabaseConfig(url = "https://example.supabase.co", anonKey = key)
+        val config = SupabaseConfig(url = "https://example.supabase.co", publishableKey = key)
 
         assertThat(config.toString()).doesNotContain(key)
     }
@@ -140,9 +180,17 @@ class SupabaseClientProviderTest {
         assertThat(SupabaseConfig.fromBuildConfig()).isEqualTo(
             SupabaseConfig(
                 url = BuildConfig.SUPABASE_URL,
-                anonKey = BuildConfig.SUPABASE_ANON_KEY,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
             ),
         )
+    }
+
+    private fun readyClient(url: String): SupabaseClient {
+        val provider =
+            SupabaseClientProvider(
+                config = SupabaseConfig(url = url, publishableKey = "sb_publishable_test-key"),
+            )
+        return (provider.client() as SupabaseClientState.Ready).client
     }
 
     private fun jwt(role: String): String {
