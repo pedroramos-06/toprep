@@ -14,14 +14,14 @@ fun first(value: Int): Int =
     if (value > 0) 1 else 2
 `;
 
-const report = ({ missed, covered }) => `<?xml version="1.0" encoding="UTF-8"?>
+const report = ({ missed, covered, includeSourceFile = true }) => `<?xml version="1.0" encoding="UTF-8"?>
 <report name="fixture">
-  <package name="app/toprep/data/remote">
+${includeSourceFile ? `  <package name="app/toprep/data/remote">
     <sourcefile name="FixtureRemote.kt">
       <line nr="3" mi="0" ci="1" mb="${missed}" cb="${covered}"/>
       <line nr="4" mi="0" ci="1"/>
     </sourcefile>
-  </package>
+  </package>` : ''}
 </report>
 `;
 
@@ -60,11 +60,11 @@ const setupRepo = () => {
   return dir;
 };
 
-const runCase = (name, missed, covered, expectPass) => {
+const runCase = (name, missed, covered, expectPass, includeSourceFile = true) => {
   const dir = setupRepo();
   try {
     const reportPath = join(dir, 'coverage.xml');
-    writeFileSync(reportPath, report({ missed, covered }));
+    writeFileSync(reportPath, report({ missed, covered, includeSourceFile }));
     const result = spawnSync(
       process.execPath,
       [checker, '--base', 'main', '--report', reportPath],
@@ -92,5 +92,6 @@ const runCase = (name, missed, covered, expectPass) => {
 
 runCase('25% data branch coverage blocks even in activation window', 3, 1, false);
 runCase('80% data branch coverage passes', 1, 4, true);
+runCase('changed data file missing from report fails closed', 0, 0, false, false);
 
-console.log('check-coverage-fixture: data-branch gate blocks below 80% and passes at 80%');
+console.log('check-coverage-fixture: data-branch gate blocks below 80%, missing files, and passes at 80%');

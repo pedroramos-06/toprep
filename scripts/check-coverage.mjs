@@ -236,6 +236,9 @@ for (const [f, lines] of changed) {
           dataBranches.missed += branch.missed;
         }
       }
+    } else if (lookup(f) === null && added.length > 0) {
+      // Fail closed: a changed data file missing from the report has no measured coverage.
+      dataBranches.missed += added.length;
     }
   }
   if (!reportLines) {
