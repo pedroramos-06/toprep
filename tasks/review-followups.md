@@ -535,3 +535,4 @@
 ## Checkpoint 33 follow-up 3 (a1fc6be)
 
 - **N1 [Nit] [class: doc-drift]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:23` — the KDoc says "a failed enqueue retries with bounded backoff", but the implementation uses a constant delay (`ENQUEUE_RETRY_DELAY_MILLIS = 1_000L`), not an increasing backoff. Suggested fix: word it "with bounded retries" or implement actual backoff; no behavior change needed.
+  - **Decision:** Skip — Cosmetic KDoc wording only (implementation uses bounded 3-attempt retry with a constant 1s delay; no behavior or correctness impact); not worth another follow-up pass.
