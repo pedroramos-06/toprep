@@ -36,9 +36,7 @@ class MainActivity : ComponentActivity() {
         val signedInOverride =
             BuildConfig.DEBUG && intent.getBooleanExtra(VERIFICATION_SIGNED_IN_EXTRA, false)
         setContent {
-            val observedAuthState by authStateFlow.collectAsStateWithLifecycle(
-                initialValue = authStateFlow.value,
-            )
+            val observedAuthState by authStateFlow.collectAsStateWithLifecycle()
             val authState =
                 if (signedInOverride) {
                     AuthState.SignedIn(
