@@ -51,8 +51,9 @@ Preconditions:
 
 - `tap-nav` restricts matching to the bottom 20% of the screen because the
   selected destination's label also appears as the top app bar title.
-- Destinations are available only in the signed-in shell, which needs
-  `--signed-in` in the debug app until the identity module ships.
+- Destinations are available only in the signed-in shell, reachable through
+  real Google sign-in once OAuth config is present, or in debug verification
+  through `verify.sh launch --signed-in` until #49 removes that bypass.
 - Tab navigation saves and restores per-destination state; do not assume a fresh
   screen after switching back to a tab.
 - Placeholder copy lives in string resources; a copy change must update these

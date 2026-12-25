@@ -15,12 +15,14 @@ then use the matching feature file as the recipe. The harness is
 - `.agents/skills/verify-toprep/verify.sh doctor` passes all checks.
 - Use `.agents/skills/verify-toprep/verify.sh cleanup` before a run that needs
   default settings (`pm clear` resets DataStore and Room).
-- The signed-in shell and Settings are only reachable in the debug app through
-  `verify.sh launch --signed-in` until the identity module ships sign-in. The
-  sign-in screen exists in code but has no user entry point until #40 wires the
-  auth gate.
-- Evidence from the last foundation run is in
-  [`verification/evidence/foundation/`](../../../../verification/evidence/foundation/README.md).
+- Signed-out launch shows the real sign-in screen (auth gate). The signed-in
+  shell and Settings are reachable through real Google sign-in once local OAuth
+  config is present; debug verification can still open the shell with
+  `verify.sh launch --signed-in` until #49 removes that bypass.
+- Evidence from the foundation run is in
+  [`verification/evidence/foundation/`](../../../../verification/evidence/foundation/README.md);
+  identity auth-gate evidence is in
+  [`verification/evidence/identity/`](../../../../verification/evidence/identity/README.md).
 
 ## Driving conventions
 
@@ -67,10 +69,10 @@ handles, required state, commands, and observable proof.
 
 ## Features
 
-- [App shell](./app-shell.md) covers splash-to-signed-out entry, the debug-only
-  signed-in shell, and shell chrome.
+- [App shell](./app-shell.md) covers the auth gate (loading splash, signed-out
+  sign-in, signed-in shell), the debug-only signed-in shell, and shell chrome.
 - [Sign-in](./sign-in.md) covers the Google-only sign-in screen render, loading,
-  error/retry states, and policy links; its user entry point lands in #40.
+  error/retry states, policy links, and signed-out gate behavior.
 - [Top-level navigation](./navigation.md) covers the four bottom-bar
   destinations, their placeholders or content, and Back returning to Routines.
 - [Settings](./settings.md) covers the default rep style selector, the fixed kg

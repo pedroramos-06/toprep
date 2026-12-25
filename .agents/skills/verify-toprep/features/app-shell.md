@@ -1,26 +1,32 @@
 # App shell
 
-The app shell launches from the system splash into the signed-out entry point
-with the TopRep app bar and a sign-in placeholder message, and in debug
-verification runs can also render the signed-in shell with its top app bar,
-content area, and four-destination bottom bar.
+The app shell gate shows the splash while auth state is loading, the sign-in
+screen while signed out (with no bottom navigation or data destinations
+reachable), and the signed-in shell with its top app bar, content area, and
+four-destination bottom bar while signed in. Debug builds can open the shell
+directly with the verification extra for live shell checks.
 
 ## Sub-features
 
-- `shell-signed-out` launches from splash to the signed-out entry with the app
-  name and sign-in message, without bottom navigation.
-- `shell-signed-in` opens the signed-in shell (`Routines` placeholder, top app
-  bar, four bottom-bar labels) in debug builds through the verification extra.
+- `shell-splash` shows the splash while auth state is `Loading`; neither sign-in
+  nor the shell appears.
+- `shell-signed-out` shows the sign-in screen (brand mark, purpose line,
+  `Continue with Google`, policy links) with no bottom navigation or data
+  destinations.
+- `shell-signed-in` shows the signed-in shell (`Routines` placeholder, top app
+  bar, four bottom-bar labels) once signed in; new users currently route to the
+  shell until onboarding lands.
 - `shell-chrome` keeps the app bar title aligned with the selected top-level
   destination.
 
 ## How to get to it (user POV)
 
-- Launch TopRep normally from the launcher icon: splash leads to the signed-out
-  entry point.
-- After the identity module ships, signing in leads to the signed-in shell.
-  Until then, debug verification opens the same shell with
-  `verify.sh launch --signed-in` (debug builds only).
+- Launch TopRep normally from the launcher icon: the system splash leads to the
+  auth gate, which shows the splash while loading and the sign-in screen when
+  signed out.
+- Signing in with Google leads to the signed-in shell once the auth session is
+  active; until real credentials are configured, debug verification opens the
+  same shell with `verify.sh launch --signed-in` (debug builds only).
 
 ## Driving it with verify-toprep
 
@@ -31,12 +37,18 @@ Preconditions:
 - Commands run from the repo root with `V=.agents/skills/verify-toprep/verify.sh`.
 
 - **Launch signed-out.** Run `$V install` once for a fresh build, then
-  `$V launch`. It prints `ready: signed-out entry showing 'Sign in coming soon'`.
+  `$V launch`. It prints `ready: signed-out entry showing the sign-in screen`.
 - **Capture signed-out proof.** Run
-  `$V screenshot verification/evidence/foundation/signed-out-entry.png` and
-  `$V dump verification/evidence/foundation/signed-out-entry.xml`. The artifacts
-  show the `TopRep` app bar, `Sign in coming soon`, and the Google Sign-In
-  message, with no `Routines`/`History`/`Exercises`/`Settings` bottom labels.
+  `$V screenshot verification/evidence/identity/sign-in-01-launch.png` and
+  `$V dump verification/evidence/identity/sign-in-01-launch.xml`. The artifacts
+  show `TopRep`, the sign-in purpose line, `Continue with Google`, `Privacy
+  Policy`, and `Terms`, with no `Routines`/`History`/`Exercises`/`Settings`
+  bottom labels.
+- **Confirm signed-out gate blocks data destinations.** Run
+  `$V wait-text "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."`,
+  then `$V assert-no-text "Routines are coming soon"` and
+  `$V assert-no-text "Routines"` (or each bottom-bar label). None is visible
+  while signed out.
 - **Open the debug signed-in shell.** Run `$V launch --signed-in`. It prints
   `ready: signed-in shell showing the Routines placeholder` after
   `Routines are coming soon` is visible.
@@ -44,23 +56,25 @@ Preconditions:
   `$V wait-text "Routines are coming soon" "Routines" "History" "Exercises" "Settings"`.
   The Routines placeholder and all four bottom-bar labels are visible, and the
   top app bar title reads `Routines`.
-- **Capture shell proof.** Run `$V screenshot verification/evidence/foundation/shell-routines.png`
-  and `$V dump verification/evidence/foundation/shell-routines.xml`.
+- **Capture shell proof.** Run `$V screenshot <dir>/shell-routines.png`
+  and `$V dump <dir>/shell-routines.xml`.
 
 ## Gotchas
 
-- Without `--signed-in`, the debug app always shows the signed-out entry; the
-  signed-in shell has no user-facing sign-in path until the identity module
-  lands.
+- Without `--signed-in`, the debug app shows the sign-in screen until a real
+  Google sign-in succeeds; real sign-in needs local OAuth config and Play
+  services.
 - The `app.toprep.verification.SIGNED_IN` extra is gated by `BuildConfig.DEBUG`
   and release builds ignore it. Do not cite it as auth verification, and remove
-  it when real sign-in is implemented.
+  it when #49 retires the bypass.
 - `verify.sh launch` cold-launches (`am start -S`) and preserves app data. Run
   `verify.sh cleanup` first when defaults are required.
-- Splash is the system `SplashScreen`; `wait-text` waits for the entry content
-  instead of screenshotting early frames.
+- Splash is the system `SplashScreen` plus the gate's Compose splash while auth
+  state is `Loading`; `wait-text` waits for the entry content instead of
+  screenshotting early frames.
 - The offline banner needs both connectivity loss and a pending local aggregate;
   the foundation seed has no write path, so it is not exercised here.
-- Current evidence: `verification/evidence/foundation/signed-out-entry.{png,xml}`
-  and `shell-routines.{png,xml}` from the 2026-12-24 SM-A155M (Android 16/API 36)
-  run recorded in `verification/evidence/foundation/README.md`.
+- Current identity gate evidence:
+  `verification/evidence/identity/sign-in-01-launch.{png,xml}` from the
+  2026-12-25 SM-A155M (Android 16/API 36) run recorded in
+  `verification/evidence/identity/README.md`.

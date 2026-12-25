@@ -60,8 +60,9 @@ Preconditions:
 
 ## Gotchas
 
-- Settings is reachable only in the debug signed-in shell (`--signed-in`) until
-  the identity module ships sign-in; the flag is debug-only and not auth proof.
+- Settings is reachable in the signed-in shell after real Google sign-in, or in
+  debug verification through `verify.sh launch --signed-in` until #49 removes
+  that bypass; the flag is debug-only and not auth proof.
 - The selector opens as a Compose popup window. While it is open, a UI dump
   contains only the menu items (`Strength`, `Hypertrophy`, `Endurance`), so wait
   for `Default rep style` again after choosing an option.

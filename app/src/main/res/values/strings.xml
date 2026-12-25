@@ -11,8 +11,6 @@
     <string name="nav_history">History</string>
     <string name="nav_exercises">Exercises</string>
     <string name="nav_settings">Settings</string>
-    <string name="signed_out_title">Sign in coming soon</string>
-    <string name="signed_out_message">TopRep will use Google Sign-In to sync your lifts across devices.</string>
     <string name="routines_placeholder_title">Routines are coming soon</string>
     <string name="routines_placeholder_message">You\'ll plan and follow your lifting routines here.</string>
     <string name="history_placeholder_title">History is coming soon</string>
