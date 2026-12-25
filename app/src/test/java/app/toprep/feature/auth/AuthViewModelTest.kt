@@ -3,21 +3,16 @@ package app.toprep.feature.auth
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
-import app.toprep.core.auth.AuthState
 import app.toprep.data.remote.auth.AuthNotice
-import app.toprep.data.remote.auth.AuthRepository
 import app.toprep.data.remote.auth.IdentityConfig
 import app.toprep.data.remote.auth.SignInError
 import app.toprep.data.remote.auth.SignInResult
+import app.toprep.testing.FakeAuthRepository
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -162,25 +157,6 @@ class AuthViewModelTest {
         authRepository = repository,
         identityConfig = identityConfig,
     )
-
-    private class FakeAuthRepository : AuthRepository {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(AuthState.SignedOut)
-        private val noticeFlow = MutableSharedFlow<AuthNotice>(extraBufferCapacity = 1)
-        override val notices: Flow<AuthNotice> = noticeFlow
-        val signInContexts = mutableListOf<Context>()
-        var onSignIn: suspend (Context) -> SignInResult = { SignInResult.Success }
-
-        fun emitNotice(notice: AuthNotice) {
-            check(noticeFlow.tryEmit(notice)) { "notice collector was not ready" }
-        }
-
-        override suspend fun signInWithGoogle(activityContext: Context): SignInResult {
-            signInContexts += activityContext
-            return onSignIn(activityContext)
-        }
-
-        override suspend fun signOut() = Unit
-    }
 
     private companion object {
         val TEST_IDENTITY_CONFIG =
