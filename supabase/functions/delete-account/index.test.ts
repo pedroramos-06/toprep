@@ -525,6 +525,76 @@ Deno.test("production deps tolerate a user with no storage objects", async () =>
   );
 });
 
+Deno.test("production deps page through storage listings and delete in batches", async () => {
+  const objectNames = Array.from(
+    { length: 102 },
+    (_, index) => `object-${String(index).padStart(3, "0")}.jpg`,
+  );
+  const objectPaths = objectNames.map((name) => `${USER_A}/${name}`);
+  const listOffsets: number[] = [];
+  const deleteBatches: string[][] = [];
+  const { fetchImpl } = createFetchStub((request) => {
+    if (request.url === `${SUPABASE_URL}/auth/v1/user`) {
+      return json({ id: USER_A });
+    }
+    if (request.url.startsWith(`${SUPABASE_URL}/rest/v1/`)) {
+      assertEqual(request.method, "DELETE");
+      return new Response(null, { status: 204 });
+    }
+    if (
+      request.url ===
+        `${SUPABASE_URL}/storage/v1/object/list/exercise-media` &&
+      request.method === "POST"
+    ) {
+      const payload = JSON.parse(request.body ?? "{}") as {
+        prefix?: string;
+        limit?: number;
+        offset?: number;
+      };
+      assertEqual(payload.prefix, `${USER_A}/`);
+      assertEqual(payload.limit, 100);
+      const offset = payload.offset ?? 0;
+      listOffsets.push(offset);
+      return json(
+        objectNames
+          .slice(offset, offset + 100)
+          .map((name) => ({ name, id: `object-id-${name}` })),
+      );
+    }
+    if (
+      request.url ===
+        `${SUPABASE_URL}/storage/v1/object/exercise-media` &&
+      request.method === "DELETE"
+    ) {
+      const payload = JSON.parse(request.body ?? "{}") as {
+        prefixes?: string[];
+      };
+      deleteBatches.push(payload.prefixes ?? []);
+      return json({}, 200);
+    }
+    if (request.url.endsWith(`/auth/v1/admin/users/${USER_A}`)) {
+      assertEqual(request.method, "DELETE");
+      return json({}, 200);
+    }
+    throw new Error(`unexpected request ${request.method} ${request.url}`);
+  });
+  const deps = createSupabaseDeps({
+    supabaseUrl: SUPABASE_URL,
+    serviceRoleKey: SERVICE_ROLE_KEY,
+    fetchImpl,
+  });
+
+  const response = await handleDeleteAccount(deleteRequest(TOKEN_A), deps);
+
+  assertEqual(response.status, 200);
+  assertDeepEqual(await response.json(), { status: "deleted" });
+  assertDeepEqual(listOffsets, [0, 100]);
+  assertDeepEqual(deleteBatches.map((batch) => batch.length), [100, 2]);
+  assertDeepEqual(deleteBatches.flat(), objectPaths);
+  assertEqual(deleteBatches[0]?.at(-1), objectPaths[99]);
+  assertEqual(deleteBatches[1]?.at(0), objectPaths[100]);
+});
+
 Deno.test("production deps reject invalid JWT with 401 before any deletion request", async () => {
   const { requests, fetchImpl } = createFetchStub((request) => {
     assertEqual(request.url, `${SUPABASE_URL}/auth/v1/user`);
