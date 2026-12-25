@@ -6,6 +6,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -24,7 +26,7 @@ import app.toprep.R
 import app.toprep.core.design.TopRepTheme
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.model.RepStyle
-import app.toprep.testing.RepoRoot
+import app.toprep.testing.AuthUiSourceGuard
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +94,44 @@ class OnboardingScreenTest {
         composeRule.onNodeWithTag(ONBOARDING_STYLE_HYPERTROPHY_TEST_TAG).assertIsSelected()
         composeRule.onNodeWithTag(ONBOARDING_STYLE_STRENGTH_TEST_TAG).assertIsNotSelected()
         composeRule.onNodeWithTag(ONBOARDING_STYLE_ENDURANCE_TEST_TAG).assertIsNotSelected()
+    }
+
+    @Test
+    fun displayedCopyComesFromStringResources() {
+        showOnboarding()
+
+        waitForText(string(R.string.onboarding_title))
+        val expected =
+            setOf(
+                R.string.onboarding_title,
+                R.string.onboarding_supporting,
+                R.string.rep_style_strength,
+                R.string.onboarding_rep_style_strength_range,
+                R.string.rep_style_hypertrophy,
+                R.string.onboarding_rep_style_hypertrophy_range,
+                R.string.rep_style_endurance,
+                R.string.onboarding_rep_style_endurance_range,
+                R.string.settings_weight_unit_title,
+                R.string.settings_weight_unit_supporting,
+                R.string.settings_weight_unit_value,
+                R.string.onboarding_continue,
+            ).map { resId -> string(resId) }.toSet()
+        val displayed =
+            composeRule
+                .onAllNodes(
+                    SemanticsMatcher("has text") { node ->
+                        node.config.contains(SemanticsProperties.Text)
+                    },
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                .flatMap { node ->
+                    node.config
+                        .getOrElseNullable(SemanticsProperties.Text) { emptyList() }
+                        .orEmpty()
+                        .map { text -> text.text }
+                }.toSet()
+
+        assertThat(displayed).isEqualTo(expected)
     }
 
     @Test
@@ -263,10 +303,7 @@ class OnboardingScreenTest {
 
     @Test
     fun onboardingScreenSourceUsesStringResourcesAndDesignTokens() {
-        val source =
-            RepoRoot
-                .file("app/src/main/java/app/toprep/feature/auth/OnboardingScreen.kt")
-                .readText()
+        val source = AuthUiSourceGuard.sanitizedAuthUiSource()
 
         assertWithMessage("raw color or dimension literals")
             .that(RAW_TOKEN_LITERAL.findAll(source).map { match -> match.value }.toList())
@@ -304,7 +341,6 @@ class OnboardingScreenTest {
 
     private companion object {
         val RAW_TOKEN_LITERAL = Regex("""Color\(0x|\b\d+(\.\d+)?\.(dp|sp)\b""")
-        val HARD_CODED_TEXT_LITERAL =
-            Regex("""(?:text|message|title|supportingText|contentDescription)\s*=\s*"[^"]*"""")
+        val HARD_CODED_TEXT_LITERAL = Regex("\"(?:\\\\.|[^\"\\\\])*\"")
     }
 }
