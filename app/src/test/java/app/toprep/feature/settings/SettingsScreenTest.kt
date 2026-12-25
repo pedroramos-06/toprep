@@ -2,6 +2,7 @@ package app.toprep.feature.settings
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,6 +67,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.IOException
 
@@ -376,6 +378,34 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun signOutDialogBackDismissalLeavesStateAndDataUntouched() {
+        runBlocking { repository.completeOnboarding(RepStyle.STRENGTH) }
+        val viewModel = createViewModel()
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreenRoute(viewModel = viewModel)
+            }
+        }
+
+        waitForText(string(R.string.settings_default_rep_style_title))
+        composeRule.onNodeWithTag(SETTINGS_SIGN_OUT_TEST_TAG).performClick()
+        composeRule.onNodeWithTag(SIGN_OUT_DIALOG_TEST_TAG).assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(SIGN_OUT_DIALOG_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SETTINGS_SIGN_OUT_TEST_TAG).assertIsDisplayed()
+        assertThat(userDataCleaner.calls).isEqualTo(0)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+        assertThat(runBlocking { repository.defaultRepStyle() }).isEqualTo(RepStyle.STRENGTH)
+        assertThat(runBlocking { repository.onboardingCompleted() }).isTrue()
+    }
+
+    @Test
     fun settingsSignOutSourceUsesStringResourcesAndDesignTokens() {
         val source = RepoRoot.file("app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt").readText()
         val signOutDialogSource =
@@ -390,6 +420,8 @@ class SettingsScreenTest {
         assertThat(source).contains("TopRepRadius.xl")
         assertThat(source).contains("MaterialTheme.typography.headlineSmall")
         assertThat(source).contains("MaterialTheme.typography.bodyMedium")
+        assertThat(signOutDialogSource).contains("AlertDialog(")
+        assertThat(Regex("""\bTextButton\(""").findAll(signOutDialogSource).count()).isEqualTo(2)
         assertThat(signOutDialogSource).contains("ButtonDefaults.textButtonColors(contentColor = colors.error)")
         assertThat(Regex("""\b\d+(\.\d+)?\.(dp|sp)\b|Color\(0x""").containsMatchIn(source)).isFalse()
     }
