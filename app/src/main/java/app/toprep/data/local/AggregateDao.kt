@@ -20,6 +20,9 @@ interface CustomExerciseDao {
     @Upsert
     suspend fun upsert(entity: CustomExerciseEntity)
 
+    @Query("DELETE FROM custom_exercises")
+    suspend fun deleteAll()
+
     @Query(
         "UPDATE custom_exercises SET deleted_at = :deletedAt, updated_at = :deletedAt, " +
             "updated_by = :updatedBy, sync_state = 'PENDING' WHERE id = :id",
@@ -45,6 +48,9 @@ interface RoutineDao {
     @Upsert
     suspend fun upsert(entity: RoutineEntity)
 
+    @Query("DELETE FROM routines")
+    suspend fun deleteAll()
+
     @Query(
         "UPDATE routines SET deleted_at = :deletedAt, updated_at = :deletedAt, " +
             "updated_by = :updatedBy, sync_state = 'PENDING' WHERE id = :id",
@@ -69,6 +75,9 @@ interface SessionDao {
 
     @Upsert
     suspend fun upsert(entity: SessionEntity)
+
+    @Query("DELETE FROM sessions")
+    suspend fun deleteAll()
 
     @Query(
         "UPDATE sessions SET deleted_at = :deletedAt, updated_at = :deletedAt, " +

@@ -33,6 +33,8 @@ import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
+import app.toprep.testing.activeUniqueWork
+import app.toprep.testing.awaitWork
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -507,24 +509,12 @@ class SyncWorkerTest {
         return worker.startWork().get(5, TimeUnit.SECONDS)
     }
 
-    private fun activeUniqueWork(): List<WorkInfo> = workManager
-        .getWorkInfosForUniqueWork(SyncScheduler.UNIQUE_WORK_NAME)
-        .get()
-        .filter { info -> info.state == WorkInfo.State.ENQUEUED }
+    private fun activeUniqueWork(): List<WorkInfo> = activeUniqueWork(workManager, SyncScheduler.UNIQUE_WORK_NAME)
 
     private fun awaitWork(
         workId: UUID,
         predicate: (WorkInfo) -> Boolean,
-    ): WorkInfo {
-        val deadline = System.currentTimeMillis() + 5_000
-        var last: WorkInfo? = null
-        while (System.currentTimeMillis() < deadline) {
-            last = workManager.getWorkInfoById(workId).get()
-            if (last != null && predicate(last)) return last
-            Thread.sleep(10)
-        }
-        error("Timed out waiting for work $workId; last state=$last")
-    }
+    ): WorkInfo = awaitWork(workManager, workId, predicate)
 
     private class FakeSyncRunner : SyncRunner {
         var calls: Int = 0
