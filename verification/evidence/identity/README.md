@@ -536,3 +536,141 @@ blocked by the OAuth prerequisite above).
   partially verified (local clear only; real return-to-sign-in and offline
   real-session paths `verified-unreachable` due to missing OAuth config, recorded
   above and owned by Task #50's real sign-in journey).
+
+## Task #46 delete-account Edge Function deployed verification
+
+Recorded on 2026-12-25 (run started `2026-12-25T21:28:08Z`) for Task #46
+(`Create delete-account Edge Function with JWT verification`) on branch
+`feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Project | `devleqglmwmucuyoomfj` (linked `TopRep`, production) |
+| Function | `delete-account`, version `1`, status `ACTIVE`, `verify_jwt = true` |
+| Deployment | `supabase functions deploy delete-account --use-api --yes` (Docker absent; server-side bundling) |
+| Secret | `SERVICE_ROLE_KEY` set from a mode-600 temp env file; value never printed, logged, or committed; `supabase secrets list --output json` names only `SERVICE_ROLE_KEY` |
+| Migration | `20261225000001_service_role_aggregate_grants.sql`; remote migration list matches local through `20261225000001` |
+| Code commits | `fbe58e0` (function), `753a6ca` (service-role grant), this evidence commit |
+
+### Deployment and migration results
+
+The linked project and authenticated Supabase CLI were already present. The
+`SERVICE_ROLE_KEY` secret was set without echoing it:
+
+```bash
+supabase secrets set --env-file /tmp/opencode/task46-verify/service.env --yes
+supabase secrets list --output json
+```
+
+```text
+Confirmed by --yes: Set 1 secret on project TopRep (devleqglmwmucuyoomfj) · production
+{"project_ref":"devleqglmwmucuyoomfj","count":1,"message":"Finished supabase secrets set.",...}
+secret names: ['SERVICE_ROLE_KEY']
+SERVICE_ROLE_KEY present: True
+```
+
+Function deployment (Docker is not installed locally, so server-side bundling
+was used):
+
+```bash
+supabase functions deploy delete-account --use-api --yes
+supabase functions list --output json
+```
+
+```text
+Uploading asset (delete-account): supabase/functions/delete-account/deno.json
+Uploading asset (delete-account): supabase/functions/delete-account/index.ts
+{"project_ref":"devleqglmwmucuyoomfj","functions":["delete-account"],"message":"Deployed Functions.",...}
+name: delete-account, status: ACTIVE, version: 1, verify_jwt: true
+```
+
+Forward migration approved for the missing service-role table grants:
+
+```bash
+supabase db push --remote --dry-run
+supabase db push --remote --yes
+supabase migration list --remote
+```
+
+```text
+Would push these migrations:
+ • 20261225000001_service_role_aggregate_grants.sql
+Applying migration 20261225000001_service_role_aggregate_grants.sql...
+Finished supabase db push.
+Local            | Remote           | Time (UTC)
+`20261225000001` | `20261225000001` | `2026-12-25 00:00:01`
+```
+
+Remote grant check after migration (read-only `supabase db query --remote
+--read-only`):
+
+```text
+table               relacl contains                 select  delete  insert  update  bypassrls
+custom_exercises    service_role=rdDxtm/postgres    true    true    false   false   true
+routines            service_role=rdDxtm/postgres    true    true    false   false   true
+sessions            service_role=rdDxtm/postgres    true    true    false   false   true
+```
+
+Before this migration, `service_role` had `Dxtm` only and PostgREST rejected
+row deletes with `403` / SQLSTATE `42501 permission denied for table
+custom_exercises`; after it, the least-privilege `SELECT, DELETE` grants are in
+place.
+
+### Hosted integration run
+
+Method: two ephemeral test users (target and control) were created through the
+Auth Admin API. Their rows were seeded through the authenticated `sync_apply`
+RPC using each user's own JWT (so seeding did not need extra table grants).
+Storage objects were uploaded under `<userId>/` in `exercise-media`: the target
+got 102 objects (101 nested under `pagination/` plus 1 root object, forcing
+storage listing page advance at 100 and a second delete batch) and the control
+got 1 object. The deployed function was invoked with no JWT, an invalid JWT,
+and the target's valid JWT. The service-role key and user JWTs were held only
+in process memory from a mode-600 temp env/auth flow and never printed.
+
+```text
+verification run started: 2026-12-25T21:28:08+00:00
+project: devleqglmwmucuyoomfj (linked TopRep)
+created test users: target=904835d4-80db-436c-ad02-5c08c5679aac control=ea5081ab-286f-424e-a843-beb8f502c765
+password grant sign-in apikey mode: publishable
+password grant sign-in apikey mode: publishable
+seeded rows: target=1 per table, control=1 per table
+uploaded storage objects: target=102 (101 nested + 1 root), control=1
+precheck: target rows=3 storage=102 auth=200; control rows=3 storage=1 auth=200
+missing JWT: status=401 body={"code":"UNAUTHORIZED_NO_AUTH_HEADER","message":"Missing authorization header"}
+missing JWT zero-deletion check: target intact, control intact
+invalid JWT: status=401 body={"code":"UNAUTHORIZED_INVALID_JWT_FORMAT","message":"Invalid JWT"}
+invalid JWT zero-deletion check: target intact, control intact
+valid target JWT: status=200 body={"status":"deleted"}
+postcheck: target rows=0 storage=0 auth=404 (present before); control rows=3 storage=1 auth=200
+hosted deletion verification: PASS
+cleanup complete: yes
+```
+
+- Valid target JWT returned `200 {"status":"deleted"}`. Target rows were gone
+  from `custom_exercises`, `routines`, and `sessions` (`0` each); all 102 target
+  storage objects were gone (`0`), exercising nested-folder recursion, the
+  second 100-item list page, and the second delete batch; the target auth user
+  returned `404` after deletion.
+- Control user data was untouched: `3` rows (`1` per table), `1` storage
+  object, auth status `200`.
+- Missing and invalid JWTs returned `401`; both target and control rows,
+  storage, and auth users remained intact (zero deletions). With
+  `verify_jwt = true`, the Supabase Edge gateway rejects these requests before
+  function invocation; the function's own 401 path is covered by the Deno unit
+  tests, and the successful valid-token run exercised its Supabase Auth
+  `/auth/v1/user` verification.
+- Neither the `SERVICE_ROLE_KEY` nor the target JWT appeared in the response
+  body; no secret or JWT was logged in evidence output.
+
+### Cleanup
+
+The script removed storage objects, rows, and both auth users in a `finally`
+block and verified each test user returned `404` with `0` rows and `0` storage
+objects. A final read-only remote query confirmed:
+
+```text
+remaining_task46_users = 0
+```
+
+No real user data or pre-existing accounts were touched.
