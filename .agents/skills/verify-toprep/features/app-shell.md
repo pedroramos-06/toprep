@@ -74,6 +74,9 @@ Preconditions:
   screenshotting early frames.
 - The offline banner needs both connectivity loss and a pending local aggregate;
   the foundation seed has no write path, so it is not exercised here.
-- Identity gate evidence and current run notes live in
-  `verification/evidence/identity/README.md` (device-locked run recorded on
-  2026-12-25; capture the launch artifacts above once the phone is unlocked).
+- Current identity gate evidence:
+  `verification/evidence/identity/sign-in-01-launch.{png,xml}` from the
+  2026-12-25 SM-A155M (Android 16/API 36) run recorded in
+  `verification/evidence/identity/README.md`, together with the
+  `sign-in-02-config-error.{png,xml}` and `shell-routines-debug.{png,xml}`
+  artifacts.
