@@ -63,9 +63,9 @@ const testRefRe = /\*\*Regression test:\*\*\s*`([^`]+?)::([^`]+?)`/;
 for (const entry of entries) {
   const block = entry.lines.join('\n');
   const dispositionMatch = /\*\*Disposition:\*\*\s*(.*)/i.exec(block);
-  if (!dispositionMatch) continue;
-  const disposition = dispositionMatch[1].trim();
-  if (!/\b(fixed|resolved)\b/i.test(disposition)) continue;
+  const disposition = dispositionMatch ? dispositionMatch[1].trim() : '';
+  const rejectionRe = /\b(?:reject(?:ed)?|declined|wontfix|won't fix|not reproducible|invalid|not a finding)\b/i;
+  if (rejectionRe.test(disposition)) continue;
 
   const location = `${entry.task} ${entry.id}`;
   const commitMatch = /fixed in\s+`?([0-9a-f]{7,40})`?/i.exec(disposition)

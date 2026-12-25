@@ -60,6 +60,31 @@ runFixture(
   true,
 );
 runFixture(
+  'valid addressed entry passes',
+  (sha, path) => `  - **Disposition:** addressed in \`${sha}\`\n  - **Regression test:** \`${path}::regressionTest\``,
+  true,
+);
+runFixture(
+  'addressed entry missing fix commit fails',
+  (sha, path) => `  - **Disposition:** addressed\n  - **Regression test:** \`${path}::regressionTest\``,
+  false,
+);
+runFixture(
+  'done entry missing regression test fails',
+  (sha) => `  - **Disposition:** done in \`${sha}\``,
+  false,
+);
+runFixture(
+  'missing disposition entry is validated and fails',
+  (sha, path) => `  - **Regression test:** \`${path}::regressionTest\``,
+  false,
+);
+runFixture(
+  'rejected disposition skips validation',
+  () => '  - **Disposition:** rejected — not reproducible on the fixture\n  - **Decision:** No change',
+  true,
+);
+runFixture(
   'missing commit fails',
   (sha, path) => `  - **Disposition:** fixed\n  - **Regression test:** \`${path}::regressionTest\``,
   false,
