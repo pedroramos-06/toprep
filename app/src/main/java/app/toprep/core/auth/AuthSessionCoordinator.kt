@@ -47,8 +47,8 @@ class AuthSessionCoordinator(
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
-                        // Local clear/restore failed: keep the collector alive so a later auth
-                        // emission can retry, and never deliver SignedIn over uncleared data.
+                        // A signed-out hook failure must not kill the collector; keep the same safe
+                        // state so a later auth emission can retry.
                         _authState.value = safeStateAfterFailure(state)
                     }
                 }
@@ -81,22 +81,41 @@ class AuthSessionCoordinator(
     }
 
     private suspend fun handleSignedIn(state: AuthState.SignedIn) {
-        val previousUserId = lastSignedInUserId ?: lastSignedInUserStore.lastSignedInUserId()
-        if (previousUserId != null && previousUserId != state.userId) {
-            // Hide the shell while the previous user's local data is cleared so none of it can be
-            // shown to the new user.
-            _authState.value = AuthState.Loading
-            localDataCleaner.clear()
+        try {
+            val previousUserId = lastSignedInUserId ?: lastSignedInUserStore.lastSignedInUserId()
+            if (previousUserId != null && previousUserId != state.userId) {
+                // Hide the shell while the previous user's local data is cleared so none of it can be
+                // shown to the new user.
+                _authState.value = AuthState.Loading
+                localDataCleaner.clear()
+            }
+            if (previousUserId != state.userId) {
+                lastSignedInUserStore.setLastSignedInUserId(state.userId)
+            }
+            lastSignedInUserId = state.userId
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // Local clear/restore failed: keep the collector alive so a later auth emission can
+            // retry, and never deliver SignedIn over uncleared data.
+            _authState.value = safeStateAfterFailure(state)
+            return
         }
-        if (previousUserId != state.userId) {
-            lastSignedInUserStore.setLastSignedInUserId(state.userId)
-        }
-        lastSignedInUserId = state.userId
         _authState.value = state
         isFirstObservation = false
         if (enqueuedUserId != state.userId) {
-            enqueuedUserId = state.userId
-            syncTriggers.onSignedIn()
+            val enqueued =
+                try {
+                    syncTriggers.onSignedIn()
+                    true
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    false
+                }
+            if (enqueued) {
+                enqueuedUserId = state.userId
+            }
         }
     }
 

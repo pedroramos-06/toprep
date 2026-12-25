@@ -323,8 +323,175 @@ class AuthSessionCoordinatorTest {
         assertThat(store.writeCalls).isEqualTo(1)
     }
 
+    @Test
+    fun signedInHookFailureKeepsSignedInAndRetriesEnqueueOnNextEmission(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(signedInFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = true)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = true))
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(0)
+        assertThat(store.writeCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun loadingHookFailureKeepsLoadingAndCollectorAlive(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger(appStartFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
+        assertThat(trigger.appStartCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+        assertThat(trigger.signedInCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun signedOutHookFailureKeepsSignedOutAndCollectorAlive(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.SignedOut)
+        val trigger = RecordingSyncTrigger(signedOutFailures = 1)
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(trigger.signedOutCalls).isEqualTo(1)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+
+        source.value = AuthState.SignedOut
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(trigger.signedOutCalls).isEqualTo(2)
+    }
+
+    @Test
+    fun storeReadFailureKeepsLoadingAndRetriesOnNextSignedInEmission(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger()
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore(readFailuresRemaining = 1)
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
+        assertThat(store.readCalls).isEqualTo(1)
+        assertThat(store.writeCalls).isEqualTo(0)
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = true)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = true))
+        assertThat(store.readCalls).isEqualTo(2)
+        assertThat(store.writeCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun storeWriteFailureKeepsLoadingAndRetriesOnNextSignedInEmission(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val trigger = RecordingSyncTrigger()
+        val cleaner = RecordingUserDataCleaner()
+        val store = RecordingLastSignedInUserStore(writeFailuresRemaining = 1)
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
+        assertThat(store.writeCalls).isEqualTo(1)
+        assertThat(store.lastUserId).isNull()
+        assertThat(trigger.enqueueCalls).isEqualTo(0)
+
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = true)
+        runCurrent()
+
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = true))
+        assertThat(store.writeCalls).isEqualTo(2)
+        assertThat(store.lastUserId).isEqualTo(USER_A)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+    }
+
     private class RecordingSyncTrigger(
         private val events: MutableList<String> = mutableListOf(),
+        private var appStartFailures: Int = 0,
+        private var signedInFailures: Int = 0,
+        private var signedOutFailures: Int = 0,
     ) : SyncTrigger {
         var appStartCalls: Int = 0
         var signedInCalls: Int = 0
@@ -333,33 +500,55 @@ class AuthSessionCoordinatorTest {
 
         override fun onAppStart() {
             appStartCalls += 1
+            if (appStartFailures > 0) {
+                appStartFailures -= 1
+                throw IOException("simulated app-start hook failure")
+            }
         }
 
         override fun onSignedIn() {
             signedInCalls += 1
+            if (signedInFailures > 0) {
+                signedInFailures -= 1
+                throw IOException("simulated signed-in hook failure")
+            }
             enqueueCalls += 1
             events += "signedIn"
         }
 
         override fun onSignedOut(): SyncCancellation = SyncCancellation {
             signedOutCalls += 1
+            if (signedOutFailures > 0) {
+                signedOutFailures -= 1
+                throw IOException("simulated signed-out hook failure")
+            }
             events += "signedOut"
         }
     }
 
     private class RecordingLastSignedInUserStore(
         var lastUserId: String? = null,
+        private var readFailuresRemaining: Int = 0,
+        private var writeFailuresRemaining: Int = 0,
     ) : LastSignedInUserStore {
         var readCalls: Int = 0
         var writeCalls: Int = 0
 
         override suspend fun lastSignedInUserId(): String? {
             readCalls += 1
+            if (readFailuresRemaining > 0) {
+                readFailuresRemaining -= 1
+                throw IOException("simulated last signed-in user read failure")
+            }
             return lastUserId
         }
 
         override suspend fun setLastSignedInUserId(userId: String) {
             writeCalls += 1
+            if (writeFailuresRemaining > 0) {
+                writeFailuresRemaining -= 1
+                throw IOException("simulated last signed-in user write failure")
+            }
             lastUserId = userId
         }
     }
