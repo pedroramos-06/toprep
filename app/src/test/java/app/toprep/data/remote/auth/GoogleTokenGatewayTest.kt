@@ -34,7 +34,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.security.MessageDigest
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
@@ -90,22 +89,26 @@ class GoogleTokenGatewayTest {
     @Test
     fun generatesFreshRawNoncePerAttemptAndSendsItsSha256DigestToGoogle(): Unit = runBlocking {
         val requests = mutableListOf<GetCredentialRequest>()
+        val rawNonces = listOf(TEST_RAW_NONCE, TEST_RAW_NONCE_2).iterator()
         val gateway =
             CredentialManagerGoogleTokenGateway(
                 requestCredential = { _, request ->
                     requests += request
                     GetCredentialResponse(customGoogleTokenCredential(TEST_ID_TOKEN))
                 },
+                rawNonceGenerator = { rawNonces.next() },
             )
 
         val first = gateway.getIdToken("server-client-id", activityContext) as GoogleTokenResult.Success
         val second = gateway.getIdToken("server-client-id", activityContext) as GoogleTokenResult.Success
 
+        assertThat(first.token.rawNonce).isEqualTo(TEST_RAW_NONCE)
+        assertThat(second.token.rawNonce).isEqualTo(TEST_RAW_NONCE_2)
         assertThat(first.token.rawNonce).isNotEqualTo(second.token.rawNonce)
         val firstOption = requests[0].credentialOptions.single() as GetGoogleIdOption
         val secondOption = requests[1].credentialOptions.single() as GetGoogleIdOption
-        assertThat(firstOption.nonce).isEqualTo(sha256Hex(first.token.rawNonce))
-        assertThat(secondOption.nonce).isEqualTo(sha256Hex(second.token.rawNonce))
+        assertThat(firstOption.nonce).isEqualTo(TEST_RAW_NONCE_SHA256)
+        assertThat(secondOption.nonce).isEqualTo(TEST_RAW_NONCE_2_SHA256)
         assertThat(firstOption.nonce).isNotEqualTo(first.token.rawNonce)
         assertThat(secondOption.nonce).isNotEqualTo(second.token.rawNonce)
     }
@@ -391,17 +394,13 @@ class GoogleTokenGatewayTest {
         googleTokenCredential(idToken).data,
     )
 
-    private fun sha256Hex(value: String): String = MessageDigest
-        .getInstance("SHA-256")
-        .digest(value.toByteArray(Charsets.UTF_8))
-        .joinToString(separator = "") { byte ->
-            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
-        }
-
     private companion object {
         const val TEST_ID_TOKEN = "test-google-id-token-value"
         const val TEST_RAW_NONCE = "test-raw-nonce"
         const val TEST_RAW_NONCE_SHA256 =
             "8c3e0ad9731a649be51afa37753e4db2ab367707b3f92e183cce77e688b7722e"
+        const val TEST_RAW_NONCE_2 = "test-raw-nonce-2"
+        const val TEST_RAW_NONCE_2_SHA256 =
+            "f8e443ce0c03a6e265d32bf75ff83bf86c2503c9e4faf7253793c5f740a8216a"
     }
 }
