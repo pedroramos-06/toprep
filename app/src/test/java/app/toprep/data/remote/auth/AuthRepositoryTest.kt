@@ -499,6 +499,59 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun failedSettingsResetRetriesOnLaterSignedOutInitialization(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+
+        repository.signOut()
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+
+        dataStore.failWrites = false
+        val restartedBackend = FakeAuthSessionBackend()
+        val restartedRepository = createRepository(backend = restartedBackend, settings = settings)
+        restartedBackend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+        restartedRepository.signInWithGoogle(activityContext)
+        assertThat(restartedRepository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = true),
+        )
+    }
+
+    @Test
+    fun failedSettingsResetRetriesOnNextSignOut(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+
+        repository.signOut()
+
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+
+        dataStore.failWrites = false
+        repository.signOut()
+
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+    }
+
+    @Test
     fun serverRejectedRefreshClearsOnboardingAndRepStyle(): Unit = runTest(UnconfinedTestDispatcher()) {
         val settings = SettingsRepository(InMemoryPreferencesDataStore())
         settings.setDefaultRepStyle(RepStyle.ENDURANCE)

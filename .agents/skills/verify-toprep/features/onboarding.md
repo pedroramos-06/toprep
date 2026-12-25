@@ -18,7 +18,11 @@ users skip onboarding, including after restart or offline launch.
 - `onboarding-skip` sends returning signed-in users straight to the shell without
   showing onboarding, across restarts and offline launches.
 - `onboarding-reset` clears the onboarding flag and rep style on sign-out, so the
-  next sign-in on the same device shows onboarding again (Option A).
+  next sign-in on the same device shows onboarding again (Option A). If that local
+  reset write fails, sign-out/session expiry still completes and the repository
+  retries the reset on the next signed-out initialization or sign-out; until a
+  retry succeeds the reset is degraded (an immediate re-sign-in may skip
+  onboarding).
 
 ## How to get to it (user POV)
 
@@ -90,6 +94,9 @@ Preconditions:
   style and onboarding flag together. `Continue` disables the choice rows while
   saving and shows the button loading indicator until the auth gate swaps to the
   shell.
+- A transient DataStore write failure during sign-out leaves the onboarding reset
+  degraded (`onboarding_completed` still true) until the next signed-out
+  initialization or sign-out retries it successfully.
 - The heading, ranges, weight-unit copy, and button label come from
   `app/src/main/res/values/strings.xml`; a copy change must update this file and
   the commands above together.

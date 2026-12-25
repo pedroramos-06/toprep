@@ -116,6 +116,7 @@ class SupabaseAuthRepository(
         signOutMutex.withLock {
             if (authState.value !is AuthState.SignedIn) {
                 authSessionBackend.stopAutoRefresh()
+                resetUserSettingsSafely()
                 return@withLock
             }
             explicitSignOutInProgress.set(true)
@@ -150,6 +151,8 @@ class SupabaseAuthRepository(
                 authSessionBackend.stopAutoRefresh()
                 if (serverRejectedSignOut) {
                     noticeChannel.trySend(AuthNotice.SessionExpired)
+                    resetUserSettingsSafely()
+                } else if (!consumedExplicitSignOut) {
                     resetUserSettingsSafely()
                 }
             }
