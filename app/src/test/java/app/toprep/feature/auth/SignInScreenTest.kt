@@ -24,8 +24,8 @@ import app.toprep.data.remote.auth.AuthNotice
 import app.toprep.data.remote.auth.IdentityConfig
 import app.toprep.data.remote.auth.SignInError
 import app.toprep.data.remote.auth.SignInResult
+import app.toprep.testing.AuthUiSourceGuard
 import app.toprep.testing.FakeAuthRepository
-import app.toprep.testing.RepoRoot
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CompletableDeferred
@@ -191,10 +191,7 @@ class SignInScreenTest {
 
     @Test
     fun signInScreenSourceUsesStringResourcesAndDesignTokens() {
-        val source =
-            RepoRoot
-                .file("app/src/main/java/app/toprep/feature/auth/SignInScreen.kt")
-                .readText()
+        val source = AuthUiSourceGuard.sanitizedAuthUiSource()
 
         assertWithMessage("raw color or dimension literals")
             .that(RAW_TOKEN_LITERAL.findAll(source).map { match -> match.value }.toList())
@@ -291,7 +288,7 @@ class SignInScreenTest {
 
     private companion object {
         val RAW_TOKEN_LITERAL = Regex("""Color\(0x|\b\d+(\.\d+)?\.(dp|sp)\b""")
-        val HARD_CODED_TEXT_LITERAL = Regex("(?:text|message)\\s*=\\s*\"[^\"]*\"")
+        val HARD_CODED_TEXT_LITERAL = Regex("\"(?:\\\\.|[^\"\\\\])*\"")
         val TEST_IDENTITY_CONFIG =
             IdentityConfig(
                 googleServerClientId = "server-client-id",
