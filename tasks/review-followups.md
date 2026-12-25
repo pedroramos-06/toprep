@@ -409,3 +409,7 @@
   - **Decision:** Do — Document the GoogleTokenError variants in the spec snippet/link so implementers do not invent error cases.
 - **N8 [Optional] [class: other: diagnostics]** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt:20-26` — when the fixture exits non-zero, assertions report only the exit code; attach the captured merged output (e.g. `assertWithMessage(output)`) so a failing fixture prints which case failed. On timeout `destroyForcibly()` is followed by reading the stream without reaping the process; calling `waitFor()` after `destroyForcibly()` would avoid a lingering process if the kill is delayed. Suggested fix: include output in failure message and reap the process after forced destroy.
   - **Decision:** Do — Include captured fixture output in failure messages and reap the process after forced destroy.
+
+## Checkpoint 31 follow-up 2 (bee414b)
+
+- **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:67` — the rejection regex matches broad tokens such as `invalid` anywhere in the Disposition text, so a resolved entry worded like "Disposition: fixed in `abc1234` — invalid input now rejected" would be treated as a rejection and skip fix-commit/regression-test validation. Suggested fix: require rejection wording near the start of the disposition (or narrow to explicit rejection forms like "rejected", "declined", "not a finding") and add a fixture case with a resolved disposition containing the word "invalid".
