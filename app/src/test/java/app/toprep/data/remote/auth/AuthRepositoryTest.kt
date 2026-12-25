@@ -487,9 +487,12 @@ class AuthRepositoryTest {
             }
 
             val signOutJob = launch(Dispatchers.Default) { repository.signOut() }
-            withTimeout(5_000) { stopEntered.await() }
-            withTimeout(5_000) { signOutJob.join() }
-            releaseStop.complete(Unit)
+            try {
+                withTimeout(5_000) { stopEntered.await() }
+                withTimeout(5_000) { signOutJob.join() }
+            } finally {
+                releaseStop.complete(Unit)
+            }
 
             assertThat(withTimeoutOrNull(200) { repository.notices.first() }).isNull()
             assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
