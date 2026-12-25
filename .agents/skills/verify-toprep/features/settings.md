@@ -1,8 +1,9 @@
 # Settings
 
 Settings lets a user choose the default rep style (Strength, Hypertrophy, or
-Endurance), shows the fixed kg weight unit as read-only, and persists the
-chosen default rep style across process death and cold restart.
+Endurance), shows the fixed kg weight unit as read-only, persists the chosen
+default rep style across process death and cold restart, and hosts the `Sign out`
+action covered in [sign-out](./sign-out.md).
 
 ## Sub-features
 

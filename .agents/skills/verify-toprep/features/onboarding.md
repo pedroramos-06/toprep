@@ -74,10 +74,11 @@ Preconditions:
   navigation. Run `$V assert-no-text "Choose your rep style"`; onboarding does
   not return. This is the skip path; do not substitute the debug `--signed-in`
   shell for it when real sign-in is available.
-- **Option A after sign-out.** Sign out from Settings once the sign-out UI lands
-  (Task #45), then sign in again with Google. Onboarding shows again because the
-  flag and style were cleared while `deviceId` remained. Before #45 there is no
-  in-app sign-out entry point; the reset is covered by the unit/DataStore tests.
+- **Option A after sign-out.** In the signed-in shell open Settings, tap
+  `Sign out`, and confirm the dialog (see [sign-out](./sign-out.md)); then sign in
+  again with Google. Onboarding shows again because the flag and style were
+  cleared while `deviceId` remained. Real sign-in is required for the full loop;
+  the Option A reset is also covered by the unit/DataStore tests.
 
 ## Gotchas
 

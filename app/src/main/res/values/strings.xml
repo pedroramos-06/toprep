@@ -4,6 +4,7 @@
     <string name="navigate_back">Back</string>
     <string name="action_loading">Loading</string>
     <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
     <string name="state_loading">Loading content</string>
     <string name="status_selected">Selected</string>
     <string name="offline_banner_message">Offline — changes will sync when you\'re back online</string>
@@ -25,6 +26,10 @@
     <string name="settings_weight_unit_value">kg</string>
     <string name="settings_weight_unit_supporting">TopRep uses kilograms for every weight.</string>
     <string name="settings_load_error">Couldn\'t load your settings.</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_sign_out_title">Sign out?</string>
+    <string name="settings_sign_out_dialog_body">You\'ll return to the sign-in screen. Local data on this device will be cleared.</string>
+    <string name="settings_sign_out_error">Couldn\'t sign out. Try again.</string>
     <string name="rep_style_strength">Strength</string>
     <string name="rep_style_hypertrophy">Hypertrophy</string>
     <string name="rep_style_endurance">Endurance</string>

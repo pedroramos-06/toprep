@@ -374,3 +374,165 @@ Decisions:
   loading) and a source guard for string resources/design tokens; device
   screenshot could not be captured because the OAuth prerequisite is missing
   (gap above).
+
+## Task #45 sign-out run
+
+Recorded on 2026-12-25 for Task #45 (`Add Settings sign-out with confirmation
+dialog`) on branch `feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `1815d67d4113772970cd7d38573133aae31c5ebbe9db56155263717e7776964b` |
+
+The device was dozing on the secure keyguard for the first attempt
+(`launch --signed-in` timed out while the notification shade/keyguard held
+focus). After waking and dismissing the keyguard, the run below completed
+cleanly.
+
+### Commands and results
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+Settings entry and dialog/cancel path through the debug signed-in shell (dialog
+evidence only; not auth proof):
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity
+$V cleanup
+$V launch --signed-in
+$V wait-text "Routines are coming soon" "Settings"
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Weight unit" "Sign out"
+$V screenshot "$E/task45-settings-with-sign-out.png"
+$V dump "$E/task45-settings-with-sign-out.xml"
+$V tap-text "Default rep style"
+$V wait-text "Strength" "Endurance"
+$V tap-text "Strength"
+$V wait-text "Default rep style" "Strength"
+$V assert-no-text "Hypertrophy"
+$V datastore "$E/task45-datastore-before-dialog"
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "You'll return to the sign-in screen. Local data on this device will be cleared." "Cancel"
+$V screenshot "$E/task45-sign-out-dialog.png"
+$V dump "$E/task45-sign-out-dialog.xml"
+$V tap-text "Cancel"
+$V wait-text "Default rep style" "Strength" "Sign out"
+$V assert-no-text "Sign out?"
+$V datastore "$E/task45-datastore-after-cancel"
+$V screenshot "$E/task45-settings-after-cancel.png"
+$V dump "$E/task45-settings-after-cancel.xml"
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] visible: Routines are coming soon Settings
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Weight unit Sign out
+[verify-toprep] tapped 'Default rep style' at 211,329
+[verify-toprep] visible: Strength Endurance
+[verify-toprep] tapped 'Strength' at 119,603
+[verify-toprep] visible: Default rep style Strength
+[verify-toprep] absent as expected: Hypertrophy
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task45-datastore-before-dialog.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] tapped 'Sign out' at 540,844
+[verify-toprep] visible: Sign out? You'll return to the sign-in screen. Local data on this device will be cleared. Cancel
+[verify-toprep] tapped 'Cancel' at 580,1328
+[verify-toprep] visible: Default rep style Strength Sign out
+[verify-toprep] absent as expected: Sign out?
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task45-datastore-after-cancel.preferences_pb
+default_rep_style
+STRENGTH
+```
+
+Confirm path through the debug signed-in shell (clears local data; the debug
+override keeps the shell visible):
+
+```bash
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "Cancel"
+$V tap-text "Sign out"
+$V wait-text 10 "Default rep style" "Hypertrophy"
+$V assert-no-text "Strength"
+$V datastore "$E/task45-datastore-after-confirm"
+adb -s RX8X901H63M shell run-as app.toprep ls -l files/datastore
+$V screenshot "$E/task45-after-confirm-debug-shell.png"
+$V dump "$E/task45-after-confirm-debug-shell.xml"
+$V cleanup
+```
+
+```text
+[verify-toprep] tapped 'Sign out' at 540,844
+[verify-toprep] visible: Sign out? Cancel
+[verify-toprep] tapped 'Sign out' at 812,1328
+[verify-toprep] visible: Default rep style Hypertrophy
+[verify-toprep] absent as expected: Strength
+verify-toprep: settings DataStore is empty; open the Settings screen first
+total 0
+-rw------- 1 u0_a457 u0_a457 0 2026-12-25 17:45 toprep_settings.preferences_pb
+[verify-toprep] screenshot saved: verification/evidence/identity/task45-after-confirm-debug-shell.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task45-after-confirm-debug-shell.xml
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+```
+
+The dialog dump contains only `Sign out?`, the body copy, `Cancel`, and
+`Sign out` (separate dialog window). After confirming, the Settings rep style
+returned to `Hypertrophy`, `STRENGTH` disappeared, and the settings DataStore
+file was present at 0 bytes (all keys cleared); `verify.sh datastore` therefore
+exits with `settings DataStore is empty`, the expected cleared state.
+
+### Live sign-out gap
+
+Local `.env`/`local.properties` still lack `GOOGLE_SERVER_CLIENT_ID`,
+`PRIVACY_POLICY_URL`, and `TERMS_URL`, so no real signed-in session is available
+on the device. The debug `--signed-in` override forces the signed-in shell even
+after confirm, so the real return-to-sign-in transition and real offline sign-out
+confirmation were **not** verified live in this run. The live run verified the
+Settings Sign out entry, M3 dialog copy/buttons, Cancel leaving DataStore
+unchanged, and confirming clearing the local settings/rep style. The full flow
+(including `deviceId` preservation, sync cancellation, and offline session clear
+through `SupabaseAuthRepository`) is covered by Robolectric/Compose tests:
+
+```bash
+./gradlew test spotlessCheck
+./gradlew :app:testDebugUnitTest --tests 'app.toprep.feature.settings.*' --tests 'app.toprep.feature.auth.SignInScreenTest' --tests 'app.toprep.MainActivityTest'
+```
+
+```text
+BUILD SUCCESSFUL
+```
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map updated for sign-out; live coverage partially
+blocked by the OAuth prerequisite above).
+
+- Source pass: reviewed `SettingsScreen`, `SettingsViewModel`, `LocalDataCleaner`,
+  `SupabaseAuthRepository`, `AuthGate`, and `SignedInShell` against the map.
+- Map changes: added `features/sign-out.md`; indexed it in `features/README.md`;
+  updated `features/onboarding.md` to point Option A after sign-out at the new
+  dialog; updated `features/settings.md` to reference the Sign out feature.
+- Harness: no `verify.sh` change needed; the dialog/cancel/confirm steps use the
+  existing `tap-text`, `wait-text`, `assert-no-text`, `datastore`, screenshot, and
+  dump commands.
+- Live pass: Sign out entry, dialog render, and Cancel verified live; confirm
+  partially verified (local clear only; real return-to-sign-in and offline
+  real-session paths `verified-unreachable` due to missing OAuth config, recorded
+  above and owned by Task #50's real sign-in journey).

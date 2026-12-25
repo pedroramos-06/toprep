@@ -83,3 +83,5 @@ handles, required state, commands, and observable proof.
   destinations, their placeholders or content, and Back returning to Routines.
 - [Settings](./settings.md) covers the default rep style selector, the fixed kg
   weight unit, and persistence across process death and restart.
+- [Sign out](./sign-out.md) covers the Settings `Sign out` action, confirmation
+  dialog, cancel/confirm behavior, local data clearing, and offline sign-out.

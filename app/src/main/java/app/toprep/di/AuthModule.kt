@@ -6,6 +6,7 @@ import app.toprep.data.local.CoilMemoryCacheCleaner
 import app.toprep.data.local.InMemoryCacheCleaner
 import app.toprep.data.local.LocalDataCleaner
 import app.toprep.data.local.TopRepDatabaseProvider
+import app.toprep.data.local.UserDataCleaner
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.auth.AuthRepository
 import app.toprep.data.remote.auth.AuthSessionBackend
@@ -63,6 +64,10 @@ object AuthModule {
         syncTriggers = syncTriggers,
         cacheCleaners = listOf(cacheCleaner),
     )
+
+    @Provides
+    @Singleton
+    fun provideUserDataCleaner(localDataCleaner: LocalDataCleaner): UserDataCleaner = localDataCleaner
 
     @Provides
     @Singleton
