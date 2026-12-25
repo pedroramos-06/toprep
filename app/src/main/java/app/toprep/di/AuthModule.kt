@@ -1,6 +1,7 @@
 package app.toprep.di
 
 import android.content.Context
+import app.toprep.core.auth.AuthSessionCoordinator
 import app.toprep.data.local.CoilMemoryCacheCleaner
 import app.toprep.data.local.InMemoryCacheCleaner
 import app.toprep.data.local.LocalDataCleaner
@@ -61,6 +62,19 @@ object AuthModule {
         settingsRepository = settingsRepository,
         syncTriggers = syncTriggers,
         cacheCleaners = listOf(cacheCleaner),
+    )
+
+    @Provides
+    @Singleton
+    fun provideAuthSessionCoordinator(
+        authRepository: AuthRepository,
+        syncTriggers: SyncTriggers,
+        localDataCleaner: LocalDataCleaner,
+    ): AuthSessionCoordinator = AuthSessionCoordinator(
+        sourceAuthState = authRepository.authState,
+        syncTriggers = syncTriggers,
+        localDataCleaner = localDataCleaner,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 
     @Provides

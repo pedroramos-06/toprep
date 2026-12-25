@@ -1,17 +1,31 @@
 package app.toprep.data.sync
 
 /**
- * Lifecycle hooks identity and app startup call to drive sync.
+ * Sync lifecycle hooks the auth session coordinator calls.
  *
- * Sign-in and app start enqueue the debounced unique job; sign-out cancels pending work so a
- * previous account's queued sync cannot run after the session ends.
+ * Sign-in enqueues the debounced unique job; sign-out cancels pending work so a previous account's
+ * queued sync cannot run after the session ends.
  */
+interface SyncTrigger {
+    /**
+     * App-start hook. Sync is only enqueued when a session was restored; a signed-out start must
+     * not enqueue background work.
+     */
+    fun onAppStart(isSignedIn: Boolean)
+
+    fun onSignedIn()
+
+    fun onSignedOut()
+}
+
 class SyncTriggers(
     private val scheduler: SyncScheduler,
-) {
-    fun onAppStart(): Unit = scheduler.enqueueDebouncedSync()
+) : SyncTrigger {
+    override fun onAppStart(isSignedIn: Boolean) {
+        if (isSignedIn) scheduler.enqueueDebouncedSync()
+    }
 
-    fun onSignedIn(): Unit = scheduler.enqueueDebouncedSync()
+    override fun onSignedIn(): Unit = scheduler.enqueueDebouncedSync()
 
-    fun onSignedOut(): Unit = scheduler.cancelPendingSync()
+    override fun onSignedOut(): Unit = scheduler.cancelPendingSync()
 }

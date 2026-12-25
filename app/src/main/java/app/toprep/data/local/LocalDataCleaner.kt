@@ -3,7 +3,7 @@ package app.toprep.data.local
 import android.content.Context
 import androidx.room.withTransaction
 import app.toprep.data.settings.SettingsRepository
-import app.toprep.data.sync.SyncTriggers
+import app.toprep.data.sync.SyncTrigger
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 
@@ -30,6 +30,14 @@ class CoilMemoryCacheCleaner(
 }
 
 /**
+ * Clears user-scoped local state when the signed-in user changes, signs out, or deletes the
+ * account.
+ */
+interface UserDataCleaner {
+    suspend fun clear()
+}
+
+/**
  * Clears all user-scoped local state on sign-out, account deletion, or user change.
  *
  * Order matters: pending sync work is cancelled first so no worker writes into Room while it is
@@ -41,10 +49,10 @@ class CoilMemoryCacheCleaner(
 class LocalDataCleaner(
     private val databaseProvider: TopRepDatabaseProvider,
     private val settingsRepository: SettingsRepository,
-    private val syncTriggers: SyncTriggers,
+    private val syncTriggers: SyncTrigger,
     private val cacheCleaners: List<InMemoryCacheCleaner>,
-) {
-    suspend fun clear() {
+) : UserDataCleaner {
+    override suspend fun clear() {
         syncTriggers.onSignedOut()
         databaseProvider.withDatabase { database ->
             database.withTransaction {
