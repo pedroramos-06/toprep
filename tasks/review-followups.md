@@ -489,3 +489,7 @@
   - **Decision:** Do — Guard the pending-reset marker read with IOException handling and add a throwing-data fixture so the status collector cannot be cancelled; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** 35ec436
+
+## Task 42 (a163b3f)
+
+- **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt:113-166` — the reset/reopen integration test uses an in-memory Room builder, where a new instance is automatically empty and does not exercise the production `Room.databaseBuilder(context, ..., "toprep.db")` file-backed reopen path. Suggested fix: add a file-backed reset/reopen test (populate, reset, verify reopened instance works) or cover the protected path in the Task #43 `LocalDataCleaner` test.
