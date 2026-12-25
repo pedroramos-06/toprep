@@ -529,3 +529,7 @@
 
 - **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:106-119` — a one-off `onSignedIn()` failure is retried only on the next distinct `SignedIn` emission; the parent `AuthRepository.authState` is a `StateFlow` fed by `distinctUntilChanged()`, so an identical `SignedIn` is conflated and an unchanged returning-user session can stay without sync until sign-out/restart. The new test forces a distinct emission by flipping `isNewUser`. Suggested fix: log/surface the failure or retry the enqueue independently of a new auth emission.
   - **Decision:** Do — Retry/handle a failed signed-in sync enqueue independently of a new distinct auth emission (invalidated on sign-out), with a regression test; correctness class enforced by scripts/check-review-blocking.mjs.
+
+## Checkpoint 33 follow-up 3 (a1fc6be)
+
+- **N1 [Nit] [class: doc-drift]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:23` — the KDoc says "a failed enqueue retries with bounded backoff", but the implementation uses a constant delay (`ENQUEUE_RETRY_DELAY_MILLIS = 1_000L`), not an increasing backoff. Suggested fix: word it "with bounded retries" or implement actual backoff; no behavior change needed.
