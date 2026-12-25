@@ -486,4 +486,5 @@
 ## Checkpoint 32 follow-up 2 (dd21209)
 
 - **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:173-177` — `retryPendingUserSettingsReset()` calls `settingsRepository.userSettingsResetPending()` without the `IOException` guard its sibling `clearPendingUserSettingsResetSafely()` uses (`:199-209`). An `IOException` from `dataStore.data` here would escape `handleBackendStatus()` and cancel the `authSessionBackend.status` collector launched in `init` (`:61-65`) inside `CoroutineScope(SupervisorJob() + Dispatchers.Default)` with no exception handler (`AuthModule.kt:48-53`). Suggested fix: wrap the read in `try/catch IOException` (treat as "no retry this round") to match the sibling, and add a fixture whose `data` flow throws `IOException`.
+  - **Decision:** Do — Guard the pending-reset marker read with IOException handling and add a throwing-data fixture so the status collector cannot be cancelled; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
