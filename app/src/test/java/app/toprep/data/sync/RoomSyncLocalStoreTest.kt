@@ -7,6 +7,7 @@ import app.toprep.data.local.CustomExerciseEntity
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
 import app.toprep.data.local.TopRepDatabase
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
@@ -48,7 +49,7 @@ class RoomSyncLocalStoreTest {
                     File(tempFolder.root, "sync-local-store-test.db").absolutePath,
                 ).allowMainThreadQueries()
                 .build()
-        store = RoomSyncLocalStore(database)
+        store = RoomSyncLocalStore(TopRepDatabaseProvider { database })
     }
 
     @After

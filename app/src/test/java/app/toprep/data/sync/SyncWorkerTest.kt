@@ -23,6 +23,7 @@ import app.toprep.data.local.CustomExerciseEntity
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
 import app.toprep.data.local.TopRepDatabase
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.data.remote.RemoteError
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.SupabaseConfig
@@ -337,7 +338,7 @@ class SyncWorkerTest {
             val monitor =
                 SyncStatusMonitor(
                     connectivityMonitor = ConnectivityMonitor { online },
-                    hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
+                    databaseProvider = TopRepDatabaseProvider { database },
                 )
             val initial =
                 withTimeout(5_000) {

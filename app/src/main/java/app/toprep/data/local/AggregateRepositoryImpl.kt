@@ -16,11 +16,11 @@ import java.time.Instant
 import java.util.UUID
 
 class AggregateRepositoryImpl(
-    private val database: TopRepDatabase,
+    private val databaseProvider: TopRepDatabaseProvider,
     private val deviceIdProvider: suspend () -> String,
     private val clock: Clock = Clock.systemUTC(),
 ) : AggregateRepository {
-    private val aggregates = AggregateEntityMapper(database)
+    private val aggregates = AggregateEntityMapper(databaseProvider)
 
     override fun observeActive(kind: AggregateKind): Flow<AggregateResult<List<AggregateDocument>>> = flow {
         val documents: Flow<List<AggregateDocument>> = aggregates.observeActive(kind)
@@ -84,7 +84,7 @@ class AggregateRepositoryImpl(
         return runStorage {
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
-            database.withTransaction<AggregateResult<AggregateDocument>> {
+            databaseProvider.database().withTransaction<AggregateResult<AggregateDocument>> {
                 val existing = aggregates.documentIncludingDeleted(kind, id)
                 when {
                     existing == null -> {
@@ -120,7 +120,7 @@ class AggregateRepositoryImpl(
         return runStorage {
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
-            database.withTransaction<AggregateResult<AggregateDocument>> {
+            databaseProvider.database().withTransaction<AggregateResult<AggregateDocument>> {
                 val existing = aggregates.documentIncludingDeleted(kind, id)
                 when {
                     existing == null -> {

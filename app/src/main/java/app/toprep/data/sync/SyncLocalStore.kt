@@ -2,7 +2,7 @@ package app.toprep.data.sync
 
 import androidx.room.withTransaction
 import app.toprep.data.local.AggregateEntityMapper
-import app.toprep.data.local.TopRepDatabase
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
@@ -63,9 +63,9 @@ interface SyncLocalStore {
 }
 
 class RoomSyncLocalStore(
-    private val database: TopRepDatabase,
+    private val databaseProvider: TopRepDatabaseProvider,
 ) : SyncLocalStore {
-    private val aggregates = AggregateEntityMapper(database)
+    private val aggregates = AggregateEntityMapper(databaseProvider)
 
     override suspend fun allLocalRecords(): List<LocalRecord> = aggregates.allLocalRecords()
 
@@ -83,7 +83,7 @@ class RoomSyncLocalStore(
         kind: AggregateKind,
         id: String,
         decide: suspend (LocalRecord?) -> LocalMutation,
-    ): LocalMutation = database.withTransaction<LocalMutation> {
+    ): LocalMutation = databaseProvider.database().withTransaction<LocalMutation> {
         val current = aggregates.localRecord(kind, id)
         when (val mutation = decide(current)) {
             LocalMutation.None, is LocalMutation.PushAgain -> {
