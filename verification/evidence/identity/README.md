@@ -548,9 +548,9 @@ Recorded on 2026-12-25 (run started `2026-12-25T21:28:08Z`) for Task #46
 | Project | `devleqglmwmucuyoomfj` (linked `TopRep`, production) |
 | Function | `delete-account`, version `1`, status `ACTIVE`, `verify_jwt = true` |
 | Deployment | `supabase functions deploy delete-account --use-api --yes` (Docker absent; server-side bundling) |
-| Secret | `SERVICE_ROLE_KEY` set from a mode-600 temp env file; value not committed; the legacy key value was exposed once in local CLI tool output during discovery and is redacted here; rotation is recommended/pending user approval (see Credential exposure disclosure below); `supabase secrets list --output json` names only `SERVICE_ROLE_KEY` |
+| Secret | `SERVICE_ROLE_KEY` initially set to the legacy key, exposed once in local CLI tool output during discovery; rotated on 2026-12-25 (`fix(review)` iteration) to the project's new default secret key (`sb_secret_...`, value redacted); legacy `anon`/`service_role` API keys disabled and legacy HS256 JWT signing key revoked; old key now rejected with `401`; temp files removed (see Credential exposure and Key rotation completion below) |
 | Migration | `20261225000001_service_role_aggregate_grants.sql`; remote migration list matches local through `20261225000001` |
-| Code commits | `fbe58e0` (function), `753a6ca` (service-role grant), this evidence commit |
+| Code commits | `fbe58e0` (function), `753a6ca` (service-role grant), `1f06bdd` (initial evidence), `91e0275` (exposure correction), this rotation evidence commit |
 
 ### Deployment and migration results
 
@@ -701,27 +701,98 @@ The same `service_role` entry from that command was captured silently into
 live production admin credential configured on the function. The value is
 redacted from this evidence and was not committed to the repository.
 
-Rotation/regeneration of the legacy `service_role` key is a production
-credential change and requires explicit user approval. It has **not** been
-rotated and is recorded as recommended/pending user approval. If rotated,
-update `SERVICE_ROLE_KEY` with `supabase secrets set` and re-run the hosted
-integration verification above.
+Resolution: on 2026-12-25 the user approved rotation. The exposed legacy key
+has been retired — legacy `anon`/`service_role` API keys were disabled, the
+legacy HS256 JWT signing key was revoked, and `SERVICE_ROLE_KEY` was updated to
+the project's existing new `default` secret key (`sb_secret_...`, value
+redacted). The retired key now returns `401` on REST and Admin probes; see
+[Key rotation completion](#key-rotation-completion-2026-12-25) below.
 
 Temp-file cleanup: temporary credential/output files
 `/tmp/opencode/task46-verify/service.env`, `api-keys.json`, and `api-keys.err`
 (plus `secrets-set.out` and `secrets-list.json`) were deleted immediately after
-use. The remaining
-non-secret verification script, result file, and `__pycache__` were later
-deleted along with the directory; the exact check:
+use. The remaining non-secret verification script, result file, and
+`__pycache__` were later deleted along with the directory. The rotation step
+also used a mode-600 `/tmp/opencode/task46-rotate/service.env` (deleted
+immediately after `supabase secrets set`), a `secrets-set.out`/`secrets-list`
+JSON (deleted immediately), and a non-secret verification script/result under
+`/tmp/opencode/task46-rotate` (removed after the run). Final checks:
 
 ```bash
 if [ -e /tmp/opencode/task46-verify ]; then echo present; else echo absent; fi
+if [ -e /tmp/opencode/task46-rotate ]; then echo present; else echo absent; fi
 find /tmp/opencode -maxdepth 2 -iname '*task46*' -print
 ```
 
 ```text
 absent
+absent
 ```
 
 `find` printed no matching paths. `npm run check:secrets` reported no leaks
-after this evidence correction.
+after this evidence update.
+
+### Key rotation completion (2026-12-25)
+
+Rotation was performed with the authenticated Supabase CLI/Management API
+session; the CLI personal access token and key values were read in memory and
+never printed. Deployment stayed at `delete-account` version `1` (`ACTIVE`); no
+redeploy was needed because the function reads `SERVICE_ROLE_KEY` at runtime.
+
+Aggregate table migration and previous function evidence remain valid. The
+legacy key exposure is now remediated:
+
+1. **Updated the function secret** to the project's `default` new secret key
+   (`sb_secret_...`; value redacted). `supabase secrets set --env-file
+   /tmp/opencode/task46-rotate/service.env --yes` returned `Set 1 secret`, and
+   `supabase secrets list --output json` showed `SERVICE_ROLE_KEY` present. The
+   temp env file and command outputs were deleted immediately; no secret was
+   printed or committed.
+2. **Disabled legacy API keys** through the Management API:
+   - `GET /v1/projects/devleqglmwmucuyoomfj/api-keys/legacy` → `200`, `enabled=True`
+   - `PUT /v1/projects/devleqglmwmucuyoomfj/api-keys/legacy?enabled=false` → `200`, `enabled=False`
+   - `GET` after → `200`, `enabled=False`
+   - This deactivates both legacy `anon` and legacy `service_role` keys together
+     (Supabase couples them). The project's publishable key was unchanged and
+     remains active; the app already reads `SUPABASE_PUBLISHABLE_KEY` from local
+     `.env`/environment and `app/build.gradle.kts`, so no repo/config update was
+     required. Existing historical verification notes that mention the old anon
+     key are dated historical context, not active config.
+3. **Revoked the legacy HS256 JWT signing key** (so the leaked JWT is not
+   accepted even when paired with a publishable `apikey`):
+   - Signing keys before: HS256 status `previously_used`; ES256 status `in_use`
+   - `PATCH /v1/projects/devleqglmwmucuyoomfj/config/auth/signing-keys/a841492e-2eb4-4b7c-b412-4d579cd1ff2b`
+     with body `{"status":"revoked"}` → `200`; HS256 status `revoked`
+   - Signing keys after: HS256 status `revoked`; ES256 status `in_use`
+4. **Confirmed old key rejection** (REST/Admin probes, statuses only):
+   - old legacy `service_role` key as `apikey` + `Authorization` → REST `401`, Admin `401`
+   - old legacy `service_role` JWT with publishable `apikey` → REST `401`, Admin `401`
+   - old legacy `anon` key → REST `401`
+   - new default secret key sent on `apikey` only → REST `200`, Admin `404`
+     (authenticated; probe id does not exist), Storage `200`
+5. **Re-ran hosted verification with the new secret key and retired legacy
+   key** (same test design, new ephemeral users):
+
+```text
+verification run started: 2026-12-25T21:49:30+00:00
+project: devleqglmwmucuyoomfj (linked TopRep); service key source: new default secret key (apikey header)
+created test users: target=91d1e041-b2b2-4129-ac4c-0762b435c20f control=5b35f494-6763-41b4-88f8-735a223da600
+seeded rows: target=1 per table, control=1 per table
+uploaded storage objects: target=102 (101 nested + 1 root), control=1
+precheck: target rows=3 storage=102 auth=200; control rows=3 storage=1 auth=200
+missing JWT: status=401 body={"code":"UNAUTHORIZED_NO_AUTH_HEADER","message":"Missing authorization header"}
+missing JWT zero-deletion check: target intact, control intact
+invalid JWT: status=401 body={"code":"UNAUTHORIZED_INVALID_JWT_FORMAT","message":"Invalid JWT"}
+invalid JWT zero-deletion check: target intact, control intact
+valid target JWT: status=200 body={"status":"deleted"}
+postcheck: target rows=0 storage=0 auth=404 (present before); control rows=3 storage=1 auth=200
+hosted deletion verification: PASS
+cleanup complete: yes
+```
+
+The re-run confirmed the deployed function reads the updated secret: target
+rows (`0` across all three tables), storage (`0` from `102`, including
+pagination/batch split), and auth user (`404`) were deleted; control data
+remained (`3` rows, `1` storage object, auth `200`); missing/invalid JWTs
+returned `401` with zero deletions. Cleanup removed both test users and their
+data (`remaining_task46_users = 0`).
