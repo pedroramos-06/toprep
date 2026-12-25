@@ -75,7 +75,7 @@ Preconditions:
   not. All error copy and mapping are covered by unit and Compose tests.
 - Exact copy comes from `app/src/main/res/values/strings.xml`; update this map
   when the sign-in strings change.
-- Current identity gate evidence: `verification/evidence/identity/sign-in-01-launch.{png,xml}`
-  and `sign-in-02-config-error.{png,xml}` from the 2026-12-25 SM-A155M
-  (Android 16/API 36) run recorded in
-  `verification/evidence/identity/README.md`.
+- Identity gate evidence and current run notes live in
+  `verification/evidence/identity/README.md` (device-locked run recorded on
+  2026-12-25; capture the launch and configuration-error artifacts above once
+  the phone is unlocked).
