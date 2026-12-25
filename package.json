@@ -3,7 +3,7 @@
   "private": true,
   "description": "TopRep constraint checks (Kotlin/Android app lives under :app and :domain; no npm deps).",
   "scripts": {
-    "check:floor": "node scripts/floor-guard.mjs",
+    "check:floor": "node scripts/floor-guard.mjs && node scripts/floor-guard-fixture.mjs",
     "check:review-blocking": "node scripts/check-review-blocking.mjs && node scripts/check-review-blocking-fixture.mjs",
     "check:doc-keys": "node scripts/check-doc-keys.mjs && node scripts/check-doc-keys-fixture.mjs",
     "check:duplication": "node scripts/check-duplication.mjs && node scripts/check-duplication-fixture.mjs",
