@@ -493,3 +493,7 @@
 ## Task 42 (a163b3f)
 
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt:113-166` — the reset/reopen integration test uses an in-memory Room builder, where a new instance is automatically empty and does not exercise the production `Room.databaseBuilder(context, ..., "toprep.db")` file-backed reopen path. Suggested fix: add a file-backed reset/reopen test (populate, reset, verify reopened instance works) or cover the protected path in the Task #43 `LocalDataCleaner` test.
+
+## Task 43 (b42f88b)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:48` — `syncTriggers.onSignedOut()` → `SyncScheduler.cancelPendingSync()` discards the `Operation` returned by `WorkManager.cancelUniqueWork`, and cancellation is asynchronous; the KDoc claims "no worker writes into Room while it is being cleared", which is not guaranteed for an already-running `SyncWorker`. Suggested fix: await the cancel `Operation` before clearing or soften the KDoc to "cancellation is requested first"; a stricter epoch/user guard on sync writes belongs with #44.
