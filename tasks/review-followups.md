@@ -423,35 +423,54 @@
 - **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:67` — the rejection regex matches broad tokens such as `invalid` anywhere in the Disposition text, so a resolved entry worded like "Disposition: fixed in `abc1234` — invalid input now rejected" would be treated as a rejection and skip fix-commit/regression-test validation. Suggested fix: require rejection wording near the start of the disposition (or narrow to explicit rejection forms like "rejected", "declined", "not a finding") and add a fixture case with a resolved disposition containing the word "invalid".
   - **Decision:** Do — Narrow rejection matching to explicit disposition forms and add a regression fixture so resolved entries containing words like "invalid" are still validated.
   - **Applied:** 9c6bf7f
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 
 ## Task 39 (137ee67)
 
 - **N1 [Optional] [class: duplicated-logic]** `app/src/test/java/app/toprep/feature/auth/AuthViewModelTest.kt:166` and `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:262` — the two `FakeAuthRepository` classes are near-verbatim duplicates (same `authState`, `notices`, `signInContexts`, `onSignIn`, `signInWithGoogle`, `signOut`). Suggested fix: extract one fake under `app/src/test/java/app/toprep/testing/` (parameterizing the notice buffer size) so #40/#41 tests reuse it too.
   - **Decision:** Do — Extract one shared FakeAuthRepository under testing/ so #40/#41 tests reuse it; class enforced by scripts/check-duplication.mjs.
+  - **Applied:** 69bb3c3
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
 - **N2 [Optional] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/PolicyLinkOpener.kt:27` — `CustomTabsIntent.launchUrl(context, uri)` can throw `ActivityNotFoundException` on a device with no browser/Custom Tabs handler, crashing the screen on a Privacy Policy/Terms tap; only blank/non-HTTPS is guarded. Suggested fix: wrap the launch in `runCatching` (or check resolvability) and surface/handle failure gracefully.
   - **Decision:** Do — Guard CustomTabs launch failures with runCatching plus a unit test so Privacy/Terms taps cannot crash; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
+  - **Applied:** 69b9ca1
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/SignInScreen.kt:55` — `context.findActivity() ?: context` silently falls back to a non-Activity `Context`, although `AuthRepository.signInWithGoogle` documents that `activityContext` must be Activity-backed (`AuthRepository.kt:27`). Suggested fix: treat a missing Activity as a prevented/unavailable sign-in or an explicit error.
   - **Decision:** Do — Surface an explicit unavailable-sign-in error when no Activity context exists; small local fix covered by the same correctness regression-test enforcement.
+  - **Applied:** 4c7ed0b
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 - **N4 [Nit] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:296` — the hard-coded-copy guard only matches named `text = "..."`/`message = "..."` arguments and only scans `SignInScreen.kt`; a positional `Text("...")` or a hard-coded string in another new composable would slip through. Suggested fix: broaden the pattern (e.g. any `"..."` literal in non-import code) or lean on a lint rule.
   - **Decision:** Do — Broaden or replace the copy guard before #41/#49 add composables; test-gap class enforced by scripts/check-test-quality.mjs and check-coverage.mjs.
+  - **Applied:** 60dc3aa
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 
 ## Task 40 (7f50e1f)
 
 - **N1 [Optional] [class: other: api-contract]** `app/src/main/java/app/toprep/core/navigation/AuthGate.kt:32-37` — the `modifier` parameter only reaches the default `splashContent` and `signedOutContent`; a caller supplying custom `signedInContent` has `modifier` silently ignored for the signed-in branch (which is why `TopRepApp.kt:23-27` must re-pass the same modifier into `SignedInShell`). Suggested fix: either drop `modifier` from `AuthGate` (content lambdas own their modifiers) or wrap the selected branch in a shared `Box(modifier)` and remove the modifier forwarding from the default lambdas.
   - **Decision:** Do — Clean up AuthGate modifier ownership so custom signedInContent cannot silently ignore it before #41/#44 wiring.
+  - **Applied:** 549a857
 
 ## Task 41 (9c350c4)
 
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/OnboardingScreenTest.kt:197-210` — `onboardingScreenSourceUsesStringResourcesAndDesignTokens` scraps the source text with regexes; it guards the "no hard-coded copy / tokens" rule but can false-negative on literals assembled via variables/interpolation or copy added in `RepStyleResources.kt`/other onboarding files, and tests implementation text rather than behavior. Suggested fix: keep it as a tripwire but also assert the displayed texts come from resources via Compose semantics, and broaden or drop the regex so legitimate refactors don't break it.
   - **Decision:** Do — Pair semantic resource assertions with the guard and harden the regex together with Task 39 N4; test-gap class enforced by scripts/check-test-quality.mjs/check-coverage.mjs.
+  - **Applied:** be2e0dd
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 - **N2 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:169-176` — `resetUserSettingsSafely` swallows `IOException`, which is the right trade-off over crashing, but the failure is then forgotten: `ONBOARDING_COMPLETED` stays `true` on disk, so a single transient write failure makes the next sign-in skip onboarding (Option A not honoured until the next successful sign-out), and `AuthRepositoryTest.explicitSignOutCompletesWhenSettingsResetFails` (`:487-502`) now pins `isNewUser = false` for that path. Suggested fix: best-effort retry of the reset on a later signed-out initialization/next sign-out once writes succeed, or document the degraded state in the feature map (`features/onboarding.md` `onboarding-reset`).
   - **Decision:** Do — Record the degraded reset state in the onboarding feature map and add a best-effort retry when a signed-out init/next sign-out succeeds; covered by correctness regression-test enforcement.
+  - **Applied:** c4c9958
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/OnboardingViewModel.kt:49-61` — `onRouteEntered` reloads only when `Content.isCompleted`, so an uncompleted selection survives a session expiry mid-onboarding (`SignedOut` → sign-in again in the same Activity, possibly as a different user): the retained ViewModel shows the previous session's unpersisted style preselected while DataStore holds the reset default (`HYPERTROPHY`). Suggested fix: also reload when the route is re-entered after a `SignedOut` transition or key the ViewModel per signed-in user/session.
   - **Decision:** Do — Reload or re-key onboarding state after a SignedOut transition so a previous session's unpersisted style is not carried to another user; covered by correctness regression-test enforcement.
+  - **Applied:** f6a1b45
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 
 ## Checkpoint 32 follow-up (f6a1b45)
 
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:133-143` — `everyFailureStatusRendersItsMessageWithRetryAction` enumerates failure strings but omits the newly added `R.string.sign_in_error_unavailable`, so the "every failure status" list is no longer exhaustive. Suggested fix: add it to `messages` (the dedicated route test already renders it, so this is completeness only).
+  - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
 - **N2 [Optional] [class: other: guard-robustness]** `app/src/test/java/app/toprep/testing/AuthUiSourceGuard.kt:13,29` — comments are stripped with `//[^\n]*` before string-literal matching, so a hard-coded copy literal containing `//` (e.g. a URL or `"a // b"`) loses its closing quote; if that dangling quote is the last quote in the combined sanitized source, `HARD_CODED_TEXT_LITERAL` finds no pair and the guard passes. Suggested fix: strip comments with a string-aware scan (or run the literal regex before comment stripping).
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:155-157` — the unconditional reset on every `NotAuthenticated(isSignOut = false)` also runs on every signed-out cold start, including when `SupabaseAuthSessionBackend.kt:106-109` maps `Initializing` + a transiently failing `storedUserId()` read to `NotAuthenticated(false)` (or unconfigured client, `:36-37`), which would wipe `onboardingCompleted`, rep style and sync watermarks of a stored-session user. Suggested fix: gate the retry on a persisted pending-reset marker from a failed explicit reset so the retry covers only the degraded state.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
 - **N4 [Optional] [class: duplicated-logic]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:192-202` and `OnboardingScreenTest.kt:306-316` — both test functions now run the identical `AuthUiSourceGuard.sanitizedAuthUiSource()` token/copy assertions twice. Suggested fix: extract one shared assertion helper (e.g. `AuthUiSourceGuard.assertNoHardCodedCopyOrTokens()`) so the shared guard remains single-sourced.
+  - **Structural:** scripts/check-duplication.mjs — 243fbbd
