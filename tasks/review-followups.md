@@ -536,3 +536,8 @@
 
 - **N1 [Nit] [class: doc-drift]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:23` — the KDoc says "a failed enqueue retries with bounded backoff", but the implementation uses a constant delay (`ENQUEUE_RETRY_DELAY_MILLIS = 1_000L`), not an increasing backoff. Suggested fix: word it "with bounded retries" or implement actual backoff; no behavior change needed.
   - **Decision:** Skip — Cosmetic KDoc wording only (implementation uses bounded 3-attempt retry with a constant 1s delay; no behavior or correctness impact); not worth another follow-up pass.
+
+## Task #45 (6186dd9)
+
+- **N1 [Optional] [class: other: design-spec]** `app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt:185-193` — The dialog's confirm `TextButton` uses the default primary label color, while sign-out irreversibly clears local (including unsynced) data and DESIGN.md says "destructive confirmation uses `error` label" (and reserves `error` for destructive actions). Suggested fix: if sign-out is classified destructive, tint the confirm label with `colors.error` and extend the source-guard test; otherwise document explicitly that sign-out is treated as non-destructive (unlike delete routine/account).
+- **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/settings/SettingsScreenTest.kt:336-347` — The source-guard test checks strings and design tokens but not that the confirmation uses an `AlertDialog` with `TextButton`s (C1/C6 "M3 confirmation dialog with text buttons"), and no test exercises scrim/Back dismissal (`onDismissRequest`) even though `features/sign-out.md` documents it as leaving state untouched. Suggested fix: add `AlertDialog(` / `TextButton(` assertions and a back-press dismissal test.
