@@ -11,7 +11,10 @@ import app.toprep.data.sync.SyncStatus
 import app.toprep.data.sync.SyncStatusMonitor
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalSyncState
+import app.toprep.domain.sync.RecordVersion
+import app.toprep.domain.sync.SyncRecord
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -166,6 +170,45 @@ class TopRepDatabaseProviderTest {
     }
 
     @Test
+    fun observeActiveFlowSwitchesToFreshDatabaseAfterReset(): Unit = runBlocking {
+        val provider = TopRepDatabaseProvider { openInMemory() }
+        val repository =
+            AggregateRepositoryImpl(
+                databaseProvider = provider,
+                deviceIdProvider = { "device-1" },
+                clock = Clock.fixed(baseTime, ZoneOffset.UTC),
+            )
+        val userOneRecord =
+            (
+                repository.create(
+                    AggregateKind.ROUTINES,
+                    "user-1",
+                    """{"name":"Lower A"}""",
+                ) as AggregateResult.Success
+            ).value
+
+        repository.observeActive(AggregateKind.ROUTINES).test {
+            assertThat(awaitItem().successValue()).containsExactly(userOneRecord)
+
+            provider.reset()
+            assertThat(awaitItem().successValue()).isEmpty()
+
+            val userTwoRecord =
+                (
+                    repository.create(
+                        AggregateKind.ROUTINES,
+                        "user-2",
+                        """{"name":"Upper A"}""",
+                    ) as AggregateResult.Success
+                ).value
+            assertThat(awaitItem().successValue()).containsExactly(userTwoRecord)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+        provider.database().close()
+    }
+
+    @Test
     fun syncStatusMonitorFollowsPendingWritesAcrossReset(): Unit = runBlocking {
         val provider = TopRepDatabaseProvider { openInMemory() }
         val monitor =
@@ -189,6 +232,126 @@ class TopRepDatabaseProviderTest {
             cancelAndIgnoreRemainingEvents()
         }
         provider.database().close()
+    }
+
+    @Test
+    fun resetWaitsForActiveWithDatabaseBlock(): Unit = runBlocking {
+        val provider = TopRepDatabaseProvider { openInMemory() }
+        val first = provider.database()
+        openForUse(first)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val work =
+            async(Dispatchers.Default) {
+                provider.withDatabase { database ->
+                    assertThat(database).isSameInstanceAs(first)
+                    entered.complete(Unit)
+                    release.await()
+                    database.routineDao().upsert(pendingRoutine("routine-old"))
+                }
+            }
+        entered.await()
+
+        val reset = async(Dispatchers.Default) { provider.reset() }
+
+        assertThat(withTimeoutOrNull(100) { reset.await() }).isNull()
+        assertThat(first.isOpen).isTrue()
+        release.complete(Unit)
+        work.await()
+        val fresh = reset.await()
+        assertThat(fresh).isNotSameInstanceAs(first)
+        assertThat(first.isOpen).isFalse()
+        assertThat(fresh.routineDao().byIdIncludingDeleted("routine-old")).isNull()
+        fresh.close()
+    }
+
+    @Test
+    fun resetDuringUpdateDoesNotWriteIntoFreshDatabase(): Unit = runBlocking {
+        val provider = TopRepDatabaseProvider { openInMemory() }
+        val repository =
+            AggregateRepositoryImpl(
+                databaseProvider = provider,
+                deviceIdProvider = { "device-1" },
+                clock = Clock.fixed(baseTime, ZoneOffset.UTC),
+            )
+        repeat(5) {
+            val created =
+                (
+                    repository.create(
+                        AggregateKind.ROUTINES,
+                        "user-1",
+                        """{"name":"Lower A"}""",
+                    ) as AggregateResult.Success
+                ).value
+            val update =
+                async(Dispatchers.Default) {
+                    repository.update(
+                        AggregateKind.ROUTINES,
+                        created.id,
+                        """{"name":"Stale Lower A"}""",
+                    )
+                }
+            val reset = async(Dispatchers.Default) { provider.reset() }
+
+            update.await()
+            reset.await()
+            assertThat(repository.getActive(AggregateKind.ROUTINES, created.id).successValue()).isNull()
+        }
+        provider.database().close()
+    }
+
+    @Test
+    fun resetDuringMutateDoesNotWriteIntoFreshDatabase(): Unit = runBlocking {
+        val provider = TopRepDatabaseProvider { openInMemory() }
+        val store = RoomSyncLocalStore(provider)
+        val oldDatabase = provider.database()
+        openForUse(oldDatabase)
+        val original =
+            SyncRecord(
+                id = "routine-1",
+                kind = AggregateKind.ROUTINES,
+                data = """{"name":"Lower A"}""",
+                schemaVersion = 1,
+                version = RecordVersion(updatedAt = baseTime, deviceId = "device-1"),
+            )
+        store.mutate(AggregateKind.ROUTINES, original.id) {
+            LocalMutation.Save(original, userId = "user-1", state = LocalSyncState.PENDING)
+        }
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val staleUpdate =
+            original.copy(
+                data = """{"name":"Stale Lower A"}""",
+                version = RecordVersion(updatedAt = baseTime.plusSeconds(5), deviceId = "device-1"),
+            )
+        val mutation =
+            async(Dispatchers.Default) {
+                store.mutate(AggregateKind.ROUTINES, original.id) { current ->
+                    mutationEntered.complete(Unit)
+                    releaseMutation.await()
+                    if (current == null) {
+                        LocalMutation.None
+                    } else {
+                        LocalMutation.Save(staleUpdate, userId = "user-1", state = LocalSyncState.PENDING)
+                    }
+                }
+            }
+        mutationEntered.await()
+
+        val reset = async(Dispatchers.Default) { provider.reset() }
+        val earlyReset = withTimeoutOrNull(100) { reset.await() }
+
+        assertThat(earlyReset).isNull()
+        assertThat(oldDatabase.isOpen).isTrue()
+        releaseMutation.complete(Unit)
+        assertThat(mutation.await())
+            .isEqualTo(LocalMutation.Save(staleUpdate, userId = "user-1", state = LocalSyncState.PENDING))
+        val fresh = reset.await()
+        assertThat(fresh).isNotSameInstanceAs(oldDatabase)
+        assertThat(oldDatabase.isOpen).isFalse()
+        assertThat(store.localRecord(AggregateKind.ROUTINES, original.id)).isNull()
+        assertThat(store.allLocalRecords()).isEmpty()
+        fresh.close()
     }
 
     @Test

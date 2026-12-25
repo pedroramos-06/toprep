@@ -20,10 +20,11 @@ class AggregateRepositoryImpl(
     private val deviceIdProvider: suspend () -> String,
     private val clock: Clock = Clock.systemUTC(),
 ) : AggregateRepository {
-    private val aggregates = AggregateEntityMapper(databaseProvider)
+    private val aggregates = AggregateEntityMapper()
 
     override fun observeActive(kind: AggregateKind): Flow<AggregateResult<List<AggregateDocument>>> = flow {
-        val documents: Flow<List<AggregateDocument>> = aggregates.observeActive(kind)
+        val documents: Flow<List<AggregateDocument>> =
+            databaseProvider.observeDatabase { database -> aggregates.observeActive(database, kind) }
         emitAll(
             documents.map { active ->
                 val result: AggregateResult<List<AggregateDocument>> = AggregateResult.Success(active)
@@ -40,7 +41,11 @@ class AggregateRepositoryImpl(
         id: String,
     ): AggregateResult<AggregateDocument?> {
         if (id.isBlank()) return invalid("id")
-        return runStorage { AggregateResult.Success(aggregates.activeDocument(kind, id)) }
+        return runStorage {
+            databaseProvider.withDatabase { database ->
+                AggregateResult.Success(aggregates.activeDocument(database, kind, id))
+            }
+        }
     }
 
     override suspend fun create(
@@ -55,20 +60,22 @@ class AggregateRepositoryImpl(
         return runStorage {
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
-            val document =
-                AggregateDocument(
-                    kind = kind,
-                    id = UUID.randomUUID().toString(),
-                    userId = userId,
-                    data = data,
-                    schemaVersion = schemaVersion,
-                    updatedAt = now(),
-                    updatedBy = deviceId,
-                    deletedAt = null,
-                    syncState = LocalSyncState.PENDING,
-                )
-            aggregates.upsertDocument(document)
-            AggregateResult.Success(document)
+            databaseProvider.withDatabase { database ->
+                val document =
+                    AggregateDocument(
+                        kind = kind,
+                        id = UUID.randomUUID().toString(),
+                        userId = userId,
+                        data = data,
+                        schemaVersion = schemaVersion,
+                        updatedAt = now(),
+                        updatedBy = deviceId,
+                        deletedAt = null,
+                        syncState = LocalSyncState.PENDING,
+                    )
+                aggregates.upsertDocument(database, document)
+                AggregateResult.Success(document)
+            }
         }
     }
 
@@ -84,28 +91,30 @@ class AggregateRepositoryImpl(
         return runStorage {
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
-            databaseProvider.database().withTransaction<AggregateResult<AggregateDocument>> {
-                val existing = aggregates.documentIncludingDeleted(kind, id)
-                when {
-                    existing == null -> {
-                        AggregateResult.Failure(AggregateError.NotFound(kind, id))
-                    }
+            databaseProvider.withDatabase { database ->
+                database.withTransaction<AggregateResult<AggregateDocument>> {
+                    val existing = aggregates.documentIncludingDeleted(database, kind, id)
+                    when {
+                        existing == null -> {
+                            AggregateResult.Failure(AggregateError.NotFound(kind, id))
+                        }
 
-                    existing.isTombstone -> {
-                        AggregateResult.Failure(AggregateError.Deleted(kind, id))
-                    }
+                        existing.isTombstone -> {
+                            AggregateResult.Failure(AggregateError.Deleted(kind, id))
+                        }
 
-                    else -> {
-                        val updated =
-                            existing.copy(
-                                data = data,
-                                schemaVersion = schemaVersion ?: existing.schemaVersion,
-                                updatedAt = nextTimestamp(existing.updatedAt),
-                                updatedBy = deviceId,
-                                syncState = LocalSyncState.PENDING,
-                            )
-                        aggregates.upsertDocument(updated)
-                        AggregateResult.Success(updated)
+                        else -> {
+                            val updated =
+                                existing.copy(
+                                    data = data,
+                                    schemaVersion = schemaVersion ?: existing.schemaVersion,
+                                    updatedAt = nextTimestamp(existing.updatedAt),
+                                    updatedBy = deviceId,
+                                    syncState = LocalSyncState.PENDING,
+                                )
+                            aggregates.upsertDocument(database, updated)
+                            AggregateResult.Success(updated)
+                        }
                     }
                 }
             }
@@ -120,28 +129,30 @@ class AggregateRepositoryImpl(
         return runStorage {
             val deviceId = resolvedDeviceId()
             if (deviceId.isBlank()) return@runStorage invalid("deviceId")
-            databaseProvider.database().withTransaction<AggregateResult<AggregateDocument>> {
-                val existing = aggregates.documentIncludingDeleted(kind, id)
-                when {
-                    existing == null -> {
-                        AggregateResult.Failure(AggregateError.NotFound(kind, id))
-                    }
+            databaseProvider.withDatabase { database ->
+                database.withTransaction<AggregateResult<AggregateDocument>> {
+                    val existing = aggregates.documentIncludingDeleted(database, kind, id)
+                    when {
+                        existing == null -> {
+                            AggregateResult.Failure(AggregateError.NotFound(kind, id))
+                        }
 
-                    existing.isTombstone -> {
-                        AggregateResult.Success(existing)
-                    }
+                        existing.isTombstone -> {
+                            AggregateResult.Success(existing)
+                        }
 
-                    else -> {
-                        val timestamp = nextTimestamp(existing.updatedAt)
-                        aggregates.markTombstone(kind, id, timestamp, deviceId)
-                        AggregateResult.Success(
-                            existing.copy(
-                                updatedAt = timestamp,
-                                updatedBy = deviceId,
-                                deletedAt = timestamp,
-                                syncState = LocalSyncState.PENDING,
-                            ),
-                        )
+                        else -> {
+                            val timestamp = nextTimestamp(existing.updatedAt)
+                            aggregates.markTombstone(database, kind, id, timestamp, deviceId)
+                            AggregateResult.Success(
+                                existing.copy(
+                                    updatedAt = timestamp,
+                                    updatedBy = deviceId,
+                                    deletedAt = timestamp,
+                                    syncState = LocalSyncState.PENDING,
+                                ),
+                            )
+                        }
                     }
                 }
             }

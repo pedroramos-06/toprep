@@ -65,39 +65,47 @@ interface SyncLocalStore {
 class RoomSyncLocalStore(
     private val databaseProvider: TopRepDatabaseProvider,
 ) : SyncLocalStore {
-    private val aggregates = AggregateEntityMapper(databaseProvider)
+    private val aggregates = AggregateEntityMapper()
 
-    override suspend fun allLocalRecords(): List<LocalRecord> = aggregates.allLocalRecords()
+    override suspend fun allLocalRecords(): List<LocalRecord> = databaseProvider.withDatabase { database ->
+        aggregates.allLocalRecords(database)
+    }
 
     override suspend fun localRecord(
         kind: AggregateKind,
         id: String,
-    ): LocalRecord? = aggregates.localRecord(kind, id)
+    ): LocalRecord? = databaseProvider.withDatabase { database ->
+        aggregates.localRecord(database, kind, id)
+    }
 
     override suspend fun localRecords(
         kind: AggregateKind,
         ids: Set<String>,
-    ): Map<String, LocalRecord> = aggregates.localRecords(kind, ids)
+    ): Map<String, LocalRecord> = databaseProvider.withDatabase { database ->
+        aggregates.localRecords(database, kind, ids)
+    }
 
     override suspend fun mutate(
         kind: AggregateKind,
         id: String,
         decide: suspend (LocalRecord?) -> LocalMutation,
-    ): LocalMutation = databaseProvider.database().withTransaction<LocalMutation> {
-        val current = aggregates.localRecord(kind, id)
-        when (val mutation = decide(current)) {
-            LocalMutation.None, is LocalMutation.PushAgain -> {
-                mutation
-            }
+    ): LocalMutation = databaseProvider.withDatabase { database ->
+        database.withTransaction<LocalMutation> {
+            val current = aggregates.localRecord(database, kind, id)
+            when (val mutation = decide(current)) {
+                LocalMutation.None, is LocalMutation.PushAgain -> {
+                    mutation
+                }
 
-            LocalMutation.MarkSynced -> {
-                if (current != null) aggregates.setSyncState(kind, id, LocalSyncState.SYNCED)
-                mutation
-            }
+                LocalMutation.MarkSynced -> {
+                    if (current != null) aggregates.setSyncState(database, kind, id, LocalSyncState.SYNCED)
+                    mutation
+                }
 
-            is LocalMutation.Save -> {
-                aggregates.saveRecord(mutation.record, mutation.userId, mutation.state)
-                mutation
+                is LocalMutation.Save -> {
+                    aggregates.saveRecord(database, mutation.record, mutation.userId, mutation.state)
+                    mutation
+                }
             }
         }
     }

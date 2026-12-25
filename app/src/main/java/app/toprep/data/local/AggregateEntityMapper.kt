@@ -6,8 +6,6 @@ import app.toprep.domain.sync.LocalSyncState
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 
@@ -16,61 +14,55 @@ private const val LOCAL_RECORDS_BATCH_SIZE = 500
 /**
  * The single place that maps between Room aggregate entities and domain/persistence models and
  * dispatches per-[AggregateKind] DAO calls. Repository and sync storage delegate here so entity
- * conversions and kind dispatch cannot drift between callers. Every operation resolves the current
- * database from [databaseProvider] so a reset never leaves it bound to a closed instance.
+ * conversions and kind dispatch cannot drift between callers. Callers pass the database resolved
+ * for the current unit of work so every call in a transaction uses the same connection.
  */
-internal class AggregateEntityMapper(
-    private val databaseProvider: TopRepDatabaseProvider,
-) {
-    fun observeActive(kind: AggregateKind): Flow<List<AggregateDocument>> = flow {
-        val database = databaseProvider.database()
-        val documents: Flow<List<AggregateDocument>> =
-            when (kind) {
-                AggregateKind.CUSTOM_EXERCISES -> {
-                    database.customExerciseDao().observeActive().map {
-                        it.map { row ->
-                            row.toDocument()
-                        }
-                    }
-                }
-
-                AggregateKind.ROUTINES -> {
-                    database.routineDao().observeActive().map { it.map { row -> row.toDocument() } }
-                }
-
-                AggregateKind.SESSIONS -> {
-                    database.sessionDao().observeActive().map { it.map { row -> row.toDocument() } }
+internal class AggregateEntityMapper {
+    fun observeActive(
+        database: TopRepDatabase,
+        kind: AggregateKind,
+    ): Flow<List<AggregateDocument>> = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> {
+            database.customExerciseDao().observeActive().map {
+                it.map { row ->
+                    row.toDocument()
                 }
             }
-        emitAll(documents)
+        }
+
+        AggregateKind.ROUTINES -> {
+            database.routineDao().observeActive().map { it.map { row -> row.toDocument() } }
+        }
+
+        AggregateKind.SESSIONS -> {
+            database.sessionDao().observeActive().map { it.map { row -> row.toDocument() } }
+        }
     }
 
     suspend fun activeDocument(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
-    ): AggregateDocument? {
-        val database = databaseProvider.database()
-        return when (kind) {
-            AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().activeById(id)?.toDocument()
-            AggregateKind.ROUTINES -> database.routineDao().activeById(id)?.toDocument()
-            AggregateKind.SESSIONS -> database.sessionDao().activeById(id)?.toDocument()
-        }
+    ): AggregateDocument? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().activeById(id)?.toDocument()
+        AggregateKind.ROUTINES -> database.routineDao().activeById(id)?.toDocument()
+        AggregateKind.SESSIONS -> database.sessionDao().activeById(id)?.toDocument()
     }
 
     suspend fun documentIncludingDeleted(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
-    ): AggregateDocument? {
-        val database = databaseProvider.database()
-        return when (kind) {
-            AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().byIdIncludingDeleted(id)?.toDocument()
-            AggregateKind.ROUTINES -> database.routineDao().byIdIncludingDeleted(id)?.toDocument()
-            AggregateKind.SESSIONS -> database.sessionDao().byIdIncludingDeleted(id)?.toDocument()
-        }
+    ): AggregateDocument? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> database.customExerciseDao().byIdIncludingDeleted(id)?.toDocument()
+        AggregateKind.ROUTINES -> database.routineDao().byIdIncludingDeleted(id)?.toDocument()
+        AggregateKind.SESSIONS -> database.sessionDao().byIdIncludingDeleted(id)?.toDocument()
     }
 
-    suspend fun upsertDocument(document: AggregateDocument) {
-        val database = databaseProvider.database()
+    suspend fun upsertDocument(
+        database: TopRepDatabase,
+        document: AggregateDocument,
+    ) {
         when (val entity = document.toEntity()) {
             is CustomExerciseEntity -> {
                 database.customExerciseDao().upsert(entity)
@@ -87,12 +79,12 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun markTombstone(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
         deletedAt: Instant,
         updatedBy: String,
     ) {
-        val database = databaseProvider.database()
         when (kind) {
             AggregateKind.CUSTOM_EXERCISES -> {
                 database.customExerciseDao().markTombstone(id, deletedAt, updatedBy)
@@ -108,8 +100,8 @@ internal class AggregateEntityMapper(
         }
     }
 
-    suspend fun allLocalRecords(): List<LocalRecord> {
-        val dao = databaseProvider.database().syncStateDao()
+    suspend fun allLocalRecords(database: TopRepDatabase): List<LocalRecord> {
+        val dao = database.syncStateDao()
         return buildList {
             addAll(dao.allCustomExercises().map { it.toLocalRecord() })
             addAll(dao.allRoutines().map { it.toLocalRecord() })
@@ -118,31 +110,30 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun localRecord(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
-    ): LocalRecord? {
-        val database = databaseProvider.database()
-        return when (kind) {
-            AggregateKind.CUSTOM_EXERCISES -> {
-                database.customExerciseDao().byIdIncludingDeleted(id)?.toLocalRecord()
-            }
+    ): LocalRecord? = when (kind) {
+        AggregateKind.CUSTOM_EXERCISES -> {
+            database.customExerciseDao().byIdIncludingDeleted(id)?.toLocalRecord()
+        }
 
-            AggregateKind.ROUTINES -> {
-                database.routineDao().byIdIncludingDeleted(id)?.toLocalRecord()
-            }
+        AggregateKind.ROUTINES -> {
+            database.routineDao().byIdIncludingDeleted(id)?.toLocalRecord()
+        }
 
-            AggregateKind.SESSIONS -> {
-                database.sessionDao().byIdIncludingDeleted(id)?.toLocalRecord()
-            }
+        AggregateKind.SESSIONS -> {
+            database.sessionDao().byIdIncludingDeleted(id)?.toLocalRecord()
         }
     }
 
     suspend fun localRecords(
+        database: TopRepDatabase,
         kind: AggregateKind,
         ids: Set<String>,
     ): Map<String, LocalRecord> {
         if (ids.isEmpty()) return emptyMap()
-        val dao = databaseProvider.database().syncStateDao()
+        val dao = database.syncStateDao()
         val queryBatch: suspend (List<String>) -> List<LocalRecord> =
             when (kind) {
                 AggregateKind.CUSTOM_EXERCISES -> { batch ->
@@ -165,24 +156,28 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun saveRecord(
+        database: TopRepDatabase,
         record: SyncRecord,
         userId: String,
         state: LocalSyncState,
     ) {
         upsertDocument(
-            record.toDocument(
-                userId = userId,
-                state = state,
-            ),
+            database = database,
+            document =
+                record.toDocument(
+                    userId = userId,
+                    state = state,
+                ),
         )
     }
 
     suspend fun setSyncState(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
         state: LocalSyncState,
     ) {
-        val dao = databaseProvider.database().syncStateDao()
+        val dao = database.syncStateDao()
         when (kind) {
             AggregateKind.CUSTOM_EXERCISES -> dao.setCustomExerciseState(id, state)
             AggregateKind.ROUTINES -> dao.setRoutineState(id, state)

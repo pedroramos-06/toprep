@@ -13,10 +13,12 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Owns the app's Room database connection and serializes close/reopen resets.
  *
- * Consumers resolve [database] for each unit of work instead of holding a [TopRepDatabase]
- * reference, so [reset] can replace the connection without leaving anyone on a closed instance.
- * If opening fails during a reset, the provider clears the stale reference first and the next
- * [database] call retries the open.
+ * Consumers resolve [TopRepDatabase] for each unit of work through [withDatabase] (or observe it
+ * through [observeDatabase]) instead of holding an instance, so [reset] can replace the connection
+ * without leaving anyone on a closed instance. [withDatabase] holds the reset lock for the whole
+ * unit of work, so a reset waits for in-flight writes/transactions instead of closing the database
+ * underneath them. If opening fails during a reset, the provider clears the stale reference first
+ * and the next use retries the open.
  */
 class TopRepDatabaseProvider(
     private val openDatabase: () -> TopRepDatabase,
@@ -25,14 +27,22 @@ class TopRepDatabaseProvider(
     private var current: TopRepDatabase? = null
     private val generation = MutableStateFlow(0L)
 
-    /** Returns the current usable database, opening it on first use or after a reset. */
-    suspend fun database(): TopRepDatabase = mutex.withLock {
-        current ?: openDatabase().also { opened -> current = opened }
+    /**
+     * Runs [block] against the current usable database while holding the reset lock. Nested calls
+     * are not allowed; pass the resolved database into helpers instead.
+     */
+    suspend fun <T> withDatabase(block: suspend (TopRepDatabase) -> T): T = mutex.withLock {
+        val database = current ?: openDatabase().also { opened -> current = opened }
+        block(database)
     }
+
+    /** Returns the current usable database, opening it on first use or after a reset. */
+    suspend fun database(): TopRepDatabase = withDatabase { database -> database }
 
     /**
      * Closes the current connection, if any, and opens a fresh database. Concurrent resets and
-     * lazy opens serialize on the same lock, and a failed open leaves no closed instance cached.
+     * active [withDatabase] units of work serialize on the same lock, and a failed open leaves no
+     * closed instance cached.
      */
     suspend fun reset(): TopRepDatabase = mutex.withLock {
         generation.value += 1
@@ -43,11 +53,22 @@ class TopRepDatabaseProvider(
     }
 
     /**
+     * Collects [block]'s flow against the current database and switches to a fresh collection
+     * whenever the provider is reset.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun <T> observeDatabase(block: suspend (TopRepDatabase) -> Flow<T>): Flow<T> = generation.flatMapLatest {
+        flow {
+            val database = database()
+            emitAll(block(database))
+        }
+    }
+
+    /**
      * Emits whether any aggregate row is in [state], switching to the fresh database whenever the
      * provider is reset.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeHasPending(state: LocalSyncState): Flow<Boolean> = generation.flatMapLatest {
-        flow { emitAll(database().syncStateDao().observeHasPending(state)) }
+    fun observeHasPending(state: LocalSyncState): Flow<Boolean> = observeDatabase { database ->
+        database.syncStateDao().observeHasPending(state)
     }
 }
