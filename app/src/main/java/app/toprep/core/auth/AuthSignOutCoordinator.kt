@@ -2,12 +2,8 @@ package app.toprep.core.auth
 
 import app.toprep.data.local.UserDataCleaner
 import app.toprep.data.remote.auth.AuthRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 sealed interface SignOutState {
     data object Idle : SignOutState
@@ -27,27 +23,22 @@ sealed interface SignOutState {
 class AuthSignOutCoordinator(
     private val localDataCleaner: UserDataCleaner,
     private val authRepository: AuthRepository,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
 ) {
-    private val lock = Any()
-    private val _state = MutableStateFlow<SignOutState>(SignOutState.Idle)
-    val state: StateFlow<SignOutState> = _state.asStateFlow()
+    private val operation =
+        SingleFlightCoordinator(
+            scope = scope,
+            idle = SignOutState.Idle,
+            inProgress = SignOutState.InProgress,
+            failed = SignOutState.Failed,
+        )
+    val state: StateFlow<SignOutState> = operation.state
 
     fun signOut() {
-        synchronized(lock) {
-            if (_state.value == SignOutState.InProgress) return
-            _state.value = SignOutState.InProgress
-        }
-        scope.launch {
-            try {
-                localDataCleaner.clear()
-                authRepository.signOut()
-                _state.value = SignOutState.Idle
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _state.value = SignOutState.Failed
-            }
+        operation.run {
+            localDataCleaner.clear()
+            authRepository.signOut()
+            SingleFlightOutcome.Success
         }
     }
 }

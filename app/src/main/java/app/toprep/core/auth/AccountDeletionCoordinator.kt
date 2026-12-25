@@ -4,12 +4,8 @@ import app.toprep.data.local.UserDataCleaner
 import app.toprep.data.remote.auth.AccountDeletionRepository
 import app.toprep.data.remote.auth.AccountDeletionResult
 import app.toprep.data.remote.auth.AuthRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 sealed interface AccountDeletionState {
     data object Idle : AccountDeletionState
@@ -30,34 +26,29 @@ class AccountDeletionCoordinator(
     private val accountDeletionRepository: AccountDeletionRepository,
     private val localDataCleaner: UserDataCleaner,
     private val authRepository: AuthRepository,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
 ) {
-    private val lock = Any()
-    private val _state = MutableStateFlow<AccountDeletionState>(AccountDeletionState.Idle)
-    val state: StateFlow<AccountDeletionState> = _state.asStateFlow()
+    private val operation =
+        SingleFlightCoordinator(
+            scope = scope,
+            idle = AccountDeletionState.Idle,
+            inProgress = AccountDeletionState.InProgress,
+            failed = AccountDeletionState.Failed,
+        )
+    val state: StateFlow<AccountDeletionState> = operation.state
 
     fun deleteAccount() {
-        synchronized(lock) {
-            if (_state.value == AccountDeletionState.InProgress) return
-            _state.value = AccountDeletionState.InProgress
-        }
-        scope.launch {
-            try {
-                when (accountDeletionRepository.deleteAccount()) {
-                    AccountDeletionResult.Success -> {
-                        localDataCleaner.clear()
-                        authRepository.signOut()
-                        _state.value = AccountDeletionState.Idle
-                    }
-
-                    is AccountDeletionResult.Failure -> {
-                        _state.value = AccountDeletionState.Failed
-                    }
+        operation.run {
+            when (accountDeletionRepository.deleteAccount()) {
+                AccountDeletionResult.Success -> {
+                    localDataCleaner.clear()
+                    authRepository.signOut()
+                    SingleFlightOutcome.Success
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                _state.value = AccountDeletionState.Failed
+
+                is AccountDeletionResult.Failure -> {
+                    SingleFlightOutcome.Failure
+                }
             }
         }
     }
