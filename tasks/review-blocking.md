@@ -50,3 +50,14 @@
   - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.withDatabase` holds the reset mutex for the whole unit of work, mapper methods take the resolved database, and repository/store pass one instance through each transaction.
   - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::resetDuringMutateDoesNotWriteIntoFreshDatabase`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 44 (2068e71)
+
+- **F1 [Critical] [class: security]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:33,55-60,69-75` — in-memory-only last signed-in user allowed a cold-start different user to see previous user's Room data.
+  - **Disposition:** fixed in `29d5752` — persisted device-scoped `last_signed_in_user_id` via `LastSignedInUserStore`/`SettingsRepository`, compared on restored/fresh `SignedIn`, clearing before delivering a different user and preserving same-user restarts.
+  - **Regression test:** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt::coldStartRestoredDifferentUserClearsPersistedPreviousUserDataBeforeSignedIn`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+- **F2 [Required] [class: security]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:43-56` / `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:30` — async `cancelUniqueWork` was discarded, allowing an in-flight `SyncWorker` to write after the database reset.
+  - **Disposition:** fixed in `29d5752` — `SyncScheduler.cancelPendingSyncAndAwait()` awaits the cancel `Operation`, `SyncTrigger.onSignedOut()` returns an awaitable `SyncCancellation`, and cleaner/coordinator await cancellation before clearing or delivering signed-out state.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/LocalDataCleanerTest.kt::clearAwaitsSyncCancellationBeforeClearingLocalData`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
