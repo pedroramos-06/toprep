@@ -68,8 +68,8 @@ fun SettingsScreen(
     onDefaultRepStyleSelected: (RepStyle) -> Unit,
     onRetry: () -> Unit,
     onConfirmSignOut: () -> Unit,
+    onConfirmDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
-    onConfirmDeleteAccount: () -> Unit = {},
 ) {
     when (uiState) {
         SettingsUiState.Loading -> {

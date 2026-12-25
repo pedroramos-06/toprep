@@ -218,6 +218,7 @@ class SettingsScreenTest {
                     onDefaultRepStyleSelected = {},
                     onRetry = {},
                     onConfirmSignOut = {},
+                    onConfirmDeleteAccount = {},
                 )
             }
         }
@@ -237,6 +238,7 @@ class SettingsScreenTest {
                     onDefaultRepStyleSelected = {},
                     onRetry = {},
                     onConfirmSignOut = {},
+                    onConfirmDeleteAccount = {},
                 )
             }
         }
@@ -256,6 +258,7 @@ class SettingsScreenTest {
                     onDefaultRepStyleSelected = {},
                     onRetry = { retries += 1 },
                     onConfirmSignOut = {},
+                    onConfirmDeleteAccount = {},
                 )
             }
         }
@@ -364,6 +367,7 @@ class SettingsScreenTest {
                     onDefaultRepStyleSelected = {},
                     onRetry = {},
                     onConfirmSignOut = { signOutCalls += 1 },
+                    onConfirmDeleteAccount = {},
                 )
             }
         }
@@ -631,6 +635,7 @@ class SettingsScreenTest {
                     onDefaultRepStyleSelected = {},
                     onRetry = {},
                     onConfirmSignOut = {},
+                    onConfirmDeleteAccount = {},
                 )
             }
         }
