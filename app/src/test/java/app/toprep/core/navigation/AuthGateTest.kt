@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -35,6 +37,34 @@ class AuthGateTest {
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun modifierAppliesToEveryBranchIncludingCustomSignedInContent() {
+        var authState by mutableStateOf<AuthState>(AuthState.Loading)
+        composeRule.setContent {
+            TopRepTheme {
+                AuthGate(
+                    authState = authState,
+                    modifier = Modifier.testTag(AUTH_GATE_TEST_TAG),
+                    splashContent = { MarkerText(FAKE_SPLASH) },
+                    signedOutContent = { MarkerText(FAKE_SIGN_IN) },
+                    onboardingContent = { MarkerText(FAKE_ONBOARDING) },
+                    signedInContent = { MarkerText(FAKE_SHELL) },
+                )
+            }
+        }
+
+        listOf(
+            AuthState.Loading,
+            AuthState.SignedOut,
+            AuthState.SignedIn(userId = "user-1", isNewUser = true),
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        ).forEach { state ->
+            composeRule.runOnIdle { authState = state }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(AUTH_GATE_TEST_TAG).assertIsDisplayed()
+        }
+    }
 
     @Test
     fun loadingShowsSplashWithoutSignInOrShell() {
@@ -185,6 +215,8 @@ class AuthGateTest {
     ): String = context.getString(resId)
 
     private companion object {
+        const val AUTH_GATE_TEST_TAG = "authGate"
+        const val FAKE_SPLASH = "FAKE_SPLASH"
         const val FAKE_SIGN_IN = "FAKE_SIGN_IN"
         const val FAKE_ONBOARDING = "FAKE_ONBOARDING"
         const val FAKE_SHELL = "FAKE_SHELL"

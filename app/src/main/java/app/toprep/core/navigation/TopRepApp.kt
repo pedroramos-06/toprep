@@ -13,8 +13,8 @@ fun TopRepApp(
     isOffline: Boolean = false,
     hasPendingSync: Boolean = false,
     modifier: Modifier = Modifier,
-    signInContent: @Composable () -> Unit = { SignInScreenRoute(modifier = modifier) },
-    onboardingContent: @Composable () -> Unit = { OnboardingScreenRoute(modifier = modifier) },
+    signInContent: @Composable () -> Unit = { SignInScreenRoute() },
+    onboardingContent: @Composable () -> Unit = { OnboardingScreenRoute() },
     settingsContent: @Composable () -> Unit = { SettingsScreenRoute() },
     destinationContent: @Composable (TopLevelDestination) -> Unit = { destination ->
         DefaultDestinationContent(destination = destination, settingsContent = settingsContent)
@@ -27,7 +27,6 @@ fun TopRepApp(
         onboardingContent = onboardingContent,
         signedInContent = {
             SignedInShell(
-                modifier = modifier,
                 isOffline = isOffline,
                 hasPendingSync = hasPendingSync,
                 settingsContent = settingsContent,

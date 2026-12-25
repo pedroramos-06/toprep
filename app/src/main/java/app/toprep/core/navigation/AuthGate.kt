@@ -34,21 +34,23 @@ fun AuthGate(
     authState: AuthState,
     signedInContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    splashContent: @Composable () -> Unit = { AuthGateSplash(modifier = modifier) },
-    signedOutContent: @Composable () -> Unit = { SignInScreenRoute(modifier = modifier) },
-    onboardingContent: @Composable () -> Unit = { OnboardingScreenRoute(modifier = modifier) },
+    splashContent: @Composable () -> Unit = { AuthGateSplash() },
+    signedOutContent: @Composable () -> Unit = { SignInScreenRoute() },
+    onboardingContent: @Composable () -> Unit = { OnboardingScreenRoute() },
 ) {
-    when (authState) {
-        AuthState.Loading -> {
-            splashContent()
-        }
+    Box(modifier = modifier) {
+        when (authState) {
+            AuthState.Loading -> {
+                splashContent()
+            }
 
-        AuthState.SignedOut -> {
-            signedOutContent()
-        }
+            AuthState.SignedOut -> {
+                signedOutContent()
+            }
 
-        is AuthState.SignedIn -> {
-            if (authState.isNewUser) onboardingContent() else signedInContent()
+            is AuthState.SignedIn -> {
+                if (authState.isNewUser) onboardingContent() else signedInContent()
+            }
         }
     }
 }
