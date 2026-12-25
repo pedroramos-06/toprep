@@ -10,7 +10,6 @@ import java.io.File
  * non-copy technical literals so any remaining string literal is user-facing copy.
  */
 object AuthUiSourceGuard {
-    private val COMMENT = Regex("""//[^\n]*|/\*[\s\S]*?\*/""")
     private val TEST_TAG_DECLARATION =
         Regex("""(?m)^\s*(?:internal|private|public)?\s*const\s+val\s+\w*TEST_TAG\w*\s*=\s*"[^"]*"\s*$""")
     private val TEST_TAG_CALL = Regex("""\btestTag\s*\(\s*"[^"]*"\s*\)""")
@@ -25,9 +24,12 @@ object AuthUiSourceGuard {
             .that(RAW_TOKEN_LITERAL.findAll(source).map { match -> match.value }.toList())
             .isEmpty()
         assertWithMessage("hard-coded text arguments")
-            .that(HARD_CODED_TEXT_LITERAL.findAll(source).map { match -> match.value }.toList())
+            .that(hardCodedTextLiterals(source))
             .isEmpty()
     }
+
+    internal fun hardCodedTextLiterals(source: String): List<String> =
+        HARD_CODED_TEXT_LITERAL.findAll(source).map { match -> match.value }.toList()
 
     fun sanitizedAuthUiSource(): String {
         val files = sourceFiles()
@@ -49,8 +51,8 @@ object AuthUiSourceGuard {
         }
     }.sortedBy { file -> file.path }
 
-    private fun sanitize(source: String): String {
-        val withoutComments = COMMENT.replace(source, "")
+    internal fun sanitize(source: String): String {
+        val withoutComments = stripComments(source)
         val withoutImports =
             withoutComments
                 .lineSequence()
@@ -66,5 +68,102 @@ object AuthUiSourceGuard {
         return NON_COPY_LITERALS.fold(withoutTestTags) { text, literal ->
             text.replace(literal, "")
         }
+    }
+
+    private fun stripComments(source: String): String {
+        val result = StringBuilder(source.length)
+        var index = 0
+        while (index < source.length) {
+            when {
+                source.startsWith("//", index) -> {
+                    val newline = source.indexOf('\n', index)
+                    index = if (newline == -1) source.length else newline
+                }
+
+                source.startsWith("/*", index) -> {
+                    index = skipBlockComment(source, index)
+                }
+
+                source.startsWith("\"\"\"", index) -> {
+                    val end = source.indexOf("\"\"\"", index + 3)
+                    val next = if (end == -1) source.length else end + 3
+                    result.append(source, index, next)
+                    index = next
+                }
+
+                source[index] == '"' -> {
+                    val next = skipQuoted(source, index, '"')
+                    result.append(source, index, next)
+                    index = next
+                }
+
+                source[index] == '\'' -> {
+                    val next = skipQuoted(source, index, '\'')
+                    result.append(source, index, next)
+                    index = next
+                }
+
+                else -> {
+                    result.append(source[index])
+                    index += 1
+                }
+            }
+        }
+        return result.toString()
+    }
+
+    private fun skipBlockComment(
+        source: String,
+        start: Int,
+    ): Int {
+        var depth = 1
+        var index = start + 2
+        while (index < source.length && depth > 0) {
+            when {
+                source.startsWith("/*", index) -> {
+                    depth += 1
+                    index += 2
+                }
+
+                source.startsWith("*/", index) -> {
+                    depth -= 1
+                    index += 2
+                }
+
+                else -> {
+                    index += 1
+                }
+            }
+        }
+        return index
+    }
+
+    private fun skipQuoted(
+        source: String,
+        start: Int,
+        quote: Char,
+    ): Int {
+        var index = start + 1
+        while (index < source.length) {
+            val char = source[index]
+            when {
+                char == '\\' -> {
+                    index = minOf(index + 2, source.length)
+                }
+
+                char == quote -> {
+                    return index + 1
+                }
+
+                char == '\n' && quote == '"' -> {
+                    return index
+                }
+
+                else -> {
+                    index += 1
+                }
+            }
+        }
+        return index
     }
 }
