@@ -64,7 +64,7 @@ for (const entry of entries) {
   const block = entry.lines.join('\n');
   const dispositionMatch = /\*\*Disposition:\*\*\s*(.*)/i.exec(block);
   const disposition = dispositionMatch ? dispositionMatch[1].trim() : '';
-  const rejectionRe = /\b(?:reject(?:ed)?|declined|wontfix|won't fix|not reproducible|invalid|not a finding)\b/i;
+  const rejectionRe = /^\s*(?:reject(?:ed)?|declined|wontfix|won't fix|not reproducible|not a finding)\b/i;
   if (rejectionRe.test(disposition)) continue;
 
   const location = `${entry.task} ${entry.id}`;

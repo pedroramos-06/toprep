@@ -85,6 +85,16 @@ runFixture(
   true,
 );
 runFixture(
+  'not a finding disposition skips validation',
+  () => '  - **Disposition:** not a finding — fixture premise does not hold\n  - **Decision:** No change',
+  true,
+);
+runFixture(
+  'resolved disposition mentioning invalid is still validated',
+  (sha) => `  - **Disposition:** fixed in \`${sha}\` — invalid input now rejected`,
+  false,
+);
+runFixture(
   'missing commit fails',
   (sha, path) => `  - **Disposition:** fixed\n  - **Regression test:** \`${path}::regressionTest\``,
   false,
