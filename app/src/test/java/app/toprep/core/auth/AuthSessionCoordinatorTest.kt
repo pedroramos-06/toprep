@@ -119,7 +119,8 @@ class AuthSessionCoordinatorTest {
             )
         coordinator.start()
         runCurrent()
-        assertThat(trigger.appStartCalls).containsExactly(true)
+        assertThat(trigger.appStartCalls).isEmpty()
+        assertThat(trigger.signedInCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(1)
 
         source.value = AuthState.SignedOut
@@ -132,7 +133,7 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(trigger.enqueueCalls).isEqualTo(2)
-        assertThat(trigger.signedInCalls).isEqualTo(1)
+        assertThat(trigger.signedInCalls).isEqualTo(2)
         assertThat(cleaner.calls).isEqualTo(0)
     }
 
@@ -155,7 +156,8 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(cleaner.calls).isEqualTo(0)
-        assertThat(trigger.appStartCalls).containsExactly(true)
+        assertThat(trigger.appStartCalls).isEmpty()
+        assertThat(trigger.signedInCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(1)
         assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
         assertThat(store.readCalls).isEqualTo(1)

@@ -93,11 +93,8 @@ class AuthSessionCoordinator(
         }
         lastSignedInUserId = state.userId
         _authState.value = state
-        if (isFirstObservation) {
-            isFirstObservation = false
-            enqueuedUserId = state.userId
-            syncTriggers.onAppStart(isSignedIn = true)
-        } else if (enqueuedUserId != state.userId) {
+        isFirstObservation = false
+        if (enqueuedUserId != state.userId) {
             enqueuedUserId = state.userId
             syncTriggers.onSignedIn()
         }
