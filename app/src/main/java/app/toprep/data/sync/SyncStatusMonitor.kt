@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import app.toprep.data.local.TopRepDatabaseProvider
+import app.toprep.domain.sync.LocalSyncState
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -74,10 +76,13 @@ class AndroidConnectivityMonitor(
  */
 class SyncStatusMonitor(
     connectivityMonitor: ConnectivityMonitor,
-    hasPendingSync: Flow<Boolean>,
+    databaseProvider: TopRepDatabaseProvider,
 ) {
     val status: Flow<SyncStatus> =
-        combine(connectivityMonitor.isOnline(), hasPendingSync) { online, pending ->
+        combine(
+            connectivityMonitor.isOnline(),
+            databaseProvider.observeHasPending(LocalSyncState.PENDING),
+        ) { online, pending ->
             SyncStatus(isOffline = !online, hasPendingSync = pending)
         }.distinctUntilChanged()
 }

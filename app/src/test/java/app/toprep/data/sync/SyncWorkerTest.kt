@@ -23,6 +23,7 @@ import app.toprep.data.local.CustomExerciseEntity
 import app.toprep.data.local.RoutineEntity
 import app.toprep.data.local.SessionEntity
 import app.toprep.data.local.TopRepDatabase
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.data.remote.RemoteError
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.SupabaseConfig
@@ -32,6 +33,8 @@ import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
+import app.toprep.testing.activeUniqueWork
+import app.toprep.testing.awaitWork
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -124,21 +127,25 @@ class SyncWorkerTest {
     }
 
     @Test
-    fun appStartAndSignInTriggersEnqueueSyncWorkAndSignOutCancelsIt() {
+    fun signedOutAppStartEnqueuesNothingAndSignOutCancelsSyncWork(): Unit = runBlocking {
         val triggers = SyncTriggers(SyncScheduler(workManager))
 
         triggers.onAppStart()
-        val fromAppStart = activeUniqueWork()
-        assertThat(fromAppStart).hasSize(1)
+        assertThat(activeUniqueWork()).isEmpty()
 
         triggers.onSignedIn()
         val fromSignIn = activeUniqueWork()
         assertThat(fromSignIn).hasSize(1)
-        assertThat(fromSignIn.single().id).isNotEqualTo(fromAppStart.single().id)
 
-        triggers.onSignedOut()
+        triggers.onSignedIn()
+        val fromSecondSignIn = activeUniqueWork()
+        assertThat(fromSecondSignIn).hasSize(1)
+        assertThat(fromSignIn.single().id).isNotEqualTo(fromSecondSignIn.single().id)
 
-        val cancelledId = fromSignIn.single().id
+        val cancelledId = fromSecondSignIn.single().id
+        triggers.onSignedOut().await()
+
+        assertThat(workManager.getWorkInfoById(cancelledId).get()?.state).isEqualTo(WorkInfo.State.CANCELLED)
         val cancelled = awaitWork(cancelledId) { info -> info.state == WorkInfo.State.CANCELLED }
         assertThat(cancelled.state).isEqualTo(WorkInfo.State.CANCELLED)
         assertThat(activeUniqueWork()).isEmpty()
@@ -337,7 +344,7 @@ class SyncWorkerTest {
             val monitor =
                 SyncStatusMonitor(
                     connectivityMonitor = ConnectivityMonitor { online },
-                    hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
+                    databaseProvider = TopRepDatabaseProvider { database },
                 )
             val initial =
                 withTimeout(5_000) {
@@ -506,24 +513,12 @@ class SyncWorkerTest {
         return worker.startWork().get(5, TimeUnit.SECONDS)
     }
 
-    private fun activeUniqueWork(): List<WorkInfo> = workManager
-        .getWorkInfosForUniqueWork(SyncScheduler.UNIQUE_WORK_NAME)
-        .get()
-        .filter { info -> info.state == WorkInfo.State.ENQUEUED }
+    private fun activeUniqueWork(): List<WorkInfo> = activeUniqueWork(workManager, SyncScheduler.UNIQUE_WORK_NAME)
 
     private fun awaitWork(
         workId: UUID,
         predicate: (WorkInfo) -> Boolean,
-    ): WorkInfo {
-        val deadline = System.currentTimeMillis() + 5_000
-        var last: WorkInfo? = null
-        while (System.currentTimeMillis() < deadline) {
-            last = workManager.getWorkInfoById(workId).get()
-            if (last != null && predicate(last)) return last
-            Thread.sleep(10)
-        }
-        error("Timed out waiting for work $workId; last state=$last")
-    }
+    ): WorkInfo = awaitWork(workManager, workId, predicate)
 
     private class FakeSyncRunner : SyncRunner {
         var calls: Int = 0

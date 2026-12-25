@@ -37,6 +37,7 @@ class AggregateRepositoryTest {
 
     private lateinit var databaseFile: File
     private lateinit var database: TopRepDatabase
+    private lateinit var databaseProvider: TopRepDatabaseProvider
     private val openedDatabases = mutableListOf<TopRepDatabase>()
 
     private val context: Context
@@ -45,7 +46,8 @@ class AggregateRepositoryTest {
     @Before
     fun setUp() {
         databaseFile = File(tempFolder.root, "toprep-test.db")
-        database = openDatabase(databaseFile)
+        databaseProvider = TopRepDatabaseProvider { openDatabase(databaseFile) }
+        database = runBlocking { databaseProvider.database() }
     }
 
     @After
@@ -178,7 +180,7 @@ class AggregateRepositoryTest {
         database.close()
         val reopened = openDatabase(databaseFile)
         val restartedWithEarlierClock =
-            repositoryAt(writtenAt.minusSeconds(5), "device-1", db = reopened)
+            repositoryAt(writtenAt.minusSeconds(5), "device-1", provider = providerFor(reopened))
 
         val updated =
             restartedWithEarlierClock
@@ -370,7 +372,7 @@ class AggregateRepositoryTest {
             repositoryAt(
                 Instant.parse("2026-12-23T15:00:00.000Z"),
                 "device-2",
-                db = reopened,
+                provider = providerFor(reopened),
             )
 
         val restoredSession = restartedRepository.getActive(AggregateKind.SESSIONS, session.id).successValue()
@@ -394,7 +396,7 @@ class AggregateRepositoryTest {
     fun closedDatabaseReturnsStorageFailureInsteadOfThrowing() {
         val now = Instant.parse("2026-12-23T12:00:00.000Z")
         val closedDatabase = openDatabase(File(tempFolder.root, "closed.db"))
-        val repository = repositoryAt(now, "device-1", db = closedDatabase)
+        val repository = repositoryAt(now, "device-1", provider = providerFor(closedDatabase))
         runBlocking {
             repository.create(AggregateKind.CUSTOM_EXERCISES, "user-1", """{"name":"Face Pull"}""").successValue()
         }
@@ -421,12 +423,14 @@ class AggregateRepositoryTest {
         .build()
         .also { openedDatabases += it }
 
+    private fun providerFor(database: TopRepDatabase): TopRepDatabaseProvider = TopRepDatabaseProvider { database }
+
     private fun repositoryAt(
         instant: Instant,
         deviceId: String,
-        db: TopRepDatabase = database,
+        provider: TopRepDatabaseProvider = databaseProvider,
     ): AggregateRepositoryImpl = AggregateRepositoryImpl(
-        database = db,
+        databaseProvider = provider,
         clock = Clock.fixed(instant, ZoneOffset.UTC),
         deviceIdProvider = { deviceId },
     )

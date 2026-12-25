@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.toprep.core.auth.LastSignedInUserStore
 import app.toprep.domain.model.RepStyle
 import app.toprep.domain.sync.AggregateKind
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +24,7 @@ data class AppSettings(
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
     private val newDeviceId: () -> String = { UUID.randomUUID().toString() },
-) {
+) : LastSignedInUserStore {
     val settings: Flow<AppSettings> =
         dataStore.data.map { preferences ->
             AppSettings(
@@ -87,6 +88,17 @@ class SettingsRepository(
 
     suspend fun watermarks(): Map<AggregateKind, Instant> = settings.first().watermarks
 
+    override suspend fun lastSignedInUserId(): String? = dataStore.data
+        .map { preferences -> preferences[Keys.LAST_SIGNED_IN_USER_ID] }
+        .first()
+
+    override suspend fun setLastSignedInUserId(userId: String) {
+        dataStore.edit { preferences ->
+            preferences[Keys.LAST_SIGNED_IN_USER_ID] = userId
+        }
+    }
+
+    /** Clears user-scoped settings while preserving device-scoped values (device id, last user). */
     suspend fun resetUserSettings() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.DEFAULT_REP_STYLE)
@@ -124,6 +136,7 @@ class SettingsRepository(
 
     private object Keys {
         val DEVICE_ID = stringPreferencesKey("device_id")
+        val LAST_SIGNED_IN_USER_ID = stringPreferencesKey("last_signed_in_user_id")
         val DEFAULT_REP_STYLE = stringPreferencesKey("default_rep_style")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val USER_SETTINGS_RESET_PENDING = booleanPreferencesKey("user_settings_reset_pending")

@@ -14,12 +14,14 @@ private const val LOCAL_RECORDS_BATCH_SIZE = 500
 /**
  * The single place that maps between Room aggregate entities and domain/persistence models and
  * dispatches per-[AggregateKind] DAO calls. Repository and sync storage delegate here so entity
- * conversions and kind dispatch cannot drift between callers.
+ * conversions and kind dispatch cannot drift between callers. Callers pass the database resolved
+ * for the current unit of work so every call in a transaction uses the same connection.
  */
-internal class AggregateEntityMapper(
-    private val database: TopRepDatabase,
-) {
-    fun observeActive(kind: AggregateKind): Flow<List<AggregateDocument>> = when (kind) {
+internal class AggregateEntityMapper {
+    fun observeActive(
+        database: TopRepDatabase,
+        kind: AggregateKind,
+    ): Flow<List<AggregateDocument>> = when (kind) {
         AggregateKind.CUSTOM_EXERCISES -> {
             database.customExerciseDao().observeActive().map {
                 it.map { row ->
@@ -38,6 +40,7 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun activeDocument(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
     ): AggregateDocument? = when (kind) {
@@ -47,6 +50,7 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun documentIncludingDeleted(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
     ): AggregateDocument? = when (kind) {
@@ -55,7 +59,10 @@ internal class AggregateEntityMapper(
         AggregateKind.SESSIONS -> database.sessionDao().byIdIncludingDeleted(id)?.toDocument()
     }
 
-    suspend fun upsertDocument(document: AggregateDocument) {
+    suspend fun upsertDocument(
+        database: TopRepDatabase,
+        document: AggregateDocument,
+    ) {
         when (val entity = document.toEntity()) {
             is CustomExerciseEntity -> {
                 database.customExerciseDao().upsert(entity)
@@ -72,6 +79,7 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun markTombstone(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
         deletedAt: Instant,
@@ -92,7 +100,7 @@ internal class AggregateEntityMapper(
         }
     }
 
-    suspend fun allLocalRecords(): List<LocalRecord> {
+    suspend fun allLocalRecords(database: TopRepDatabase): List<LocalRecord> {
         val dao = database.syncStateDao()
         return buildList {
             addAll(dao.allCustomExercises().map { it.toLocalRecord() })
@@ -102,6 +110,7 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun localRecord(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
     ): LocalRecord? = when (kind) {
@@ -119,6 +128,7 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun localRecords(
+        database: TopRepDatabase,
         kind: AggregateKind,
         ids: Set<String>,
     ): Map<String, LocalRecord> {
@@ -146,19 +156,23 @@ internal class AggregateEntityMapper(
     }
 
     suspend fun saveRecord(
+        database: TopRepDatabase,
         record: SyncRecord,
         userId: String,
         state: LocalSyncState,
     ) {
         upsertDocument(
-            record.toDocument(
-                userId = userId,
-                state = state,
-            ),
+            database = database,
+            document =
+                record.toDocument(
+                    userId = userId,
+                    state = state,
+                ),
         )
     }
 
     suspend fun setSyncState(
+        database: TopRepDatabase,
         kind: AggregateKind,
         id: String,
         state: LocalSyncState,

@@ -39,3 +39,25 @@
   - **Disposition:** fixed in `a6f87a0` — use the `StateFlow` lifecycle-aware `collectAsStateWithLifecycle()` overload so the current value is supplied inside the library with no composition-time `.value` read and no suppression.
   - **Regression test:** `app/src/test/java/app/toprep/MainActivityTest.kt::authStateChangesDriveGateTransitions`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 42 (a163b3f)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:25-46` — `observeActive` resolved the database once and kept emitting from the closed/stale instance after `reset()`.
+  - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.observeDatabase` uses a generation `flatMapLatest` switch and `AggregateRepositoryImpl.observeActive` collects through it.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::observeActiveFlowSwitchesToFreshDatabaseAfterReset`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+- **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:87-111,123-147` — transactions re-resolved the provider between DAO calls, allowing reset to split a read/write across the old and fresh databases.
+  - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.withDatabase` holds the reset mutex for the whole unit of work, mapper methods take the resolved database, and repository/store pass one instance through each transaction.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::resetDuringMutateDoesNotWriteIntoFreshDatabase`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 44 (2068e71)
+
+- **F1 [Critical] [class: security]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:33,55-60,69-75` — in-memory-only last signed-in user allowed a cold-start different user to see previous user's Room data.
+  - **Disposition:** fixed in `29d5752` — persisted device-scoped `last_signed_in_user_id` via `LastSignedInUserStore`/`SettingsRepository`, compared on restored/fresh `SignedIn`, clearing before delivering a different user and preserving same-user restarts.
+  - **Regression test:** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt::coldStartRestoredDifferentUserClearsPersistedPreviousUserDataBeforeSignedIn`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+- **F2 [Required] [class: security]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:43-56` / `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:30` — async `cancelUniqueWork` was discarded, allowing an in-flight `SyncWorker` to write after the database reset.
+  - **Disposition:** fixed in `29d5752` — `SyncScheduler.cancelPendingSyncAndAwait()` awaits the cancel `Operation`, `SyncTrigger.onSignedOut()` returns an awaitable `SyncCancellation`, and cleaner/coordinator await cancellation before clearing or delivering signed-out state.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/LocalDataCleanerTest.kt::clearAwaitsSyncCancellationBeforeClearingLocalData`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9

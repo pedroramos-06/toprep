@@ -214,6 +214,24 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun lastSignedInUserIdDefaultsToNullAndPersistsAcrossRestartAndUserReset(): Unit = runBlocking {
+        assertThat(repository.lastSignedInUserId()).isNull()
+
+        val restartFile = File(tempFolder.root, "restart-last-user.preferences_pb")
+        val firstJob = Job()
+        val firstRepository = SettingsRepository(openDataStore(restartFile, firstJob))
+        firstRepository.setLastSignedInUserId("user-a")
+        firstRepository.resetUserSettings()
+        assertThat(firstRepository.lastSignedInUserId()).isEqualTo("user-a")
+        firstJob.cancelAndJoin()
+
+        val secondJob = Job()
+        val secondRepository = SettingsRepository(openDataStore(restartFile, secondJob))
+        assertThat(secondRepository.lastSignedInUserId()).isEqualTo("user-a")
+        secondJob.cancelAndJoin()
+    }
+
+    @Test
     fun unknownStoredRepStyleFallsBackToHypertrophy(): Unit = runBlocking {
         repository.setDefaultRepStyle(RepStyle.STRENGTH)
         dataStore.edit { preferences ->

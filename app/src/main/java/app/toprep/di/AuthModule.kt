@@ -1,6 +1,11 @@
 package app.toprep.di
 
 import android.content.Context
+import app.toprep.core.auth.AuthSessionCoordinator
+import app.toprep.data.local.CoilMemoryCacheCleaner
+import app.toprep.data.local.InMemoryCacheCleaner
+import app.toprep.data.local.LocalDataCleaner
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.auth.AuthRepository
 import app.toprep.data.remote.auth.AuthSessionBackend
@@ -10,6 +15,7 @@ import app.toprep.data.remote.auth.IdentityConfig
 import app.toprep.data.remote.auth.SupabaseAuthRepository
 import app.toprep.data.remote.auth.SupabaseAuthSessionBackend
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.data.sync.SyncTriggers
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -37,6 +43,41 @@ object AuthModule {
     @Singleton
     fun provideAuthSessionBackend(clientProvider: SupabaseClientProvider): AuthSessionBackend =
         SupabaseAuthSessionBackend(clientProvider)
+
+    @Provides
+    @Singleton
+    fun provideCoilMemoryCacheCleaner(
+        @ApplicationContext context: Context,
+    ): InMemoryCacheCleaner = CoilMemoryCacheCleaner(context)
+
+    @Provides
+    @Singleton
+    fun provideLocalDataCleaner(
+        databaseProvider: TopRepDatabaseProvider,
+        settingsRepository: SettingsRepository,
+        syncTriggers: SyncTriggers,
+        cacheCleaner: InMemoryCacheCleaner,
+    ): LocalDataCleaner = LocalDataCleaner(
+        databaseProvider = databaseProvider,
+        settingsRepository = settingsRepository,
+        syncTriggers = syncTriggers,
+        cacheCleaners = listOf(cacheCleaner),
+    )
+
+    @Provides
+    @Singleton
+    fun provideAuthSessionCoordinator(
+        authRepository: AuthRepository,
+        syncTriggers: SyncTriggers,
+        localDataCleaner: LocalDataCleaner,
+        settingsRepository: SettingsRepository,
+    ): AuthSessionCoordinator = AuthSessionCoordinator(
+        sourceAuthState = authRepository.authState,
+        syncTriggers = syncTriggers,
+        localDataCleaner = localDataCleaner,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        lastSignedInUserStore = settingsRepository,
+    )
 
     @Provides
     @Singleton

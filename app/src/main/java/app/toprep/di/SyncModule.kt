@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.work.WorkManager
 import app.toprep.data.local.TopRepDatabase
+import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.data.remote.SupabaseClientProvider
 import app.toprep.data.remote.SupabaseSyncRemoteDataSource
 import app.toprep.data.remote.SyncRemoteDataSource
@@ -18,7 +19,6 @@ import app.toprep.data.sync.SyncScheduler
 import app.toprep.data.sync.SyncStatusMonitor
 import app.toprep.data.sync.SyncTriggers
 import app.toprep.data.sync.SyncUserProvider
-import app.toprep.domain.sync.LocalSyncState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,9 +33,11 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun provideTopRepDatabase(
+    fun provideTopRepDatabaseProvider(
         @ApplicationContext context: Context,
-    ): TopRepDatabase = Room.databaseBuilder(context, TopRepDatabase::class.java, DATABASE_NAME).build()
+    ): TopRepDatabaseProvider = TopRepDatabaseProvider {
+        Room.databaseBuilder(context, TopRepDatabase::class.java, DATABASE_NAME).build()
+    }
 
     @Provides
     @Singleton
@@ -48,7 +50,8 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun provideSyncLocalStore(database: TopRepDatabase): SyncLocalStore = RoomSyncLocalStore(database)
+    fun provideSyncLocalStore(databaseProvider: TopRepDatabaseProvider): SyncLocalStore =
+        RoomSyncLocalStore(databaseProvider)
 
     @Provides
     @Singleton
@@ -84,9 +87,9 @@ object SyncModule {
     @Singleton
     fun provideSyncStatusMonitor(
         @ApplicationContext context: Context,
-        database: TopRepDatabase,
+        databaseProvider: TopRepDatabaseProvider,
     ): SyncStatusMonitor = SyncStatusMonitor(
         connectivityMonitor = AndroidConnectivityMonitor(context),
-        hasPendingSync = database.syncStateDao().observeHasPending(LocalSyncState.PENDING),
+        databaseProvider = databaseProvider,
     )
 }

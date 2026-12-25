@@ -489,3 +489,50 @@
   - **Decision:** Do — Guard the pending-reset marker read with IOException handling and add a throwing-data fixture so the status collector cannot be cancelled; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** 35ec436
+
+## Task 42 (a163b3f)
+
+- **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt:113-166` — the reset/reopen integration test uses an in-memory Room builder, where a new instance is automatically empty and does not exercise the production `Room.databaseBuilder(context, ..., "toprep.db")` file-backed reopen path. Suggested fix: add a file-backed reset/reopen test (populate, reset, verify reopened instance works) or cover the protected path in the Task #43 `LocalDataCleaner` test.
+  - **Decision:** Skip — Superseded by Task #43's file-backed Robolectric test (`LocalDataCleanerTest.kt:91`, production `databaseBuilder(..., "toprep.db")`) proving reset/reopen/reuse; provider in-memory tests cover close/reopen/failure/race semantics. test-gap structural enforcement remains `check-coverage.mjs` + `check-test-quality.mjs`.
+
+## Task 43 (b42f88b)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:48` — `syncTriggers.onSignedOut()` → `SyncScheduler.cancelPendingSync()` discards the `Operation` returned by `WorkManager.cancelUniqueWork`, and cancellation is asynchronous; the KDoc claims "no worker writes into Room while it is being cleared", which is not guaranteed for an already-running `SyncWorker`. Suggested fix: await the cancel `Operation` before clearing or soften the KDoc to "cancellation is requested first"; a stricter epoch/user guard on sync writes belongs with #44.
+  - **Decision:** Skip — Superseded by Task #44 fix `29d5752` (awaitable `cancelPendingSyncAndAwait`, `LocalDataCleaner.clear()` awaits cancellation, KDoc updated, regression tests added); correctness structural enforcement remains `scripts/check-review-blocking.mjs`.
+
+## Task 44 (2068e71)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:41-45` — `handleAuthState` runs in a `SupervisorJob` scope with no `CoroutineExceptionHandler`; if `localDataCleaner.clear()` throws, the collect job terminates and the exception reaches the uncaught handler (crash) or the gate stays at `Loading` forever. Suggested fix: catch clear failures and decide a safe retriable state (stay `Loading`/`SignedOut`, surface an error) rather than letting the collector die.
+  - **Decision:** Do — Catch clear/restore failures in the coordinator so the collector survives and the gate reaches a safe retriable state; add a regression test. correctness class enforced by scripts/check-review-blocking.mjs.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Applied:** aad05cd
+- **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt:126-145,171` — `sameUserRestartKeepsLocalData` builds a fresh coordinator with no previous user so it cannot distinguish same-user restore from different-user cold start, and there is no cold-start different-user test; `differentUserAfterSignOutClearsLocalDataBeforeDeliveringSignedIn:171` asserts only `isNotInstanceOf(SignedIn)`. Suggested fix: assert `AuthState.Loading` while the cleaner is gated and add a cold-start different-user test (ties to F1).
+  - **Decision:** Do — Tighten the gated assertion to `AuthState.Loading` while the cleaner blocks; cold-start different-user and same-user restart coverage already landed in `29d5752`. test-gap class enforced by `check-coverage.mjs` + `check-test-quality.mjs`.
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Applied:** eb1624a
+- **N3 [Optional] [class: other: hook-semantics]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:50-53,78-85` — which hook handles a restored session is timing-dependent (first emission `Loading` → `onSignedIn()`; first emission `SignedIn` → `onAppStart(true)`); behavior is identical today but `onAppStart(true)` is racy. Suggested fix: use one deterministic restored-session path or document this.
+  - **Decision:** Do — Make the restored-session hook path deterministic (single `onSignedIn` path) and update tests, removing the timing-dependent `onAppStart(true)`/`onSignedIn()` branch.
+  - **Applied:** 880fb2f
+
+## Checkpoint 33 follow-up (880fb2f)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:45-61,98-100` — the catch wraps the entire `handleAuthState`, but only clear/store failures are retriable by design. `enqueuedUserId = state.userId` is assigned before `syncTriggers.onSignedIn()`; if that hook throws, the catch leaves the gate at `Loading` while the user is already marked enqueued, so the next `SignedIn` emission will not retry the enqueue. Suggested fix: narrow the try/catch to the clear/restore steps or assign `enqueuedUserId` after the hook returns, and exercise the `safeStateAfterFailure` `Loading`/`SignedOut` branch with a test.
+  - **Decision:** Do — Narrow failure handling so only clear/restore failures retry and mark `enqueuedUserId` only after `onSignedIn()` succeeds; add tests for the failure branches. correctness class enforced by scripts/check-review-blocking.mjs.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Applied:** 37b91f4
+- **N2 [Optional] [class: doc-drift]** `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:10-14,24-26` — after N3 the coordinator only calls `onAppStart(isSignedIn = false)`; the interface KDoc still describes the app-start hook as enqueueing when a restored session exists, and the `isSignedIn == true` branch is now unreachable from production (only a direct `SyncWorkerTest` call reaches it). Suggested fix: update the contract/simplify the hook, or document that `onSignedIn()` owns all signed-in enqueue paths.
+  - **Decision:** Do — Align the `SyncTriggers` contract/KDoc so `onSignedIn()` owns all signed-in enqueue paths (and simplify or document the unreachable `onAppStart(true)` branch); small doc/contract fix. doc-drift class enforced by scripts/check-doc-keys.mjs.
+  - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Applied:** b6fff5e
+
+## Checkpoint 33 follow-up 2 (37b91f4)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:106-119` — a one-off `onSignedIn()` failure is retried only on the next distinct `SignedIn` emission; the parent `AuthRepository.authState` is a `StateFlow` fed by `distinctUntilChanged()`, so an identical `SignedIn` is conflated and an unchanged returning-user session can stay without sync until sign-out/restart. The new test forces a distinct emission by flipping `isNewUser`. Suggested fix: log/surface the failure or retry the enqueue independently of a new auth emission.
+  - **Decision:** Do — Retry/handle a failed signed-in sync enqueue independently of a new distinct auth emission (invalidated on sign-out), with a regression test; correctness class enforced by scripts/check-review-blocking.mjs.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Applied:** a1fc6be
+
+## Checkpoint 33 follow-up 3 (a1fc6be)
+
+- **N1 [Nit] [class: doc-drift]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:23` — the KDoc says "a failed enqueue retries with bounded backoff", but the implementation uses a constant delay (`ENQUEUE_RETRY_DELAY_MILLIS = 1_000L`), not an increasing backoff. Suggested fix: word it "with bounded retries" or implement actual backoff; no behavior change needed.
+  - **Decision:** Skip — Cosmetic KDoc wording only (implementation uses bounded 3-attempt retry with a constant 1s delay; no behavior or correctness impact); not worth another follow-up pass.
