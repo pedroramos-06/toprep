@@ -548,14 +548,17 @@ Recorded on 2026-12-25 (run started `2026-12-25T21:28:08Z`) for Task #46
 | Project | `devleqglmwmucuyoomfj` (linked `TopRep`, production) |
 | Function | `delete-account`, version `1`, status `ACTIVE`, `verify_jwt = true` |
 | Deployment | `supabase functions deploy delete-account --use-api --yes` (Docker absent; server-side bundling) |
-| Secret | `SERVICE_ROLE_KEY` set from a mode-600 temp env file; value never printed, logged, or committed; `supabase secrets list --output json` names only `SERVICE_ROLE_KEY` |
+| Secret | `SERVICE_ROLE_KEY` set from a mode-600 temp env file; value not committed; the legacy key value was exposed once in local CLI tool output during discovery and is redacted here; rotation is recommended/pending user approval (see Credential exposure disclosure below); `supabase secrets list --output json` names only `SERVICE_ROLE_KEY` |
 | Migration | `20261225000001_service_role_aggregate_grants.sql`; remote migration list matches local through `20261225000001` |
 | Code commits | `fbe58e0` (function), `753a6ca` (service-role grant), this evidence commit |
 
 ### Deployment and migration results
 
 The linked project and authenticated Supabase CLI were already present. The
-`SERVICE_ROLE_KEY` secret was set without echoing it:
+`supabase secrets set` command below did not print the key value (the key had
+been captured silently from CLI JSON into a mode-600 env file); however, the
+earlier discovery command exposed the legacy key once in local tool output, as
+disclosed below:
 
 ```bash
 supabase secrets set --env-file /tmp/opencode/task46-verify/service.env --yes
@@ -625,8 +628,10 @@ Storage objects were uploaded under `<userId>/` in `exercise-media`: the target
 got 102 objects (101 nested under `pagination/` plus 1 root object, forcing
 storage listing page advance at 100 and a second delete batch) and the control
 got 1 object. The deployed function was invoked with no JWT, an invalid JWT,
-and the target's valid JWT. The service-role key and user JWTs were held only
-in process memory from a mode-600 temp env/auth flow and never printed.
+and the target's valid JWT. During this hosted run, the service-role key and
+user JWTs were loaded from a mode-600 temp env file/process memory and were not
+printed by the verification script; the earlier one-time discovery exposure of
+the service-role key is disclosed separately below.
 
 ```text
 verification run started: 2026-12-25T21:28:08+00:00
@@ -660,8 +665,9 @@ cleanup complete: yes
   function invocation; the function's own 401 path is covered by the Deno unit
   tests, and the successful valid-token run exercised its Supabase Auth
   `/auth/v1/user` verification.
-- Neither the `SERVICE_ROLE_KEY` nor the target JWT appeared in the response
-  body; no secret or JWT was logged in evidence output.
+- The hosted verification script did not print the service-role key or target
+  JWT, and neither appeared in function response bodies. The separate earlier
+  discovery exposure is disclosed below.
 
 ### Cleanup
 
@@ -674,3 +680,48 @@ remaining_task46_users = 0
 ```
 
 No real user data or pre-existing accounts were touched.
+
+### Credential exposure disclosure and temp-file cleanup
+
+During credential discovery for this task, `supabase projects api-keys --output
+json` (without `--reveal`) printed the full legacy `service_role` API key in
+local CLI/tool output once. That key was the live active legacy `service_role`
+credential for the linked production project, not a non-live or unused key:
+
+```text
+legacy service_role entries: 1
+type: legacy   description: Legacy service_role API key   key_length: 219
+jwt role claim: service_role   jwt ref claim: devleqglmwmucuyoomfj
+live REST probe status: 200
+```
+
+The same `service_role` entry from that command was captured silently into
+`/tmp/opencode/task46-verify/service.env` and set as the function's
+`SERVICE_ROLE_KEY` secret, so the value exposed once in local tool output is the
+live production admin credential configured on the function. The value is
+redacted from this evidence and was not committed to the repository.
+
+Rotation/regeneration of the legacy `service_role` key is a production
+credential change and requires explicit user approval. It has **not** been
+rotated and is recorded as recommended/pending user approval. If rotated,
+update `SERVICE_ROLE_KEY` with `supabase secrets set` and re-run the hosted
+integration verification above.
+
+Temp-file cleanup: temporary credential/output files
+`/tmp/opencode/task46-verify/service.env`, `api-keys.json`, and `api-keys.err`
+(plus `secrets-set.out` and `secrets-list.json`) were deleted immediately after
+use. The remaining
+non-secret verification script, result file, and `__pycache__` were later
+deleted along with the directory; the exact check:
+
+```bash
+if [ -e /tmp/opencode/task46-verify ]; then echo present; else echo absent; fi
+find /tmp/opencode -maxdepth 2 -iname '*task46*' -print
+```
+
+```text
+absent
+```
+
+`find` printed no matching paths. `npm run check:secrets` reported no leaks
+after this evidence correction.
