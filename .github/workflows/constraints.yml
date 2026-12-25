@@ -28,6 +28,7 @@ jobs:
       - name: Ensure origin/main base ref
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - run: npm run check:floor
+      - run: npm run check:rules
 
   secrets:
     name: Secrets scan
