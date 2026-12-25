@@ -23,7 +23,7 @@ Run this check when a change touches any covered file or function below, when
 the sync protocol behaviour changes, or when asked to verify sync convergence
 or LWW behaviour.
 
-Covered code (last confirmed at commit `aa1f167c557a5d2068b59d6823adc46cee0eea38`):
+Covered code (last confirmed at commit `a163b3f11de342041eac4711322c96215ce81497`):
 
 | Area | Files and functions |
 |---|---|
