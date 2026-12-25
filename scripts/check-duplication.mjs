@@ -204,14 +204,19 @@ if (duplicates.length > 0) {
   let pairCount = 0;
   for (const group of duplicates) pairCount += group.length - 1;
   console.error(
-    `check-duplication: ${pairCount} duplicate function body pair(s) (min length ${minLength}):`,
+    `check-duplication: FAILED — ${pairCount} duplicate function body pair(s) (min length ${minLength})`,
   );
+  console.error('Where:');
   for (const group of duplicates) {
     console.error(`  duplicate body (${group[0].length} normalized chars):`);
     for (const item of group) {
       console.error(`    - ${item.path}:${item.line} fun ${item.name}`);
     }
   }
+  console.error('Why: duplicated logic drifts apart and one copy gets fixed while the other silently stays wrong.');
+  console.error('Fix: extract the shared body into one shared helper in the appropriate test or production source, then reuse it from every copy.');
+  console.error('Do not: rename functions, add no-op differences to dodge normalization, suppress the check, or delete tests to hide duplication.');
+  console.error('Report to orchestrator instead when: extracting the helper would cross a module or feature boundary, change a public API, or need a new dependency/location decision.');
   process.exit(1);
 }
 console.log(

@@ -15,7 +15,12 @@ const git = (args, { cwd } = {}) => {
 
 const top = git(['rev-parse', '--show-toplevel'])?.trim();
 if (!top) {
-  console.error('check-review-blocking: not inside a git work tree');
+  console.error('check-review-blocking: FAILED — not inside a git work tree');
+  console.error('Where: current working directory');
+  console.error('Why: resolved review findings must cite a real commit and regression test from this repository.');
+  console.error('Fix: run the check from inside the TopRep git work tree.');
+  console.error('Do not: bypass the check or fake repository metadata.');
+  console.error('Report to orchestrator instead when: the work tree is missing or the environment is misconfigured.');
   process.exit(2);
 }
 process.chdir(top);
@@ -27,7 +32,12 @@ const arg = (name) => {
 const fileArg = arg('--file');
 const ledgerPath = fileArg ? resolve(fileArg) : join(top, 'tasks', 'review-blocking.md');
 if (!existsSync(ledgerPath)) {
-  console.error(`check-review-blocking: ${ledgerPath} not found`);
+  console.error('check-review-blocking: FAILED — review-blocking ledger not found');
+  console.error(`Where: ${ledgerPath}`);
+  console.error('Why: resolved review findings must cite a real commit and regression test from this ledger.');
+  console.error('Fix: restore tasks/review-blocking.md or pass the correct ledger path with --file <path>.');
+  console.error('Do not: create a fake ledger or bypass the check.');
+  console.error('Report to orchestrator instead when: the ledger is missing unexpectedly or the path/task setup is wrong.');
   process.exit(2);
 }
 
@@ -101,8 +111,13 @@ for (const entry of entries) {
 }
 
 if (failures.length > 0) {
-  console.error(`check-review-blocking: ${failures.length} unresolved reference issue(s) in tasks/review-blocking.md:`);
+  console.error(`check-review-blocking: FAILED — ${failures.length} unresolved reference issue(s) in tasks/review-blocking.md`);
+  console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
+  console.error('Why: a resolved blocking finding is only trustworthy when it cites the real fix commit and an existing regression test.');
+  console.error('Fix: correct the ledger entry to cite an existing fix commit and an existing regression test in a test source path, using the exact test function name.');
+  console.error('Do not: invent SHAs, test files, or test names; fake a rejection disposition; or edit ledger entries dishonestly.');
+  console.error('Report to orchestrator instead when: the finding is not actually fixed, should be reopened or rejected, or the ledger entry conflicts with the task record.');
   process.exit(1);
 }
 console.log(`check-review-blocking: ${entries.length} blocking entr${entries.length === 1 ? 'y' : 'ies'} checked; resolved entries cite existing fix commits and regression tests`);

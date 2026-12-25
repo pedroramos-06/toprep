@@ -172,8 +172,13 @@ for (const file of files.sort()) {
 }
 
 if (failures.length > 0) {
-  console.error(`check-test-quality: ${failures.length} tautological assertion(s):`);
+  console.error(`check-test-quality: FAILED — ${failures.length} tautological assertion(s)`);
+  console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
+  console.error('Why: tautological assertions always pass and give false confidence instead of proving behavior.');
+  console.error('Fix: assert observable behavior — real return values, state changes, or outputs — with an actual that is not the same reference as the expected value.');
+  console.error('Do not: delete or skip the test, swap in another tautology, or weaken the assertion just to make the check green.');
+  console.error('Report to orchestrator instead when: the behavior cannot be observed without changing production API outside the task scope, or the expected behavior needs spec clarification.');
   process.exit(1);
 }
 console.log(`check-test-quality: scanned ${files.length} test files; no tautological assertions`);

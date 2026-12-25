@@ -108,8 +108,13 @@ if (gatewaySource && spec) {
 }
 
 if (failures.length > 0) {
-  console.error(`check-doc-keys: ${failures.length} doc/config drift issue(s):`);
+  console.error(`check-doc-keys: FAILED — ${failures.length} doc/config drift issue(s)`);
+  console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
+  console.error('Why: stale config keys or a drifted frozen gateway contract make the docs and build config disagree, which breaks local setup and identity wiring.');
+  console.error('Fix: update the named docs, build config, spec, or source together so the keys and the frozen getIdToken signature match exactly.');
+  console.error('Do not: alter the checker, delete active config keys, or change the frozen spec contract to silence drift.');
+  console.error('Report to orchestrator instead when: the config or gateway contract change looks intentional, needs spec approval, or expected files are missing unexpectedly.');
   process.exit(1);
 }
 console.log(
