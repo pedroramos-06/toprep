@@ -15,7 +15,7 @@ interface SyncTrigger {
 
     fun onSignedIn()
 
-    fun onSignedOut()
+    fun onSignedOut(): SyncCancellation
 }
 
 class SyncTriggers(
@@ -27,5 +27,5 @@ class SyncTriggers(
 
     override fun onSignedIn(): Unit = scheduler.enqueueDebouncedSync()
 
-    override fun onSignedOut(): Unit = scheduler.cancelPendingSync()
+    override fun onSignedOut(): SyncCancellation = SyncCancellation { scheduler.cancelPendingSyncAndAwait() }
 }

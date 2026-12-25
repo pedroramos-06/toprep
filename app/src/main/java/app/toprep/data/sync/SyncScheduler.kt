@@ -7,6 +7,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.await
 import java.util.concurrent.TimeUnit
 
 /**
@@ -30,8 +31,9 @@ class SyncScheduler(
         )
     }
 
-    fun cancelPendingSync() {
-        workManagerProvider().cancelUniqueWork(UNIQUE_WORK_NAME)
+    /** Requests cancellation of the unique sync job and suspends until WorkManager confirms it. */
+    suspend fun cancelPendingSyncAndAwait() {
+        workManagerProvider().cancelUniqueWork(UNIQUE_WORK_NAME).await()
     }
 
     internal fun buildSyncRequest(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<SyncWorker>()

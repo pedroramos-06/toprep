@@ -40,11 +40,11 @@ interface UserDataCleaner {
 /**
  * Clears all user-scoped local state on sign-out, account deletion, or user change.
  *
- * Order matters: pending sync work is cancelled first so no worker writes into Room while it is
- * being cleared. All aggregate rows (including tombstones and `PENDING` rows) are deleted in one
- * transaction, then the provider closes and reopens the connection so the next user gets a fresh,
- * usable database. Settings are reset to defaults while preserving the device id, and in-memory
- * caches are cleared.
+ * Order matters: pending sync work is cancelled and awaited first so no worker writes into Room
+ * while it is being cleared. All aggregate rows (including tombstones and `PENDING` rows) are
+ * deleted in one transaction, then the provider closes and reopens the connection so the next user
+ * gets a fresh, usable database. Settings are reset to defaults while preserving the device id,
+ * and in-memory caches are cleared.
  */
 class LocalDataCleaner(
     private val databaseProvider: TopRepDatabaseProvider,
@@ -53,7 +53,7 @@ class LocalDataCleaner(
     private val cacheCleaners: List<InMemoryCacheCleaner>,
 ) : UserDataCleaner {
     override suspend fun clear() {
-        syncTriggers.onSignedOut()
+        syncTriggers.onSignedOut().await()
         databaseProvider.withDatabase { database ->
             database.withTransaction {
                 database.customExerciseDao().deleteAll()

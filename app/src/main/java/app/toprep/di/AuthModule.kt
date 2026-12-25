@@ -70,11 +70,13 @@ object AuthModule {
         authRepository: AuthRepository,
         syncTriggers: SyncTriggers,
         localDataCleaner: LocalDataCleaner,
+        settingsRepository: SettingsRepository,
     ): AuthSessionCoordinator = AuthSessionCoordinator(
         sourceAuthState = authRepository.authState,
         syncTriggers = syncTriggers,
         localDataCleaner = localDataCleaner,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        lastSignedInUserStore = settingsRepository,
     )
 
     @Provides

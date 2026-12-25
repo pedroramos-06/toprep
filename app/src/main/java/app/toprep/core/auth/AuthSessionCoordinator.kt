@@ -25,6 +25,7 @@ class AuthSessionCoordinator(
     private val syncTriggers: SyncTrigger,
     private val localDataCleaner: UserDataCleaner,
     private val scope: CoroutineScope,
+    private val lastSignedInUserStore: LastSignedInUserStore,
 ) {
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -55,7 +56,7 @@ class AuthSessionCoordinator(
             AuthState.SignedOut -> {
                 reportSignedOutAppStart()
                 enqueuedUserId = null
-                syncTriggers.onSignedOut()
+                syncTriggers.onSignedOut().await()
                 _authState.value = AuthState.SignedOut
             }
 
@@ -66,7 +67,7 @@ class AuthSessionCoordinator(
     }
 
     private suspend fun handleSignedIn(state: AuthState.SignedIn) {
-        val previousUserId = lastSignedInUserId
+        val previousUserId = lastSignedInUserId ?: lastSignedInUserStore.lastSignedInUserId()
         if (previousUserId != null && previousUserId != state.userId) {
             // Hide the shell while the previous user's local data is cleared so none of it can be
             // shown to the new user.
@@ -74,6 +75,9 @@ class AuthSessionCoordinator(
             localDataCleaner.clear()
         }
         lastSignedInUserId = state.userId
+        if (previousUserId != state.userId) {
+            lastSignedInUserStore.setLastSignedInUserId(state.userId)
+        }
         _authState.value = state
         if (isFirstObservation) {
             isFirstObservation = false

@@ -13,7 +13,9 @@ import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.data.sync.SyncCancellation
 import app.toprep.data.sync.SyncScheduler
+import app.toprep.data.sync.SyncTrigger
 import app.toprep.data.sync.SyncTriggers
 import app.toprep.di.AuthModule
 import app.toprep.domain.model.RepStyle
@@ -25,11 +27,14 @@ import coil3.Image
 import coil3.ImageLoader
 import coil3.memory.MemoryCache
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -187,6 +192,43 @@ class LocalDataCleanerTest {
         assertThat(fresh.syncStateDao().allSessions().map { it.id }).containsExactly(newUserSession.id)
         assertThat(fresh.syncStateDao().allRoutines()).isEmpty()
         assertThat(fresh.syncStateDao().allCustomExercises()).isEmpty()
+    }
+
+    @Test
+    fun clearAwaitsSyncCancellationBeforeClearingLocalData(): Unit = runBlocking {
+        repository.create(AggregateKind.ROUTINES, USER_ONE, """{"name":"Lower A"}""")
+        val oldDatabase = databaseProvider.database()
+        val cancellationStarted = CompletableDeferred<Unit>()
+        val releaseCancellation = CompletableDeferred<Unit>()
+        val cleaner =
+            LocalDataCleaner(
+                databaseProvider = databaseProvider,
+                settingsRepository = settingsRepository,
+                syncTriggers =
+                    object : SyncTrigger {
+                        override fun onAppStart(isSignedIn: Boolean): Unit = Unit
+
+                        override fun onSignedIn(): Unit = Unit
+
+                        override fun onSignedOut(): SyncCancellation = SyncCancellation {
+                            cancellationStarted.complete(Unit)
+                            releaseCancellation.await()
+                        }
+                    },
+                cacheCleaners = emptyList(),
+            )
+
+        val clearJob = launch(Dispatchers.Default) { cleaner.clear() }
+        withTimeout(5_000) { cancellationStarted.await() }
+
+        assertThat(oldDatabase.isOpen).isTrue()
+        assertThat(oldDatabase.syncStateDao().allRoutines()).hasSize(1)
+
+        releaseCancellation.complete(Unit)
+        withTimeout(5_000) { clearJob.join() }
+
+        assertThat(oldDatabase.isOpen).isFalse()
+        assertThat(databaseProvider.database().syncStateDao().allRoutines()).isEmpty()
     }
 
     @Test
