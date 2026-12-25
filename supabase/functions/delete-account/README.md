@@ -41,10 +41,12 @@ Deployment and secret changes require human approval under the repo's "Ask first
 Approved deployment procedure:
 
 ```bash
+supabase db push                            # apply migrations through 20261225000001_service_role_aggregate_grants.sql
 supabase secrets set SERVICE_ROLE_KEY=...   # server-side secret; never commit it
 supabase functions deploy delete-account
 ```
 
+- Pushing migrations through `20261225000001_service_role_aggregate_grants.sql` is required before the function can delete rows: that migration grants `service_role` SELECT/DELETE on `custom_exercises`, `routines`, and `sessions`. A fresh deploy without it fails row deletion with PostgREST 403/42501.
 - `SUPABASE_URL` is provided by the Supabase Edge Runtime environment.
 - `SERVICE_ROLE_KEY` is read only from the function environment/secrets. It is never committed, returned, or logged, and never appears in request URLs or bodies. The Android app keeps using the publishable key only.
 - Hosted integration with a test user is approval-gated and recorded in the identity verification notes (#48).
