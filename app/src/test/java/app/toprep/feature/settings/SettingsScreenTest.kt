@@ -5,9 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -23,14 +26,20 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
+import app.toprep.core.auth.AccountDeletionCoordinator
 import app.toprep.core.auth.AuthSignOutCoordinator
 import app.toprep.core.auth.AuthState
 import app.toprep.core.design.TopRepTheme
 import app.toprep.core.navigation.TopRepApp
 import app.toprep.core.ui.ERROR_STATE_TEST_TAG
 import app.toprep.data.local.UserDataCleaner
+import app.toprep.data.remote.auth.AccountDeletionError
+import app.toprep.data.remote.auth.AccountDeletionRepository
+import app.toprep.data.remote.auth.AccountDeletionResult
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.data.sync.ConnectivityMonitor
 import app.toprep.domain.model.RepStyle
+import app.toprep.testing.FakeAccountDeletionRepository
 import app.toprep.testing.FakeAuthRepository
 import app.toprep.testing.FakeUserDataCleaner
 import app.toprep.testing.RepoRoot
@@ -94,11 +103,24 @@ class SettingsScreenTest {
         userDataCleaner = FakeUserDataCleaner()
     }
 
-    private fun createViewModel(settingsRepository: SettingsRepository = repository): SettingsViewModel =
-        SettingsViewModel(
-            settingsRepository = settingsRepository,
-            signOutCoordinator = AuthSignOutCoordinator(userDataCleaner, authRepository, signOutScope),
-        )
+    private fun createViewModel(
+        settingsRepository: SettingsRepository = repository,
+        authRepository: FakeAuthRepository = this.authRepository,
+        userDataCleaner: FakeUserDataCleaner = this.userDataCleaner,
+        accountDeletionRepository: AccountDeletionRepository = FakeAccountDeletionRepository(),
+        connectivityMonitor: ConnectivityMonitor = ConnectivityMonitor { flowOf(true) },
+    ): SettingsViewModel = SettingsViewModel(
+        settingsRepository = settingsRepository,
+        signOutCoordinator = AuthSignOutCoordinator(userDataCleaner, authRepository, signOutScope),
+        accountDeletionCoordinator =
+            AccountDeletionCoordinator(
+                accountDeletionRepository = accountDeletionRepository,
+                localDataCleaner = userDataCleaner,
+                authRepository = authRepository,
+                scope = signOutScope,
+            ),
+        connectivityMonitor = connectivityMonitor,
+    )
 
     @After
     fun tearDown() {
@@ -294,6 +316,14 @@ class SettingsScreenTest {
             SettingsViewModel(
                 settingsRepository = repository,
                 signOutCoordinator = AuthSignOutCoordinator(cleaner, sessionRepository, signOutScope),
+                accountDeletionCoordinator =
+                    AccountDeletionCoordinator(
+                        accountDeletionRepository = FakeAccountDeletionRepository(),
+                        localDataCleaner = cleaner,
+                        authRepository = sessionRepository,
+                        scope = signOutScope,
+                    ),
+                connectivityMonitor = ConnectivityMonitor { flowOf(true) },
             )
         val authState = sessionRepository.authState
         composeRule.setContent {
@@ -356,6 +386,233 @@ class SettingsScreenTest {
         assertThat(source).contains("TopRepRadius.xl")
         assertThat(source).contains("MaterialTheme.typography.headlineSmall")
         assertThat(source).contains("MaterialTheme.typography.bodyMedium")
+        assertThat(Regex("""\b\d+(\.\d+)?\.(dp|sp)\b|Color\(0x""").containsMatchIn(source)).isFalse()
+    }
+
+    @Test
+    fun deleteAccountActionOpensDestructiveDialogAndCancelLeavesStateAndDataUntouched() {
+        runBlocking { repository.completeOnboarding(RepStyle.STRENGTH) }
+        val deletionRepository = FakeAccountDeletionRepository()
+        val viewModel = createViewModel(accountDeletionRepository = deletionRepository)
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreenRoute(viewModel = viewModel)
+            }
+        }
+
+        waitForText(string(R.string.settings_default_rep_style_title))
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_DIALOG_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.settings_delete_account_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.settings_delete_account_dialog_body)).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(DELETE_ACCOUNT_CONFIRM_TEST_TAG)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+        composeRule
+            .onNodeWithTag(DELETE_ACCOUNT_CANCEL_TEST_TAG)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_DIALOG_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).assertIsDisplayed()
+        assertThat(deletionRepository.calls).isEqualTo(0)
+        assertThat(userDataCleaner.calls).isEqualTo(0)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+        assertThat(runBlocking { repository.defaultRepStyle() }).isEqualTo(RepStyle.STRENGTH)
+        assertThat(runBlocking { repository.onboardingCompleted() }).isTrue()
+    }
+
+    @Test
+    fun confirmingDeleteAccountRequiresConfirmThenClearsAndReturnsToSignIn() {
+        val events = mutableListOf<String>()
+        runBlocking { repository.completeOnboarding(RepStyle.STRENGTH) }
+        val sessionRepository = FakeAuthRepository()
+        sessionRepository.setAuthState(AuthState.SignedIn(userId = "user-1", isNewUser = false))
+        sessionRepository.onSignOut = {
+            events += "session"
+            sessionRepository.setAuthState(AuthState.SignedOut)
+        }
+        val deletionRepository =
+            FakeAccountDeletionRepository().apply {
+                onDelete = {
+                    events += "delete"
+                    AccountDeletionResult.Success
+                }
+            }
+        val cleaner =
+            object : UserDataCleaner {
+                override suspend fun clear() {
+                    events += "clear"
+                    repository.resetUserSettings()
+                }
+            }
+        val viewModel =
+            SettingsViewModel(
+                settingsRepository = repository,
+                signOutCoordinator = AuthSignOutCoordinator(cleaner, sessionRepository, signOutScope),
+                accountDeletionCoordinator =
+                    AccountDeletionCoordinator(
+                        accountDeletionRepository = deletionRepository,
+                        localDataCleaner = cleaner,
+                        authRepository = sessionRepository,
+                        scope = signOutScope,
+                    ),
+                connectivityMonitor = ConnectivityMonitor { flowOf(true) },
+            )
+        val authState = sessionRepository.authState
+        composeRule.setContent {
+            TopRepTheme {
+                val state by authState.collectAsState()
+                TopRepApp(
+                    authState = state,
+                    signInContent = { Text(text = string(R.string.sign_in_continue_google)) },
+                    settingsContent = { SettingsScreenRoute(viewModel = viewModel) },
+                )
+            }
+        }
+
+        composeRule.onNode(hasText(string(R.string.nav_settings)) and hasClickAction()).performClick()
+        waitForText(string(R.string.settings_default_rep_style_title))
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).performClick()
+        assertThat(deletionRepository.calls).isEqualTo(0)
+
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_CONFIRM_TEST_TAG).performClick()
+
+        waitForText(string(R.string.sign_in_continue_google))
+        composeRule.onNodeWithText(string(R.string.settings_default_rep_style_title)).assertDoesNotExist()
+        assertThat(events).containsExactly("delete", "clear", "session").inOrder()
+        assertThat(sessionRepository.authState.value).isEqualTo(AuthState.SignedOut)
+    }
+
+    @Test
+    fun deleteAccountFailureShowsErrorAndKeepsDataAndSession() {
+        runBlocking { repository.completeOnboarding(RepStyle.STRENGTH) }
+        val sessionRepository = FakeAuthRepository()
+        sessionRepository.setAuthState(AuthState.SignedIn(userId = "user-1", isNewUser = false))
+        val deletionRepository = FakeAccountDeletionRepository().fail(AccountDeletionError.Server)
+        val viewModel =
+            createViewModel(
+                authRepository = sessionRepository,
+                accountDeletionRepository = deletionRepository,
+            )
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreenRoute(viewModel = viewModel)
+            }
+        }
+
+        waitForText(string(R.string.settings_default_rep_style_title))
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).performClick()
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_CONFIRM_TEST_TAG).performClick()
+
+        waitForText(string(R.string.settings_delete_account_error))
+        composeRule.onNodeWithText(string(R.string.settings_delete_account_error)).assertIsDisplayed()
+        assertThat(deletionRepository.calls).isEqualTo(1)
+        assertThat(userDataCleaner.calls).isEqualTo(0)
+        assertThat(sessionRepository.signOutCalls).isEqualTo(0)
+        assertThat(sessionRepository.authState.value).isInstanceOf(AuthState.SignedIn::class.java)
+        assertThat(runBlocking { repository.defaultRepStyle() }).isEqualTo(RepStyle.STRENGTH)
+        assertThat(runBlocking { repository.onboardingCompleted() }).isTrue()
+
+        composeRule.onNodeWithText(string(R.string.action_retry)).performClick()
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_DIALOG_TEST_TAG).assertIsDisplayed()
+        assertThat(deletionRepository.calls).isEqualTo(1)
+    }
+
+    @Test
+    fun deleteAccountIsDisabledWithClearMessageWhenOffline() {
+        var deleteCalls = 0
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreen(
+                    uiState =
+                        SettingsUiState.Content(
+                            defaultRepStyle = RepStyle.HYPERTROPHY,
+                            isOffline = true,
+                        ),
+                    onDefaultRepStyleSelected = {},
+                    onRetry = {},
+                    onConfirmSignOut = {},
+                    onConfirmDeleteAccount = { deleteCalls += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(string(R.string.settings_delete_account_offline)).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        assertThat(deleteCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun deleteAccountDialogConfirmDisablesWhenConnectionDrops() {
+        var deleteCalls = 0
+        var isOffline by mutableStateOf(false)
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreen(
+                    uiState =
+                        SettingsUiState.Content(
+                            defaultRepStyle = RepStyle.HYPERTROPHY,
+                            isOffline = isOffline,
+                        ),
+                    onDefaultRepStyleSelected = {},
+                    onRetry = {},
+                    onConfirmSignOut = {},
+                    onConfirmDeleteAccount = { deleteCalls += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).performClick()
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_DIALOG_TEST_TAG).assertIsDisplayed()
+        composeRule.runOnIdle { isOffline = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(DELETE_ACCOUNT_CONFIRM_TEST_TAG).assertIsNotEnabled()
+        assertThat(
+            composeRule.onAllNodesWithText(string(R.string.settings_delete_account_offline)).fetchSemanticsNodes(),
+        ).isNotEmpty()
+        assertThat(deleteCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun deleteAccountLoadingDisablesActions() {
+        composeRule.setContent {
+            TopRepTheme {
+                SettingsScreen(
+                    uiState =
+                        SettingsUiState.Content(
+                            defaultRepStyle = RepStyle.HYPERTROPHY,
+                            isDeletingAccount = true,
+                        ),
+                    onDefaultRepStyleSelected = {},
+                    onRetry = {},
+                    onConfirmSignOut = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithTag(SETTINGS_SIGN_OUT_TEST_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun settingsDeleteAccountSourceUsesStringResourcesAndErrorTokens() {
+        val source = RepoRoot.file("app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt").readText()
+
+        assertThat(source).doesNotContain("\"Delete account\"")
+        assertThat(source).doesNotContain("\"Delete account?\"")
+        assertThat(source).contains("stringResource(R.string.settings_delete_account")
+        assertThat(source).contains("TopRepButtonStyle.Destructive")
+        assertThat(source).contains("colors.error")
+        assertThat(source).contains("colors.surfaceContainerHigh")
+        assertThat(source).contains("TopRepRadius.xl")
         assertThat(Regex("""\b\d+(\.\d+)?\.(dp|sp)\b|Color\(0x""").containsMatchIn(source)).isFalse()
     }
 

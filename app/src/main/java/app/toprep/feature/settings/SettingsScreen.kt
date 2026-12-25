@@ -1,6 +1,7 @@
 package app.toprep.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +40,11 @@ internal const val SETTINGS_SIGN_OUT_TEST_TAG = "settingsSignOut"
 internal const val SIGN_OUT_DIALOG_TEST_TAG = "signOutDialog"
 internal const val SIGN_OUT_CONFIRM_TEST_TAG = "signOutConfirm"
 internal const val SIGN_OUT_CANCEL_TEST_TAG = "signOutCancel"
+internal const val SETTINGS_DELETE_ACCOUNT_TEST_TAG = "settingsDeleteAccount"
+internal const val DELETE_ACCOUNT_DIALOG_TEST_TAG = "deleteAccountDialog"
+internal const val DELETE_ACCOUNT_CONFIRM_TEST_TAG = "deleteAccountConfirm"
+internal const val DELETE_ACCOUNT_CANCEL_TEST_TAG = "deleteAccountCancel"
+internal const val DELETE_ACCOUNT_OFFLINE_TEST_TAG = "deleteAccountOffline"
 
 @Composable
 fun SettingsScreenRoute(
@@ -50,6 +57,7 @@ fun SettingsScreenRoute(
         onDefaultRepStyleSelected = viewModel::selectDefaultRepStyle,
         onRetry = viewModel::retry,
         onConfirmSignOut = viewModel::signOut,
+        onConfirmDeleteAccount = viewModel::deleteAccount,
         modifier = modifier,
     )
 }
@@ -61,6 +69,7 @@ fun SettingsScreen(
     onRetry: () -> Unit,
     onConfirmSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmDeleteAccount: () -> Unit = {},
 ) {
     when (uiState) {
         SettingsUiState.Loading -> {
@@ -80,8 +89,12 @@ fun SettingsScreen(
                 defaultRepStyle = uiState.defaultRepStyle,
                 isSigningOut = uiState.isSigningOut,
                 signOutError = uiState.signOutError,
+                isDeletingAccount = uiState.isDeletingAccount,
+                deleteAccountError = uiState.deleteAccountError,
+                isOffline = uiState.isOffline,
                 onDefaultRepStyleSelected = onDefaultRepStyleSelected,
                 onConfirmSignOut = onConfirmSignOut,
+                onConfirmDeleteAccount = onConfirmDeleteAccount,
                 modifier = modifier,
             )
         }
@@ -93,13 +106,18 @@ private fun SettingsContent(
     defaultRepStyle: RepStyle,
     isSigningOut: Boolean,
     signOutError: Boolean,
+    isDeletingAccount: Boolean,
+    deleteAccountError: Boolean,
+    isOffline: Boolean,
     onDefaultRepStyleSelected: (RepStyle) -> Unit,
     onConfirmSignOut: () -> Unit,
+    onConfirmDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val choices = RepStyle.entries.map { style -> stringResource(style.labelRes()) }
     val selectedIndex = RepStyle.entries.indexOf(defaultRepStyle)
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccountDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier =
@@ -136,11 +154,45 @@ private fun SettingsContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TopRepSpacing.lg, vertical = TopRepSpacing.xl)
+                    .padding(start = TopRepSpacing.lg, top = TopRepSpacing.xl, end = TopRepSpacing.lg)
                     .testTag(SETTINGS_SIGN_OUT_TEST_TAG),
             style = TopRepButtonStyle.Outlined,
-            enabled = !isSigningOut,
+            enabled = !isSigningOut && !isDeletingAccount,
             loading = isSigningOut,
+        )
+        if (deleteAccountError) {
+            ErrorState(
+                message = stringResource(R.string.settings_delete_account_error),
+                onRetry = { showDeleteAccountDialog = true },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TopRepSpacing.lg, vertical = TopRepSpacing.lg),
+            )
+        }
+        if (isOffline) {
+            Text(
+                text = stringResource(R.string.settings_delete_account_offline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = TopRepSpacing.lg, top = TopRepSpacing.lg, end = TopRepSpacing.lg)
+                        .testTag(DELETE_ACCOUNT_OFFLINE_TEST_TAG),
+            )
+        }
+        TopRepButton(
+            text = stringResource(R.string.settings_delete_account),
+            onClick = { showDeleteAccountDialog = true },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TopRepSpacing.lg, vertical = TopRepSpacing.xl)
+                    .testTag(SETTINGS_DELETE_ACCOUNT_TEST_TAG),
+            style = TopRepButtonStyle.Destructive,
+            enabled = !isDeletingAccount && !isSigningOut && !isOffline,
+            loading = isDeletingAccount,
         )
     }
 
@@ -150,6 +202,17 @@ private fun SettingsContent(
             onConfirm = {
                 showSignOutDialog = false
                 onConfirmSignOut()
+            },
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        DeleteAccountConfirmationDialog(
+            isOffline = isOffline,
+            onDismiss = { showDeleteAccountDialog = false },
+            onConfirm = {
+                showDeleteAccountDialog = false
+                onConfirmDeleteAccount()
             },
         )
     }
@@ -196,6 +259,69 @@ private fun SignOutConfirmationDialog(
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag(SIGN_OUT_CANCEL_TEST_TAG),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteAccountConfirmationDialog(
+    isOffline: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(DELETE_ACCOUNT_DIALOG_TEST_TAG),
+        containerColor = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(TopRepRadius.xl),
+        title = {
+            Text(
+                text = stringResource(R.string.settings_delete_account_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.onSurface,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(TopRepSpacing.sm)) {
+                Text(
+                    text = stringResource(R.string.settings_delete_account_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                if (isOffline) {
+                    Text(
+                        text = stringResource(R.string.settings_delete_account_offline),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !isOffline,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                modifier = Modifier.testTag(DELETE_ACCOUNT_CONFIRM_TEST_TAG),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_delete_account),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag(DELETE_ACCOUNT_CANCEL_TEST_TAG),
             ) {
                 Text(
                     text = stringResource(R.string.action_cancel),

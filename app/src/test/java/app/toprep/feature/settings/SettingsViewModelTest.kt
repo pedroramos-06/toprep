@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.toprep.core.auth.AccountDeletionCoordinator
 import app.toprep.core.auth.AuthSignOutCoordinator
 import app.toprep.core.auth.AuthState
 import app.toprep.data.local.AggregateRepositoryImpl
@@ -15,6 +16,9 @@ import app.toprep.data.local.LocalDataCleaner
 import app.toprep.data.local.TopRepDatabase
 import app.toprep.data.local.TopRepDatabaseProvider
 import app.toprep.data.local.UserDataCleaner
+import app.toprep.data.remote.auth.AccountDeletionError
+import app.toprep.data.remote.auth.AccountDeletionRepository
+import app.toprep.data.remote.auth.AccountDeletionResult
 import app.toprep.data.remote.auth.AuthBackendSignInResult
 import app.toprep.data.remote.auth.AuthBackendStatus
 import app.toprep.data.remote.auth.AuthRepository
@@ -25,10 +29,12 @@ import app.toprep.data.remote.auth.GoogleTokenResult
 import app.toprep.data.remote.auth.IdentityConfig
 import app.toprep.data.remote.auth.SupabaseAuthRepository
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.data.sync.ConnectivityMonitor
 import app.toprep.data.sync.SyncCancellation
 import app.toprep.data.sync.SyncTrigger
 import app.toprep.domain.model.RepStyle
 import app.toprep.domain.sync.AggregateKind
+import app.toprep.testing.FakeAccountDeletionRepository
 import app.toprep.testing.FakeAuthRepository
 import app.toprep.testing.FakeUserDataCleaner
 import com.google.common.truth.Truth.assertThat
@@ -44,6 +50,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -98,9 +106,19 @@ class SettingsViewModelTest {
     private fun createViewModel(
         authRepository: AuthRepository,
         cleaner: UserDataCleaner,
+        accountDeletionRepository: AccountDeletionRepository = FakeAccountDeletionRepository(),
+        connectivityMonitor: ConnectivityMonitor = ConnectivityMonitor { flowOf(true) },
     ): SettingsViewModel = SettingsViewModel(
         settingsRepository = repository,
         signOutCoordinator = AuthSignOutCoordinator(cleaner, authRepository, signOutScope),
+        accountDeletionCoordinator =
+            AccountDeletionCoordinator(
+                accountDeletionRepository = accountDeletionRepository,
+                localDataCleaner = cleaner,
+                authRepository = authRepository,
+                scope = signOutScope,
+            ),
+        connectivityMonitor = connectivityMonitor,
     )
 
     @Test
@@ -290,6 +308,237 @@ class SettingsViewModelTest {
             authScope.cancel()
             runCatching { databaseProvider.database().close() }
         }
+    }
+
+    @Test
+    fun deleteAccountSuccessClearsLocalDataThenSessionAndReturnsSignedOut() {
+        val events = mutableListOf<String>()
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+                onSignOut = {
+                    events += "session"
+                    setAuthState(AuthState.SignedOut)
+                }
+            }
+        val cleaner = FakeUserDataCleaner()
+        cleaner.onClear = { events += "clear" }
+        val deletionRepository =
+            FakeAccountDeletionRepository().apply {
+                onDelete = {
+                    events += "delete"
+                    AccountDeletionResult.Success
+                }
+            }
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+
+        viewModel.deleteAccount()
+
+        assertThat(deletionRepository.calls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(1)
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
+        assertThat(events).containsExactly("delete", "clear", "session").inOrder()
+        assertThat(authRepository.authState.value).isEqualTo(AuthState.SignedOut)
+    }
+
+    @Test
+    fun deleteAccountFailureKeepsLocalDataAndSessionAndShowsError() {
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+            }
+        val cleaner = FakeUserDataCleaner()
+        val deletionRepository = FakeAccountDeletionRepository().fail(AccountDeletionError.Server)
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+
+        viewModel.deleteAccount()
+
+        val state = viewModel.uiState.value as SettingsUiState.Content
+        assertThat(deletionRepository.calls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(0)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+        assertThat(state.isDeletingAccount).isFalse()
+        assertThat(state.deleteAccountError).isTrue()
+        assertThat(authRepository.authState.value).isInstanceOf(AuthState.SignedIn::class.java)
+    }
+
+    @Test
+    fun deleteAccountOfflineFailureShowsErrorAndLeavesDataIntact() {
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+            }
+        val cleaner = FakeUserDataCleaner()
+        val deletionRepository = FakeAccountDeletionRepository().fail(AccountDeletionError.Offline)
+        val viewModel =
+            createViewModel(
+                authRepository = authRepository,
+                cleaner = cleaner,
+                accountDeletionRepository = deletionRepository,
+                connectivityMonitor = ConnectivityMonitor { flowOf(false) },
+            )
+        val content = awaitContent(viewModel)
+        assertThat(content.isOffline).isTrue()
+
+        viewModel.deleteAccount()
+
+        val state = viewModel.uiState.value as SettingsUiState.Content
+        assertThat(deletionRepository.calls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(0)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+        assertThat(state.deleteAccountError).isTrue()
+        assertThat(state.isOffline).isTrue()
+        assertThat(authRepository.authState.value).isInstanceOf(AuthState.SignedIn::class.java)
+    }
+
+    @Test
+    fun deleteAccountRepositoryExceptionKeepsDataAndShowsError() {
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+            }
+        val cleaner = FakeUserDataCleaner()
+        val deletionRepository = FakeAccountDeletionRepository().throwError()
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+
+        viewModel.deleteAccount()
+
+        val state = viewModel.uiState.value as SettingsUiState.Content
+        assertThat(state.deleteAccountError).isTrue()
+        assertThat(cleaner.calls).isEqualTo(0)
+        assertThat(authRepository.signOutCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun retryAfterDeleteAccountFailureCanSucceedAndClearError() {
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+            }
+        val cleaner = FakeUserDataCleaner()
+        val deletionRepository = FakeAccountDeletionRepository().fail()
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+        viewModel.deleteAccount()
+        assertThat((viewModel.uiState.value as SettingsUiState.Content).deleteAccountError).isTrue()
+
+        deletionRepository.succeed()
+        viewModel.deleteAccount()
+
+        val state = viewModel.uiState.value as SettingsUiState.Content
+        assertThat(state.deleteAccountError).isFalse()
+        assertThat(state.isDeletingAccount).isFalse()
+        assertThat(deletionRepository.calls).isEqualTo(2)
+        assertThat(cleaner.calls).isEqualTo(1)
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun deleteAccountWhileInProgressIgnoresRepeatedCalls() {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+            }
+        val cleaner = FakeUserDataCleaner()
+        val deletionRepository =
+            FakeAccountDeletionRepository().apply {
+                onDelete = {
+                    started.complete(Unit)
+                    release.await()
+                    AccountDeletionResult.Success
+                }
+            }
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+
+        viewModel.deleteAccount()
+        assertThat((viewModel.uiState.value as SettingsUiState.Content).isDeletingAccount).isTrue()
+        viewModel.deleteAccount()
+        assertThat(deletionRepository.calls).isEqualTo(1)
+        assertThat(cleaner.calls).isEqualTo(0)
+
+        release.complete(Unit)
+        assertThat(cleaner.calls).isEqualTo(1)
+        assertThat(authRepository.signOutCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun leavingSettingsDuringDeleteAccountStillCompletesLocalClearAndSessionClear() {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val authRepository =
+            FakeAuthRepository().apply {
+                setAuthState(AuthState.SignedIn(userId = USER_ONE, isNewUser = false))
+                onSignOut = {
+                    events += "session"
+                    setAuthState(AuthState.SignedOut)
+                }
+            }
+        val cleaner = FakeUserDataCleaner()
+        cleaner.onClear = {
+            events += "clearStart"
+            started.complete(Unit)
+            release.await()
+            events += "clearDone"
+        }
+        val deletionRepository =
+            FakeAccountDeletionRepository().apply {
+                onDelete = {
+                    events += "delete"
+                    AccountDeletionResult.Success
+                }
+            }
+        val viewModelStore = ViewModelStore()
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        ViewModelProvider(
+            viewModelStore,
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    requireNotNull(modelClass.cast(viewModel))
+            },
+        ).get(SettingsViewModel::class.java)
+        awaitContent(viewModel)
+
+        viewModel.deleteAccount()
+        runBlocking { withTimeout(5_000) { started.await() } }
+        viewModelStore.clear()
+        release.complete(Unit)
+        runBlocking {
+            withTimeout(5_000) {
+                while ("session" !in events) {
+                    delay(10)
+                }
+            }
+        }
+
+        assertThat(events).containsExactly("delete", "clearStart", "clearDone", "session").inOrder()
+        assertThat(authRepository.authState.value).isEqualTo(AuthState.SignedOut)
+    }
+
+    @Test
+    fun connectivityMonitorFailureShowsOfflineState() {
+        val authRepository = FakeAuthRepository()
+        val viewModel =
+            createViewModel(
+                authRepository = authRepository,
+                cleaner = FakeUserDataCleaner(),
+                connectivityMonitor =
+                    ConnectivityMonitor {
+                        flow {
+                            throw IOException("connectivity unavailable")
+                        }
+                    },
+            )
+
+        val content = awaitContent(viewModel)
+
+        assertThat(content.isOffline).isTrue()
     }
 
     private fun awaitContent(viewModel: SettingsViewModel): SettingsUiState.Content = runBlocking {

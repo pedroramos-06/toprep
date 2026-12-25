@@ -796,3 +796,208 @@ pagination/batch split), and auth user (`404`) were deleted; control data
 remained (`3` rows, `1` storage object, auth `200`); missing/invalid JWTs
 returned `401` with zero deletions. Cleanup removed both test users and their
 data (`remaining_task46_users = 0`).
+
+## Task #47 account deletion client flow and Settings delete UI run
+
+Recorded on 2026-12-25 for Task #47 (`Add account deletion client flow and
+Settings delete UI`) on branch `feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `75abde33903bd05271f8c3dcae3006c073df9bd295aaac5fe2fbdc67be2bac81` |
+
+### Commands and results
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+Settings entry, destructive dialog, and Cancel leaving DataStore untouched
+through the debug signed-in shell (dialog evidence only; not auth proof):
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity
+$V cleanup
+$V launch --signed-in
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Hypertrophy" "Weight unit" "kg" "Sign out" "Delete account"
+$V screenshot "$E/task47-settings-with-delete-account.png"
+$V dump "$E/task47-settings-with-delete-account.xml"
+$V tap-text "Default rep style"
+$V wait-text "Strength" "Endurance"
+$V tap-text "Strength"
+$V wait-text "Default rep style" "Strength"
+$V assert-no-text "Hypertrophy"
+$V datastore "$E/task47-datastore-before-dialog"
+$V tap-text "Delete account"
+$V wait-text "Delete account?" "This permanently deletes your account and all your workout data. This can't be undone." "Cancel"
+$V screenshot "$E/task47-delete-account-dialog.png"
+$V dump "$E/task47-delete-account-dialog.xml"
+$V tap-text "Cancel"
+$V assert-no-text "Delete account?"
+$V wait-text "Default rep style" "Strength" "Delete account"
+$V screenshot "$E/task47-settings-after-dialog-cancel.png"
+$V dump "$E/task47-settings-after-dialog-cancel.xml"
+$V datastore "$E/task47-datastore-after-cancel"
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Hypertrophy Weight unit kg Sign out Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-settings-with-delete-account.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-settings-with-delete-account.xml
+[verify-toprep] tapped 'Default rep style' at 211,329
+[verify-toprep] visible: Strength Endurance
+[verify-toprep] tapped 'Strength' at 119,603
+[verify-toprep] visible: Default rep style Strength
+[verify-toprep] absent as expected: Hypertrophy
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-before-dialog.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] tapped 'Delete account' at 540,1047
+[verify-toprep] visible: Delete account? This permanently deletes your account and all your workout data. This can't be undone. Cancel
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-dialog.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-dialog.xml
+[verify-toprep] tapped 'Cancel' at 456,1328
+[verify-toprep] absent as expected: Delete account?
+[verify-toprep] visible: Default rep style Strength Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-settings-after-dialog-cancel.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-settings-after-dialog-cancel.xml
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-after-cancel.preferences_pb
+default_rep_style
+STRENGTH
+```
+
+Offline-disabled control and clear message:
+
+```bash
+ADB=/home/pedro/Android/Sdk/platform-tools/adb
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode enable
+$V wait-text 20 "Connect to the internet to delete your account." "Delete account"
+$V screenshot "$E/task47-delete-account-offline.png"
+$V dump "$E/task47-delete-account-offline.xml"
+$V tap-text "Delete account"
+$V assert-no-text "Delete account?"
+```
+
+```text
+[verify-toprep] visible: Connect to the internet to delete your account. Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-offline.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-offline.xml
+[verify-toprep] tapped 'Delete account' at 540,1135
+[verify-toprep] absent as expected: Delete account?
+```
+
+The offline dump's clickable parent node for `Delete account` is
+`enabled="false"` (bounds `[45,1068][1035,1203]`), so the control is visibly
+disabled and tapping it opens no dialog.
+
+Confirm failure path (debug signed-in shell has no Supabase session, so the
+repository rejects as not signed in before network; local data remains):
+
+```bash
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode disable
+$ADB -s RX8X901H63M shell am force-stop app.toprep
+$V launch --signed-in
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Strength" "Delete account"
+$V tap-text "Delete account"
+$V wait-text "Delete account?" "Cancel"
+$V tap-text "Delete account"
+$V wait-text "Couldn't delete your account. Try again." "Delete account"
+$V screenshot "$E/task47-delete-account-failure.png"
+$V dump "$E/task47-delete-account-failure.xml"
+$V datastore "$E/task47-datastore-after-failure"
+$V cleanup
+```
+
+```text
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Strength Delete account
+[verify-toprep] tapped 'Delete account' at 540,1047
+[verify-toprep] visible: Delete account? Cancel
+[verify-toprep] tapped 'Delete account' at 750,1328
+[verify-toprep] visible: Couldn't delete your account. Try again. Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-failure.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-failure.xml
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-after-failure.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+```
+
+Cancel and failure both kept `default_rep_style = STRENGTH`; the failure state
+shows the error copy and leaves the Settings rep style intact (the debug
+override has no real session, so no server deletion occurred).
+
+### Live account-deletion gap
+
+Local `.env`/`local.properties` still lack `GOOGLE_SERVER_CLIENT_ID`,
+`PRIVACY_POLICY_URL`, and `TERMS_URL`, so no real Google-signed-in session is
+available on the device. The real JWT-authenticated `delete-account` call,
+successful local clear, and return to the sign-in screen were **not** verified
+live in this run; the debug `--signed-in` override keeps the shell visible even
+after a session clear and has no Supabase session, so it cannot prove the real
+success path. The hosted Edge Function deletion contract itself was verified in
+Task #46. The client JWT/header, 401/403/network/500 mapping, no-token/offline
+rejection, success clear/session order, and Compose/ViewModel flows are covered
+by unit/Robolectric/Compose tests:
+
+```bash
+./gradlew test spotlessCheck
+./gradlew :app:testDebugUnitTest --tests 'app.toprep.data.remote.auth.AccountDeletionRepositoryTest' --tests 'app.toprep.feature.settings.*'
+npm run check:task
+```
+
+```text
+BUILD SUCCESSFUL
+check-coverage: changed lines 97.1% (304/313), domain/sync branches 97.7%, data branches 100.0%
+```
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map updated for delete account; live coverage
+partially blocked by the OAuth prerequisite above).
+
+- Source pass: reviewed `AccountDeletionRepository`,
+  `SupabaseAccountDeletionRepository`, `AccountDeletionCoordinator`,
+  `SettingsScreen`, `SettingsViewModel`, `SupabaseClientProvider`, and the
+  deployed `delete-account` README contract against the map.
+- Map changes: added `features/delete-account.md` with the four-section feature
+  contract; indexed it in `features/README.md`; updated `features/settings.md`
+  to list the destructive `Delete account` entry and cross-link the new file.
+- Harness: no `verify.sh` change needed; entry, dialog, cancel, offline-disabled,
+  failure, and real-success steps use the existing `tap-text`, `wait-text`,
+  `assert-no-text`, `datastore`, screenshot, dump, and cleanup commands plus
+  `adb shell cmd connectivity airplane-mode`.
+- Live pass: entry, dialog copy, Cancel, offline disabled state/message, and
+  confirm failure with intact DataStore verified live; real server deletion and
+  return-to-sign-in are `verified-unreachable` due to missing OAuth config and
+  owned by Task #50's live sign-in journey.

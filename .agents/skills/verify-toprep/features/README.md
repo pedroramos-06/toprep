@@ -85,3 +85,6 @@ handles, required state, commands, and observable proof.
   weight unit, and persistence across process death and restart.
 - [Sign out](./sign-out.md) covers the Settings `Sign out` action, confirmation
   dialog, cancel/confirm behavior, local data clearing, and offline sign-out.
+- [Delete account](./delete-account.md) covers the Settings `Delete account`
+  action, destructive confirmation dialog, cancel, offline-disabled state,
+  failure handling, and account-deletion return to sign-in.
