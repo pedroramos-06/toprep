@@ -1,12 +1,23 @@
 package app.toprep.data.remote.auth
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
+import android.os.CancellationSignal
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CreateCredentialRequest
+import androidx.credentials.CreateCredentialResponse
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
+import androidx.credentials.PrepareGetCredentialResponse
+import androidx.credentials.exceptions.ClearCredentialException
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
@@ -24,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.security.MessageDigest
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -262,6 +274,98 @@ class GoogleTokenGatewayTest {
         val gateway = AuthModule.provideGoogleTokenGateway(context)
 
         assertThat(gateway).isInstanceOf(CredentialManagerGoogleTokenGateway::class.java)
+    }
+
+    @Test
+    fun credentialManagerRequesterCreatesFromApplicationContextAndPassesActivityContextToGetCredential(): Unit =
+        runBlocking {
+            val applicationContext = ApplicationProvider.getApplicationContext<Context>()
+            val response = GetCredentialResponse(googleTokenCredential(TEST_ID_TOKEN))
+            val credentialManager = RecordingCredentialManager(response)
+            var createdWith: Context? = null
+            var createCalls = 0
+            val requester =
+                credentialManagerRequester(applicationContext) { context ->
+                    createCalls += 1
+                    createdWith = context
+                    credentialManager
+                }
+            val request =
+                GetCredentialRequest
+                    .Builder()
+                    .addCredentialOption(
+                        GetGoogleIdOption
+                            .Builder()
+                            .setServerClientId("server-client-id")
+                            .setNonce(TEST_RAW_NONCE_SHA256)
+                            .build(),
+                    ).build()
+
+            val actual = requester(activityContext, request)
+
+            assertThat(actual).isSameInstanceAs(response)
+            assertThat(createCalls).isEqualTo(1)
+            assertThat(createdWith).isSameInstanceAs(applicationContext)
+            assertThat(credentialManager.requestedContext).isSameInstanceAs(activityContext)
+            assertThat(credentialManager.requestedContext).isNotSameInstanceAs(applicationContext)
+            assertThat(credentialManager.requestedRequest).isSameInstanceAs(request)
+        }
+
+    private class RecordingCredentialManager(
+        private val response: GetCredentialResponse,
+    ) : CredentialManager {
+        var requestedContext: Context? = null
+        var requestedRequest: GetCredentialRequest? = null
+
+        override suspend fun getCredential(
+            context: Context,
+            request: GetCredentialRequest,
+        ): GetCredentialResponse {
+            requestedContext = context
+            requestedRequest = request
+            return response
+        }
+
+        override fun getCredentialAsync(
+            context: Context,
+            request: GetCredentialRequest,
+            cancellationSignal: CancellationSignal?,
+            executor: Executor,
+            callback: CredentialManagerCallback<GetCredentialResponse, GetCredentialException>,
+        ): Unit = throw UnsupportedOperationException("not used in test")
+
+        override fun getCredentialAsync(
+            context: Context,
+            pendingGetCredentialHandle: PrepareGetCredentialResponse.PendingGetCredentialHandle,
+            cancellationSignal: CancellationSignal?,
+            executor: Executor,
+            callback: CredentialManagerCallback<GetCredentialResponse, GetCredentialException>,
+        ): Unit = throw UnsupportedOperationException("not used in test")
+
+        override fun prepareGetCredentialAsync(
+            request: GetCredentialRequest,
+            cancellationSignal: CancellationSignal?,
+            executor: Executor,
+            callback: CredentialManagerCallback<PrepareGetCredentialResponse, GetCredentialException>,
+        ): Unit = throw UnsupportedOperationException("not used in test")
+
+        override fun createCredentialAsync(
+            context: Context,
+            request: CreateCredentialRequest,
+            cancellationSignal: CancellationSignal?,
+            executor: Executor,
+            callback: CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException>,
+        ): Unit = throw UnsupportedOperationException("not used in test")
+
+        override fun clearCredentialStateAsync(
+            request: ClearCredentialStateRequest,
+            cancellationSignal: CancellationSignal?,
+            executor: Executor,
+            callback: CredentialManagerCallback<Void?, ClearCredentialException>,
+        ): Unit = throw UnsupportedOperationException("not used in test")
+
+        override fun createSettingsPendingIntent(): PendingIntent =
+            throw UnsupportedOperationException("not used in test")
     }
 
     private fun gatewayThrowing(exception: Throwable): CredentialManagerGoogleTokenGateway =

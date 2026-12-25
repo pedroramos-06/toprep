@@ -81,12 +81,15 @@ class CredentialManagerGoogleTokenGateway(
     }
 }
 
-private fun credentialManagerRequester(
+internal fun credentialManagerRequester(
     applicationContext: Context,
+    createCredentialManager: (Context) -> CredentialManager = { context ->
+        CredentialManager.create(context)
+    },
 ): suspend (Context, GetCredentialRequest) -> GetCredentialResponse {
     val credentialManager =
         lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-            CredentialManager.create(applicationContext)
+            createCredentialManager(applicationContext)
         }
     return { activityContext, request -> credentialManager.value.getCredential(activityContext, request) }
 }
