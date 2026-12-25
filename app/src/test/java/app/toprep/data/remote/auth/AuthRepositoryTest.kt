@@ -513,7 +513,7 @@ class AuthRepositoryTest {
         val result = repository.signInWithGoogle(activityContext)
         val state = repository.authState.value.toString()
         backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
-        val notice = AuthNotice.SessionExpired
+        val notice = repository.notices.first()
 
         assertThat(backend.lastIdToken).isEqualTo(TEST_ID_TOKEN)
         assertThat(backend.lastRawNonce).isEqualTo(TEST_RAW_NONCE)
