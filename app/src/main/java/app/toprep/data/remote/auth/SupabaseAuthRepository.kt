@@ -171,8 +171,14 @@ class SupabaseAuthRepository(
     }
 
     private suspend fun retryPendingUserSettingsReset() {
-        if (settingsRepository.userSettingsResetPending()) {
-            resetUserSettingsSafely()
+        try {
+            if (settingsRepository.userSettingsResetPending()) {
+                resetUserSettingsSafely()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // A pending reset marker is retried on the next signed-out initialization.
         }
     }
 

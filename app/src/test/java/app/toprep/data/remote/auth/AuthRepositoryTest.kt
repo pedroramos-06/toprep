@@ -20,7 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -576,6 +578,31 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun pendingResetReadFailureDoesNotCancelBackendStatusCollector(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ThrowingReadPreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        dataStore.failReads = true
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        dataStore.failReads = false
+        assertThat(settings.onboardingCompleted()).isTrue()
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-2"))
+
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-2", isNewUser = false),
+        )
+    }
+
+    @Test
     fun successfulSignInClearsPendingResetMarkerWithoutWipingSettings(): Unit = runTest(UnconfinedTestDispatcher()) {
         val dataStore = ToggleWritePreferencesDataStore()
         val settings = SettingsRepository(dataStore)
@@ -883,6 +910,24 @@ class AuthRepositoryTest {
             before: Preferences,
             after: Preferences,
         ): Boolean = before.asMap().keys.any { key -> key !in after.asMap().keys }
+    }
+
+    private class ThrowingReadPreferencesDataStore : DataStore<Preferences> {
+        var failReads: Boolean = false
+        private val state = MutableStateFlow<Preferences>(emptyPreferences())
+        override val data: Flow<Preferences> =
+            flow {
+                if (failReads) {
+                    throw IOException("read failed")
+                }
+                emitAll(state)
+            }
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
     }
 
     private companion object {
