@@ -1,0 +1,376 @@
+# Identity live-app verification evidence
+
+## Task #40 auth gate run
+
+Captured on 2026-12-25 for Task #40 (`Wire AuthGate, splash, and session
+restore into app shell`) on branch `feat/identity-auth-gate-onboarding` with
+code commit `7f50e1f` and docs/evidence commit `6560417` plus the live-run
+evidence commit that follows this update.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `62f177ba41af5c07378a889935412d9b1da56a87f72f50a1adb226baa8727224` |
+
+The earlier run attempt on the same day was blocked by the phone's secure
+keyguard; after the phone was unlocked, doctor passed and the full signed-out
+launch, sign-in, gate, and debug-shell checks below ran cleanly.
+
+## Commands and results
+
+Run from the repo root on the connected device:
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+```
+
+```text
+BUILD SUCCESSFUL in 7s
+[verify-toprep] installed debug APK on RX8X901H63M
+```
+
+```bash
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+$V cleanup
+$V launch
+$V wait-text "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
+$V assert-no-text "Email"
+$V assert-no-text "Password"
+$V assert-no-text "Guest"
+$V assert-no-text "Routines"
+$V assert-no-text "History"
+$V assert-no-text "Exercises"
+$V assert-no-text "Settings"
+$V assert-no-text "Routines are coming soon"
+$V assert-no-text "Sign in coming soon"
+$V screenshot verification/evidence/identity/sign-in-01-launch.png
+$V dump verification/evidence/identity/sign-in-01-launch.xml
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 0)
+[verify-toprep] ready: signed-out entry showing the sign-in screen
+[verify-toprep] visible: TopRep Sign in with Google to keep your lifts and progress in sync across devices. Continue with Google Privacy Policy Terms
+[verify-toprep] absent as expected: Email
+[verify-toprep] absent as expected: Password
+[verify-toprep] absent as expected: Guest
+[verify-toprep] absent as expected: Routines
+[verify-toprep] absent as expected: History
+[verify-toprep] absent as expected: Exercises
+[verify-toprep] absent as expected: Settings
+[verify-toprep] absent as expected: Routines are coming soon
+[verify-toprep] absent as expected: Sign in coming soon
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-01-launch.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-01-launch.xml
+```
+
+```bash
+$V tap-text "Continue with Google"
+$V wait-text 10 "Sign-in is not configured for this build. Check the app setup." "Retry"
+$V assert-no-text "Routines"
+$V assert-no-text "Settings"
+$V screenshot verification/evidence/identity/sign-in-02-config-error.png
+$V dump verification/evidence/identity/sign-in-02-config-error.xml
+$V tap-text "Retry"
+$V wait-text 10 "Sign-in is not configured for this build. Check the app setup." "Retry"
+```
+
+```text
+[verify-toprep] tapped 'Continue with Google' at 540,606
+[verify-toprep] visible: Sign-in is not configured for this build. Check the app setup. Retry
+[verify-toprep] absent as expected: Routines
+[verify-toprep] absent as expected: Settings
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-02-config-error.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-02-config-error.xml
+[verify-toprep] tapped 'Retry' at 872,785
+[verify-toprep] visible: Sign-in is not configured for this build. Check the app setup. Retry
+```
+
+Back from the signed-out sign-in screen exits the app instead of reaching the
+signed-in shell:
+
+```bash
+$V launch
+$V wait-text "Continue with Google"
+$V back
+adb -s RX8X901H63M shell dumpsys activity activities | grep -E 'ResumedActivity' | head -3
+```
+
+```text
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 0)
+[verify-toprep] ready: signed-out entry showing the sign-in screen
+[verify-toprep] visible: Continue with Google
+[verify-toprep] pressed Back
+    topResumedActivity=ActivityRecord{178643397 u0 com.sec.android.gallery3d/com.samsung.android.gallery.app.activity.GalleryActivity t5484}
+  ResumedActivity: ActivityRecord{178643397 u0 com.sec.android.gallery3d/com.samsung.android.gallery.app.activity.GalleryActivity t5484}
+```
+
+`app.toprep/.MainActivity` was no longer resumed after Back, and no shell or
+`Routines are coming soon` text appeared.
+
+Debug-only signed-in shell sanity check (not auth proof; removed in #49):
+
+```bash
+$V launch --signed-in
+$V wait-text "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+$V screenshot verification/evidence/identity/shell-routines-debug.png
+$V dump verification/evidence/identity/shell-routines-debug.xml
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Weight unit"
+$V cleanup
+```
+
+```text
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] visible: Routines are coming soon Routines History Exercises Settings
+[verify-toprep] screenshot saved: verification/evidence/identity/shell-routines-debug.png
+[verify-toprep] UI dump saved: verification/evidence/identity/shell-routines-debug.xml
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Weight unit
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+```
+
+## OAuth configuration gap
+
+The local `.env` and `local.properties` files in this checkout have no
+`GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, or `TERMS_URL` values. The
+signed-out launch, sign-in render, configuration-error/Retry path, gate checks,
+and Back behavior above were verified live. The real Google account chooser and
+Custom Tabs policy-link journeys were not reachable and remain an unmet
+prerequisite owned by the Task #50 live journey (local OAuth config, Play
+services, and a real Google account).
+
+## Artifact index
+
+| Artifact | Proof |
+|---|---|
+| `sign-in-01-launch.png`, `.xml` | Cold signed-out launch shows `TopRep`, the sign-in purpose line, `Continue with Google`, `Privacy Policy`, and `Terms`, with no bottom navigation, data labels, old placeholder copy, or email/password/guest controls. |
+| `sign-in-02-config-error.png`, `.xml` | Tapping `Continue with Google` with blank local OAuth config shows `Sign-in is not configured for this build. Check the app setup.` with `Retry`; Retry repeats the same mapped error. |
+| `shell-routines-debug.png`, `.xml` | Debug-only `--signed-in` override still renders the signed-in shell with `Routines are coming soon` and all four bottom-navigation labels; Settings remains reachable. Not auth proof. |
+
+The harness and feature map live in
+[`.agents/skills/verify-toprep/`](../../../.agents/skills/verify-toprep/SKILL.md)
+with the maintained index at
+[`features/README.md`](../../../.agents/skills/verify-toprep/features/README.md).
+
+## Task #41 onboarding run
+
+Recorded on 2026-12-25 for Task #41 (`Add first-sign-in onboarding and
+rep-style persistence`) on branch `feat/identity-auth-gate-onboarding`.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `c646bb341942a55cbe73128ba86919e2e337aba656f73495951dd29a97fba02a` |
+
+### Commands and results
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity
+$V cleanup
+$V launch
+$V wait-text "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
+$V assert-no-text "Choose your rep style"
+$V assert-no-text "Routines"
+$V screenshot "$E/task41-signed-out-sign-in.png"
+$V dump "$E/task41-signed-out-sign-in.xml"
+$V tap-text "Continue with Google"
+$V wait-text 10 "Sign-in is not configured for this build. Check the app setup." "Retry"
+$V assert-no-text "Choose your rep style"
+$V screenshot "$E/task41-config-error.png"
+$V dump "$E/task41-config-error.xml"
+$V launch --signed-in
+$V wait-text "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+$V assert-no-text "Choose your rep style"
+$V screenshot "$E/task41-signed-in-shell-debug.png"
+$V dump "$E/task41-signed-in-shell-debug.xml"
+$V tap-nav "History"
+$V wait-text "History is coming soon"
+$V tap-nav "Exercises"
+$V wait-text "The exercise library is coming soon"
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Weight unit" "kg"
+$V back
+$V wait-text "Routines are coming soon"
+$V cleanup
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 0)
+[verify-toprep] ready: signed-out entry showing the sign-in screen
+[verify-toprep] visible: Continue with Google Sign in with Google to keep your lifts and progress in sync across devices.
+[verify-toprep] absent as expected: Choose your rep style
+[verify-toprep] absent as expected: Routines
+[verify-toprep] screenshot saved: verification/evidence/identity/task41-signed-out-sign-in.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task41-signed-out-sign-in.xml
+[verify-toprep] tapped 'Continue with Google' at 540,606
+[verify-toprep] visible: Sign-in is not configured for this build. Check the app setup. Retry
+[verify-toprep] absent as expected: Choose your rep style
+[verify-toprep] screenshot saved: verification/evidence/identity/task41-config-error.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task41-config-error.xml
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] visible: Routines are coming soon Routines History Exercises Settings
+[verify-toprep] absent as expected: Choose your rep style
+[verify-toprep] screenshot saved: verification/evidence/identity/task41-signed-in-shell-debug.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task41-signed-in-shell-debug.xml
+[verify-toprep] tapped 'History' at 401,2230
+[verify-toprep] visible: History is coming soon
+[verify-toprep] tapped 'Exercises' at 677,2230
+[verify-toprep] visible: The exercise library is coming soon
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Weight unit kg
+[verify-toprep] pressed Back
+[verify-toprep] visible: Routines are coming soon
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+```
+
+### Onboarding live-path gap
+
+The local `.env` has `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` but no
+`GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, or `TERMS_URL`. Real Google
+sign-in is therefore unreachable: tapping `Continue with Google` shows
+`Sign-in is not configured for this build. Check the app setup.` with `Retry`.
+Without a signed-in new user state (`AuthState.SignedIn(isNewUser = true)`), the
+onboarding screen cannot be reached on device. The debug-only `--signed-in`
+override always injects the returning-user shell (`isNewUser = false`) and is
+not onboarding or auth proof.
+
+Consequently the live onboarding render, style selection, `Continue`, DataStore
+read, and returning-user skip after a real restart are **not verified on the
+device** in this run; the device-backed onboarding acceptance box stays
+unchecked. The same behaviors are covered by Robolectric/Compose tests:
+
+```bash
+./gradlew test spotlessCheck
+./gradlew :app:testDebugUnitTest --tests 'app.toprep.feature.auth.OnboardingViewModelTest' --tests 'app.toprep.feature.auth.OnboardingScreenTest'
+```
+
+```text
+BUILD SUCCESSFUL
+```
+
+The real sign-in + onboarding journey is owned by Task #50 once local OAuth
+prerequisites exist; #49 removes the debug signed-in bypass.
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map updated for onboarding; live coverage
+partially blocked by the OAuth prerequisite above).
+
+- Source pass: reviewed auth gate, onboarding ViewModel/screen, settings
+  repository, shell, sign-in, navigation, and settings screens against the map.
+- Live pass: app-shell signed-out gate, config-error route, debug signed-in
+  shell, navigation (History, Exercises, Settings, Back), and Settings content
+  behaved as mapped. Onboarding was `verified-unreachable` with the missing local
+  OAuth config prerequisite recorded above.
+- Map changes: added `features/onboarding.md`; indexed it in
+  `features/README.md`; updated `features/app-shell.md` (`shell-onboarding` +
+  returning-user `shell-signed-in`) and `SKILL.md` to describe gate routing and
+  the debug override's returning-user behavior.
+- Harness: no `verify.sh` change needed; onboarding commands use existing
+  `tap-text`, `wait-text`, `assert-no-text`, `datastore`, screenshot, and dump
+  commands.
+
+### Impeccable Operate-mode screen pass notes (Task #41)
+
+`impeccable context --target app/src/main/java/app/toprep/feature/auth` was run
+once for the session; `reference/operate.md`, `reference/onboard.md`, and
+`reference/craft-floor.md` informed the pass. `DESIGN.md` palette, type, spacing,
+radius, and component rules stayed authoritative; no tokens or visual direction
+changed.
+
+Decisions:
+
+- **Screen job:** one decision before the shell (starting rep style) with a
+  clear reason and changeability ("You can change it later in Settings"), then
+  `Continue`. No multi-step tour, no illustration, no progress dots, and no
+  skip control because SPEC-identity requires a choice before the shell; the
+  default Hypertrophy selection makes `Continue` a single tap.
+- **Hierarchy and flight-sheet rule:** `headlineLarge` title, `bodyLarge`
+  supporting copy, one joined ruled selection group with 1dp `outline-variant`
+  hairlines and `md` corners (single grouped unit, not a card grid), then the
+  read-only weight-unit row, then one full-width Filled `Continue` button
+  (`label-large`, 48dp, `full` radius).
+- **Selection vocabulary:** three 72dp two-line rows (`titleMedium` style name +
+  `bodyMedium` range) inside a `selectableGroup` with `Role.RadioButton`
+  semantics. Selected rows use full `primary-container` tint, `on-primary-container`
+  content, and `ic_check` (not a one-sided accent, not color alone); unselected
+  rows use `surface` with `on-surface`/`on-surface-variant`. Disabled while
+  saving at the DESIGN 0.38 content alpha.
+- **Meet-red rule:** meet red (`primary`) appears only on the primary action
+  (and focus); the selection uses tonal `primary-container`, weight unit uses the
+  standard form-row surface, and the error state uses the oxblood `error-container`
+  panel with a Retry action.
+- **Type and scales:** every text maps to an Archivo M3 role with tabular
+  numerals; sentence case; ranges stay on one line with the `×` and en dash
+  (`3 × 3–5 reps`). No hand-picked sp sizes; content scrolls and wraps for 200%
+  font scale.
+- **Layout and insets:** 4dp spacing grid, 16dp side margins, 24dp between
+  groups, edge-to-edge with `systemBarsPadding`, vertical scroll, 48dp touch
+  targets. Weight unit reuses `TopRepFormRow` and the existing Shared Settings
+  copy; style labels/ranges come from string resources via `RepStyleResources`.
+- **States and motion:** skeleton loading, load error with Retry, content
+  default/selected/saving/disabled, save error with Retry alongside `Continue`,
+  and the existing button loading indicator (content description from
+  `action_loading`). No new motion; press/ripple uses standard Material behavior.
+- **Rejected:** segmented control (three two-line range options read better as
+  ruled rows), card stack/grid, custom radio dots or iOS controls, skip, and
+  decorative imagery.
+- **Evidence note:** the screen was exercised by Compose UI tests (render,
+  selection + Continue, persistence across DataStore restart, save/load errors,
+  loading) and a source guard for string resources/design tokens; device
+  screenshot could not be captured because the OAuth prerequisite is missing
+  (gap above).

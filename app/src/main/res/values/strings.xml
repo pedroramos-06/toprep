@@ -11,8 +11,6 @@
     <string name="nav_history">History</string>
     <string name="nav_exercises">Exercises</string>
     <string name="nav_settings">Settings</string>
-    <string name="signed_out_title">Sign in coming soon</string>
-    <string name="signed_out_message">TopRep will use Google Sign-In to sync your lifts across devices.</string>
     <string name="routines_placeholder_title">Routines are coming soon</string>
     <string name="routines_placeholder_message">You\'ll plan and follow your lifting routines here.</string>
     <string name="history_placeholder_title">History is coming soon</string>
@@ -30,4 +28,25 @@
     <string name="rep_style_strength">Strength</string>
     <string name="rep_style_hypertrophy">Hypertrophy</string>
     <string name="rep_style_endurance">Endurance</string>
+    <string name="onboarding_title">Choose your rep style</string>
+    <string name="onboarding_supporting">TopRep suggests sets and reps for your lifts based on this. You can change it later in Settings.</string>
+    <string name="onboarding_rep_style_strength_range">3 × 3–5 reps</string>
+    <string name="onboarding_rep_style_hypertrophy_range">3 × 8–12 reps</string>
+    <string name="onboarding_rep_style_endurance_range">3 × 12–20 reps</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_load_error">Couldn\'t load your rep style choices.</string>
+    <string name="onboarding_save_error">Couldn\'t save your choice. Try again.</string>
+    <string name="sign_in_purpose">Sign in with Google to keep your lifts and progress in sync across devices.</string>
+    <string name="sign_in_continue_google">Continue with Google</string>
+    <string name="sign_in_privacy_policy">Privacy Policy</string>
+    <string name="sign_in_terms">Terms</string>
+    <string name="sign_in_error_cancelled">Sign-in was cancelled. Try again to continue.</string>
+    <string name="sign_in_error_play_services">Google Play services is unavailable. Update it, then try again.</string>
+    <string name="sign_in_error_no_account">No Google account found on this device. Add one, then try again.</string>
+    <string name="sign_in_error_configuration">Sign-in is not configured for this build. Check the app setup.</string>
+    <string name="sign_in_error_network">Could not reach sign-in. Check your connection and try again.</string>
+    <string name="sign_in_error_token_rejected">Google sign-in was rejected. Try again or pick another account.</string>
+    <string name="sign_in_error_unexpected">Something went wrong while signing in. Try again.</string>
+    <string name="sign_in_error_unavailable">Sign-in is unavailable right now. Try again.</string>
+    <string name="sign_in_notice_session_expired">Your session expired. Sign in again to continue.</string>
 </resources>

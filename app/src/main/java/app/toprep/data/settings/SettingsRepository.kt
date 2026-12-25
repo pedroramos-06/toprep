@@ -61,6 +61,13 @@ class SettingsRepository(
         }
     }
 
+    suspend fun completeOnboarding(style: RepStyle) {
+        dataStore.edit { preferences ->
+            preferences[Keys.DEFAULT_REP_STYLE] = style.name
+            preferences[Keys.ONBOARDING_COMPLETED] = true
+        }
+    }
+
     suspend fun watermark(kind: AggregateKind): Instant? = watermarks()[kind]
 
     suspend fun setWatermark(
@@ -84,9 +91,26 @@ class SettingsRepository(
         dataStore.edit { preferences ->
             preferences.remove(Keys.DEFAULT_REP_STYLE)
             preferences.remove(Keys.ONBOARDING_COMPLETED)
+            preferences.remove(Keys.USER_SETTINGS_RESET_PENDING)
             AggregateKind.entries.forEach { kind ->
                 preferences.remove(Keys.watermark(kind))
             }
+        }
+    }
+
+    suspend fun userSettingsResetPending(): Boolean = dataStore.data
+        .map { preferences -> preferences[Keys.USER_SETTINGS_RESET_PENDING] ?: false }
+        .first()
+
+    suspend fun markUserSettingsResetPending() {
+        dataStore.edit { preferences ->
+            preferences[Keys.USER_SETTINGS_RESET_PENDING] = true
+        }
+    }
+
+    suspend fun clearUserSettingsResetPending() {
+        dataStore.edit { preferences ->
+            preferences.remove(Keys.USER_SETTINGS_RESET_PENDING)
         }
     }
 
@@ -102,6 +126,7 @@ class SettingsRepository(
         val DEVICE_ID = stringPreferencesKey("device_id")
         val DEFAULT_REP_STYLE = stringPreferencesKey("default_rep_style")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val USER_SETTINGS_RESET_PENDING = booleanPreferencesKey("user_settings_reset_pending")
 
         fun watermark(kind: AggregateKind) = longPreferencesKey("sync_watermark_${kind.wireName}")
     }

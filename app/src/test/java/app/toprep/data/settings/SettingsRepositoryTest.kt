@@ -161,6 +161,24 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun completeOnboardingPersistsChosenRepStyleAndFlagAcrossProcessRestart(): Unit = runBlocking {
+        val restartFile = File(tempFolder.root, "restart-complete-onboarding.preferences_pb")
+        val firstJob = Job()
+        val firstRepository = SettingsRepository(openDataStore(restartFile, firstJob))
+        firstRepository.completeOnboarding(RepStyle.STRENGTH)
+
+        assertThat(firstRepository.defaultRepStyle()).isEqualTo(RepStyle.STRENGTH)
+        assertThat(firstRepository.onboardingCompleted()).isTrue()
+        firstJob.cancelAndJoin()
+
+        val secondJob = Job()
+        val secondRepository = SettingsRepository(openDataStore(restartFile, secondJob))
+        assertThat(secondRepository.defaultRepStyle()).isEqualTo(RepStyle.STRENGTH)
+        assertThat(secondRepository.onboardingCompleted()).isTrue()
+        secondJob.cancelAndJoin()
+    }
+
+    @Test
     fun resetUserSettingsKeepsDeviceIdAndRestoresDefaults(): Unit = runBlocking {
         val deviceId = repository.deviceId()
         repository.setDefaultRepStyle(RepStyle.STRENGTH)
@@ -173,6 +191,26 @@ class SettingsRepositoryTest {
         assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
         assertThat(repository.watermarks()).isEmpty()
         assertThat(repository.onboardingCompleted()).isFalse()
+    }
+
+    @Test
+    fun pendingUserSettingsResetMarkerPersistsAcrossRestartAndClearsOnReset(): Unit = runBlocking {
+        val restartFile = File(tempFolder.root, "restart-reset-pending.preferences_pb")
+        val firstJob = Job()
+        val firstRepository = SettingsRepository(openDataStore(restartFile, firstJob))
+        firstRepository.setOnboardingCompleted(true)
+        firstRepository.markUserSettingsResetPending()
+        firstJob.cancelAndJoin()
+
+        val secondJob = Job()
+        val secondRepository = SettingsRepository(openDataStore(restartFile, secondJob))
+        assertThat(secondRepository.userSettingsResetPending()).isTrue()
+
+        secondRepository.resetUserSettings()
+
+        assertThat(secondRepository.userSettingsResetPending()).isFalse()
+        assertThat(secondRepository.onboardingCompleted()).isFalse()
+        secondJob.cancelAndJoin()
     }
 
     @Test

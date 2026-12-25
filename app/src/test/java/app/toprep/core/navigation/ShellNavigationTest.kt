@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
+import app.toprep.core.auth.AuthState
 import app.toprep.core.design.TopRepTheme
 import app.toprep.core.design.components.TopRepButton
 import com.google.common.truth.Truth.assertThat
@@ -39,16 +40,22 @@ class ShellNavigationTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
+    private val signedInState = AuthState.SignedIn(userId = "user-1", isNewUser = false)
+
     @Test
-    fun signedOutEntryShowsPlaceholderInsteadOfShell() {
+    fun signedOutEntryShowsSignInContentInsteadOfShell() {
+        val signInText = string(R.string.sign_in_continue_google)
         composeRule.setContent {
             TopRepTheme {
-                TopRepApp()
+                TopRepApp(
+                    authState = AuthState.SignedOut,
+                    signInContent = { Text(text = signInText) },
+                )
             }
         }
 
-        composeRule.onNodeWithText(string(R.string.signed_out_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.signed_out_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(signInText).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertDoesNotExist()
         composeRule.onNode(hasText(string(R.string.nav_routines)) and hasClickAction()).assertDoesNotExist()
     }
 
@@ -57,7 +64,7 @@ class ShellNavigationTest {
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
-                    authState = AuthState.SignedIn,
+                    authState = signedInState,
                     destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
                 )
             }
@@ -83,7 +90,7 @@ class ShellNavigationTest {
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
-                    authState = AuthState.SignedIn,
+                    authState = signedInState,
                     destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
                 )
             }
@@ -115,7 +122,7 @@ class ShellNavigationTest {
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
-                    authState = AuthState.SignedIn,
+                    authState = signedInState,
                     destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
                 )
             }
@@ -175,7 +182,7 @@ class ShellNavigationTest {
     fun defaultDestinationContentShowsPlaceholdersForNonSettingsTabs() {
         composeRule.setContent {
             TopRepTheme {
-                TopRepApp(authState = AuthState.SignedIn)
+                TopRepApp(authState = signedInState)
             }
         }
 
@@ -191,7 +198,7 @@ class ShellNavigationTest {
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
-                    authState = AuthState.SignedIn,
+                    authState = signedInState,
                     settingsContent = { Text(text = "Settings content loaded") },
                 )
             }
@@ -209,7 +216,7 @@ class ShellNavigationTest {
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
-                    authState = AuthState.SignedIn,
+                    authState = signedInState,
                     isOffline = true,
                     hasPendingSync = true,
                     destinationContent = { destination -> FeaturePlaceholder(destination = destination) },
@@ -235,17 +242,19 @@ class ShellNavigationTest {
 
     @Test
     fun signedOutEntryDoesNotShowOfflineBanner() {
+        val signInText = string(R.string.sign_in_continue_google)
         composeRule.setContent {
             TopRepTheme {
                 TopRepApp(
                     authState = AuthState.SignedOut,
                     isOffline = true,
                     hasPendingSync = true,
+                    signInContent = { Text(text = signInText) },
                 )
             }
         }
 
-        composeRule.onNodeWithText(string(R.string.signed_out_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(signInText).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.offline_banner_message)).assertDoesNotExist()
     }
 

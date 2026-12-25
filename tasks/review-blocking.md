@@ -21,3 +21,21 @@
   - **Disposition:** fixed in `bd86e77` — assertion matching consumes added lines 1:1 and declaration renames are paired via an injective old→new symbol map, with `scripts/floor-guard-fixture.mjs` coverage.
   - **Regression test:** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt::floorGuardFixtureValidatesRenamePreservationCases`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 41 (9c350c4)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:148-150` — sign-out reset of user settings ran before publishing status and was unguarded, allowing transient `SignedIn(isNewUser = true)` and an unhandled `IOException` to kill the status collector or escape `signOut()`.
+  - **Disposition:** fixed in `09c2170` — publish `NotAuthenticated`/stop refresh/notice first, then reset user settings inside `resetUserSettingsSafely()` catching `IOException` in both `handleBackendStatus` and `signOut()`, with Turbine ordering and failing-write regression tests.
+  - **Regression test:** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt::serverRejectedRefreshDoesNotEmitTransientNewUserSignedInState`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+- **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/OnboardingScreen.kt:68-70` — route recreation re-fired unconditional `load()` on a retained ViewModel, losing in-progress selection on configuration changes while the first entry double-loaded.
+  - **Disposition:** fixed in `09c2170` — `onRouteEntered()` skips the first entry (init owns the single load) and reloads only on `LoadError`, stale `Loading`, or `Content(isCompleted = true)`, preserving active selections across recreation and refreshing after sign-out → re-sign-in.
+  - **Regression test:** `app/src/test/java/app/toprep/feature/auth/OnboardingScreenTest.kt::recreatingRouteWithSameViewModelRetainsInProgressSelection`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 40 (7f50e1f)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/MainActivity.kt:40` — Android Lint Error `StateFlowValueCalledInComposition`: `authStateFlow.value` was read inside `setContent {}` to pass `initialValue`, failing the checkpoint's required `lintDebug` gate.
+  - **Disposition:** fixed in `a6f87a0` — use the `StateFlow` lifecycle-aware `collectAsStateWithLifecycle()` overload so the current value is supplied inside the library with no composition-time `.value` read and no suppression.
+  - **Regression test:** `app/src/test/java/app/toprep/MainActivityTest.kt::authStateChangesDriveGateTransitions`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9

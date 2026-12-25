@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,6 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   clears it, emits one [AuthNotice.SessionExpired], and stops auto-refresh.
  * - Explicit sign-out clears the session locally even if the remote logout fails, without a
  *   rejection notice, and stops auto-refresh.
+ * - Signing out clears user-scoped onboarding settings and rep style so the next sign-in starts
+ *   onboarding again (Option A), while keeping the device id.
  */
 class SupabaseAuthRepository(
     private val googleTokenGateway: GoogleTokenGateway,
@@ -113,6 +116,7 @@ class SupabaseAuthRepository(
         signOutMutex.withLock {
             if (authState.value !is AuthState.SignedIn) {
                 authSessionBackend.stopAutoRefresh()
+                resetUserSettingsSafely()
                 return@withLock
             }
             explicitSignOutInProgress.set(true)
@@ -125,6 +129,7 @@ class SupabaseAuthRepository(
                     authSessionBackend.clearSession()
                 }
                 authState.first { state -> state is AuthState.SignedOut }
+                resetUserSettingsSafely()
             } finally {
                 explicitSignOutInProgress.set(false)
             }
@@ -140,23 +145,72 @@ class SupabaseAuthRepository(
             is AuthBackendStatus.NotAuthenticated -> {
                 val consumedExplicitSignOut =
                     status.isSignOut && explicitSignOutInProgress.compareAndSet(true, false)
+                val serverRejectedSignOut = status.isSignOut && !consumedExplicitSignOut
                 lastKnownUserId.value = null
                 backendStatus.value = status
                 authSessionBackend.stopAutoRefresh()
-                if (status.isSignOut && !consumedExplicitSignOut) {
+                if (serverRejectedSignOut) {
                     noticeChannel.trySend(AuthNotice.SessionExpired)
+                    resetUserSettingsSafely()
+                } else if (!consumedExplicitSignOut) {
+                    retryPendingUserSettingsReset()
                 }
             }
 
             is AuthBackendStatus.Authenticated -> {
                 lastKnownUserId.value = status.userId
                 backendStatus.value = status
+                clearPendingUserSettingsResetSafely()
             }
 
             is AuthBackendStatus.RefreshFailed -> {
                 status.userId?.let { userId -> lastKnownUserId.value = userId }
                 backendStatus.value = status
             }
+        }
+    }
+
+    private suspend fun retryPendingUserSettingsReset() {
+        try {
+            if (settingsRepository.userSettingsResetPending()) {
+                resetUserSettingsSafely()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // A pending reset marker is retried on the next signed-out initialization.
+        }
+    }
+
+    private suspend fun resetUserSettingsSafely() {
+        try {
+            settingsRepository.resetUserSettings()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            markUserSettingsResetPendingSafely()
+        }
+    }
+
+    private suspend fun markUserSettingsResetPendingSafely() {
+        try {
+            settingsRepository.markUserSettingsResetPending()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // Sign-out and session expiry must still complete when local settings cannot be rewritten.
+        }
+    }
+
+    private suspend fun clearPendingUserSettingsResetSafely() {
+        try {
+            if (settingsRepository.userSettingsResetPending()) {
+                settingsRepository.clearUserSettingsResetPending()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // A pending reset marker is retried on the next signed-out initialization.
         }
     }
 

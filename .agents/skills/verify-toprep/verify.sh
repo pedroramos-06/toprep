@@ -32,7 +32,7 @@ Usage: verify.sh <command> [args]
 Commands:
   install                     Build the debug APK and install it on the device.
   doctor                      Read-only check that the device and debug app are worth driving.
-  launch [--signed-in]        Cold-launch the app and wait for its entry screen to be visible.
+  launch [--signed-in]        Cold-launch the app and wait for its entry screen to be visible (debug-only signed-in override).
   dump <output.xml>           Save the current UI hierarchy XML to a host file.
   screenshot <output.png>     Save a PNG screenshot to a host file.
   datastore <path-prefix>     Copy the settings DataStore and its strings to host files.
@@ -449,8 +449,8 @@ cmd_launch() {
         require_text "$WAIT_TIMEOUT" "Routines are coming soon"
         note "ready: signed-in shell showing the Routines placeholder"
     else
-        require_text "$WAIT_TIMEOUT" "Sign in coming soon"
-        note "ready: signed-out entry showing 'Sign in coming soon'"
+        require_text "$WAIT_TIMEOUT" "Continue with Google"
+        note "ready: signed-out entry showing the sign-in screen"
     fi
 }
 
@@ -535,13 +535,13 @@ run_settings_journey() {
     [[ "$clear_output" == *Success* ]] || die "pm clear failed: $clear_output"
     note "app data cleared on $SERIAL"
 
-    note "step 2/7: cold launch without override -> signed-out entry"
+    note "step 2/7: cold launch without override -> signed-out sign-in screen"
     adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
-    require_text "$WAIT_TIMEOUT" "Sign in coming soon" "TopRep will use Google Sign-In to sync your lifts across devices."
+    require_text "$WAIT_TIMEOUT" "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
     assert_no_text_visible "Routines are coming soon"
     capture_screenshot "$evidence_dir/signed-out-entry.png"
     capture_dump "$evidence_dir/signed-out-entry.xml"
-    note "PASS signed-out entry: message visible and no signed-in placeholder"
+    note "PASS signed-out entry: sign-in screen visible and no signed-in placeholder"
 
     note "step 3/7: cold launch with debug signed-in override -> shell"
     adbs shell am start -S -W -n "$MAIN_ACTIVITY" --ez "$SIGNED_IN_EXTRA" true >/dev/null

@@ -8,6 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.domain.model.RepStyle
+import app.toprep.domain.sync.AggregateKind
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -18,7 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -30,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -401,6 +407,242 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun explicitSignOutClearsOnboardingAndRepStyleSoNextSignInShowsOnboarding(): Unit =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = SettingsRepository(InMemoryPreferencesDataStore())
+            val deviceId = settings.deviceId()
+            settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+            settings.setOnboardingCompleted(true)
+            val backend = FakeAuthSessionBackend()
+            val repository = createRepository(backend = backend, settings = settings)
+
+            repository.signInWithGoogle(activityContext)
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+
+            repository.signOut()
+
+            assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+            assertThat(settings.onboardingCompleted()).isFalse()
+            assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+            assertThat(settings.deviceId()).isEqualTo(deviceId)
+
+            repository.signInWithGoogle(activityContext)
+
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = true),
+            )
+        }
+
+    @Test
+    fun serverRejectedRefreshDoesNotEmitTransientNewUserSignedInState(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+
+        repository.authState.test {
+            assertThat(awaitItem()).isEqualTo(AuthState.Loading)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+            assertThat(awaitItem()).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+            backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+            assertThat(awaitItem()).isEqualTo(AuthState.SignedOut)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun serverRejectedRefreshSurvivesSettingsResetFailureAndStillNotifies(): Unit =
+        runTest(UnconfinedTestDispatcher()) {
+            val dataStore = ToggleWritePreferencesDataStore()
+            val settings = SettingsRepository(dataStore)
+            settings.setOnboardingCompleted(true)
+            dataStore.failWrites = true
+            val backend = FakeAuthSessionBackend()
+            val repository = createRepository(backend = backend, settings = settings)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+
+            backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+
+            assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+            assertThat(repository.notices.first()).isEqualTo(AuthNotice.SessionExpired)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-2"))
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-2", isNewUser = false),
+            )
+        }
+
+    @Test
+    fun explicitSignOutCompletesWhenSettingsResetFails(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setOnboardingCompleted(true)
+        dataStore.failWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        repository.signOut()
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(backend.signOutCalls).isEqualTo(1)
+        repository.signInWithGoogle(activityContext)
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+    }
+
+    @Test
+    fun signedOutColdStartWithoutPendingResetPreservesStoredUserSettings(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        val watermark = Instant.parse("2026-12-20T00:00:00Z")
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        settings.setWatermark(AggregateKind.ROUTINES, watermark)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+        assertThat(settings.watermark(AggregateKind.ROUTINES)).isEqualTo(watermark)
+    }
+
+    @Test
+    fun failedSettingsResetRetriesOnLaterSignedOutInitialization(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failResetWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+
+        repository.signOut()
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+        assertThat(settings.userSettingsResetPending()).isTrue()
+
+        dataStore.failResetWrites = false
+        val restartedSettings = SettingsRepository(dataStore)
+        val restartedBackend = FakeAuthSessionBackend()
+        val restartedRepository = createRepository(backend = restartedBackend, settings = restartedSettings)
+        restartedBackend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+        assertThat(settings.userSettingsResetPending()).isFalse()
+        restartedRepository.signInWithGoogle(activityContext)
+        assertThat(restartedRepository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = true),
+        )
+    }
+
+    @Test
+    fun failedSettingsResetRetriesOnNextSignOut(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failResetWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+
+        repository.signOut()
+
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+
+        dataStore.failResetWrites = false
+        repository.signOut()
+
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+        assertThat(settings.userSettingsResetPending()).isFalse()
+    }
+
+    @Test
+    fun pendingResetReadFailureDoesNotCancelBackendStatusCollector(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ThrowingReadPreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        dataStore.failReads = true
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        dataStore.failReads = false
+        assertThat(settings.onboardingCompleted()).isTrue()
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-2"))
+
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-2", isNewUser = false),
+        )
+    }
+
+    @Test
+    fun successfulSignInClearsPendingResetMarkerWithoutWipingSettings(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failResetWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+        repository.signOut()
+        assertThat(settings.userSettingsResetPending()).isTrue()
+
+        dataStore.failResetWrites = false
+        repository.signInWithGoogle(activityContext)
+
+        assertThat(settings.userSettingsResetPending()).isFalse()
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+    }
+
+    @Test
+    fun serverRejectedRefreshClearsOnboardingAndRepStyle(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+    }
+
+    @Test
     fun signOutFallsBackToClearingLocalSessionWhenRemoteSignOutFails(): Unit = runTest(UnconfinedTestDispatcher()) {
         val backend = FakeAuthSessionBackend()
         val repository = createRepository(backend = backend)
@@ -637,6 +879,49 @@ class AuthRepositoryTest {
     private class InMemoryPreferencesDataStore : DataStore<Preferences> {
         private val state = MutableStateFlow<Preferences>(emptyPreferences())
         override val data: Flow<Preferences> = state
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
+    }
+
+    private class ToggleWritePreferencesDataStore : DataStore<Preferences> {
+        var failWrites: Boolean = false
+        var failResetWrites: Boolean = false
+        private val state = MutableStateFlow<Preferences>(emptyPreferences())
+        override val data: Flow<Preferences> = state
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (failWrites) {
+                throw IOException("write failed")
+            }
+            val before = state.value
+            val updated = transform(before)
+            if (failResetWrites && removesKey(before, updated)) {
+                throw IOException("write failed")
+            }
+            state.value = updated
+            return updated
+        }
+
+        private fun removesKey(
+            before: Preferences,
+            after: Preferences,
+        ): Boolean = before.asMap().keys.any { key -> key !in after.asMap().keys }
+    }
+
+    private class ThrowingReadPreferencesDataStore : DataStore<Preferences> {
+        var failReads: Boolean = false
+        private val state = MutableStateFlow<Preferences>(emptyPreferences())
+        override val data: Flow<Preferences> =
+            flow {
+                if (failReads) {
+                    throw IOException("read failed")
+                }
+                emitAll(state)
+            }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             val updated = transform(state.value)

@@ -21,16 +21,17 @@ From the repo root:
 ```
 
 `launch` cold-starts `app.toprep/.MainActivity` with `am start -S -W` and waits
-until the signed-out entry is visible (`Sign in coming soon`), then prints
-`ready: signed-out entry showing 'Sign in coming soon'`. A screenshot or UI dump
-taken before that line is not a usable launch.
+until the signed-out sign-in screen is visible (`Continue with Google`), then
+prints `ready: signed-out entry showing the sign-in screen`. A screenshot or UI
+dump taken before that line is not a usable launch.
 
-`verify.sh launch` does not clear app data; settings persist across launches.
-Use `verify.sh cleanup` (or the journey's `pm clear` step) when a fresh data dir
-is required. It needs one authorized device (`adb devices` shows `device`); when
-more than one is attached, set `ANDROID_SERIAL=<serial>`. `ADB` overrides the adb
-binary; otherwise the script uses `adb` on `PATH`, `ANDROID_HOME` /
-`ANDROID_SDK_ROOT`, or `sdk.dir` in `local.properties`.
+`verify.sh launch` does not clear app data; settings and the Supabase session
+persist across launches. Use `verify.sh cleanup` (or the journey's `pm clear`
+step) when a fresh data dir is required. It needs one authorized device (`adb
+devices` shows `device`); when more than one is attached, set
+`ANDROID_SERIAL=<serial>`. `ADB` overrides the adb binary; otherwise the script
+uses `adb` on `PATH`, `ANDROID_HOME` / `ANDROID_SDK_ROOT`, or `sdk.dir` in
+`local.properties`.
 
 Teardown is `verify.sh cleanup` (see Cleanup).
 
@@ -83,22 +84,26 @@ sleeping a fixed interval. `dump` and `screenshot` save host artifacts and
 `datastore` copies `files/datastore/toprep_settings.preferences_pb` through
 `run-as` plus a `strings` view.
 
-**Debug signed-in shell.** Until the identity module ships Google Sign-In, the
-debug app always starts at the signed-out entry. For live verification of the
-already-built signed-in shell and Settings screen, `MainActivity` accepts the
-debug-only boolean intent extra `app.toprep.verification.SIGNED_IN` (gated by
-`BuildConfig.DEBUG`; release ignores it). `verify.sh launch --signed-in` passes
-it, and the real Hilt graph, Compose UI, and DataStore still run — only the
-placeholder `AuthState` is selected. This is not an auth path; remove the extra
-and this flag when real sign-in lands. See the feature recipes for exact
-commands: [app shell](features/app-shell.md),
+**Debug signed-in shell.** The real auth gate shows splash while `Loading`,
+`SignInScreen` while `SignedOut`, onboarding while `SignedIn.isNewUser` is true,
+and the signed-in shell for returning signed-in users. The debug app still
+accepts the debug-only boolean intent extra
+`app.toprep.verification.SIGNED_IN` (gated by `BuildConfig.DEBUG`; release
+ignores it) to render the shell without a Google account. `verify.sh launch
+--signed-in` passes it, and the real Hilt graph, Compose UI, and DataStore still
+run — only the app-level auth state is overridden to `SignedIn`. This is not an
+auth path; #49 removes the extra and this flag. See the feature recipes for
+exact commands: [app shell](features/app-shell.md),
+[onboarding](features/onboarding.md),
 [navigation](features/navigation.md), [settings](features/settings.md).
 
 ## Evidence
 
 Evidence goes under `verification/evidence/<module>/` and survives cleanup; the
 current foundation proof lives in
-[`verification/evidence/foundation/`](../../../verification/evidence/foundation/README.md).
+[`verification/evidence/foundation/`](../../../verification/evidence/foundation/README.md)
+and identity gate proof lives in
+[`verification/evidence/identity/`](../../../verification/evidence/identity/README.md).
 A proof run must:
 
 - exercise the real user path through the UI, not internal setters or test-only
@@ -142,8 +147,14 @@ starts with preconditions where needed.
 
 ## Known limits and gotchas
 
-- The signed-in shell and Settings are not reachable through user UI until the
-  identity module ships sign-in; only the debug extra opens them today.
+- Real Google sign-in, policy link Custom Tabs, and signed-in state through the
+  real auth path need local `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, and
+  `TERMS_URL` values plus Play services and a Google account. Without them,
+  signed-out launch still shows the sign-in screen and tapping `Continue with
+  Google` shows the configuration error with Retry.
+- The signed-in shell and Settings are reachable through real sign-in once
+  Google sign-in succeeds; until then debug verification can open the shell with
+  `--signed-in` (removed in #49).
 - The offline banner appears only when a local pending aggregate exists and
   connectivity is lost. The foundation seed has no user write path, so the
   banner is not mapped or verified here yet.
