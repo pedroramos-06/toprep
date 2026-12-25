@@ -378,6 +378,10 @@ class SettingsScreenTest {
     @Test
     fun settingsSignOutSourceUsesStringResourcesAndDesignTokens() {
         val source = RepoRoot.file("app/src/main/java/app/toprep/feature/settings/SettingsScreen.kt").readText()
+        val signOutDialogSource =
+            source
+                .substringAfter("private fun SignOutConfirmationDialog")
+                .substringBefore("private fun DeleteAccountConfirmationDialog")
 
         assertThat(source).doesNotContain("\"Sign out\"")
         assertThat(source).doesNotContain("\"Cancel\"")
@@ -386,6 +390,7 @@ class SettingsScreenTest {
         assertThat(source).contains("TopRepRadius.xl")
         assertThat(source).contains("MaterialTheme.typography.headlineSmall")
         assertThat(source).contains("MaterialTheme.typography.bodyMedium")
+        assertThat(signOutDialogSource).contains("ButtonDefaults.textButtonColors(contentColor = colors.error)")
         assertThat(Regex("""\b\d+(\.\d+)?\.(dp|sp)\b|Color\(0x""").containsMatchIn(source)).isFalse()
     }
 

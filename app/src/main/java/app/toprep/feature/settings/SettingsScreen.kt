@@ -245,8 +245,11 @@ private fun SignOutConfirmationDialog(
             )
         },
         confirmButton = {
+            // Sign-out irreversibly clears local (including unsynced) data, so it uses the
+            // destructive error label required by DESIGN.md.
             TextButton(
                 onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 modifier = Modifier.testTag(SIGN_OUT_CONFIRM_TEST_TAG),
             ) {
                 Text(
