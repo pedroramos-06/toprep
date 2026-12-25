@@ -306,28 +306,35 @@ class GoogleTokenGatewayTest {
                             .build(),
                     ).build()
 
-            val actual = requester(activityContext, request)
+            val firstActual = requester(activityContext, request)
+            val secondActual = requester(activityContext, request)
 
-            assertThat(actual).isSameInstanceAs(response)
+            assertThat(firstActual).isSameInstanceAs(response)
+            assertThat(secondActual).isSameInstanceAs(response)
             assertThat(createCalls).isEqualTo(1)
             assertThat(createdWith).isSameInstanceAs(applicationContext)
-            assertThat(credentialManager.requestedContext).isSameInstanceAs(activityContext)
-            assertThat(credentialManager.requestedContext).isNotSameInstanceAs(applicationContext)
-            assertThat(credentialManager.requestedRequest).isSameInstanceAs(request)
+            assertThat(credentialManager.requestedContexts).hasSize(2)
+            assertThat(credentialManager.requestedContexts[0]).isSameInstanceAs(activityContext)
+            assertThat(credentialManager.requestedContexts[1]).isSameInstanceAs(activityContext)
+            assertThat(credentialManager.requestedContexts[0]).isNotSameInstanceAs(applicationContext)
+            assertThat(credentialManager.requestedContexts[1]).isNotSameInstanceAs(applicationContext)
+            assertThat(credentialManager.requestedRequests).hasSize(2)
+            assertThat(credentialManager.requestedRequests[0]).isSameInstanceAs(request)
+            assertThat(credentialManager.requestedRequests[1]).isSameInstanceAs(request)
         }
 
     private class RecordingCredentialManager(
         private val response: GetCredentialResponse,
     ) : CredentialManager {
-        var requestedContext: Context? = null
-        var requestedRequest: GetCredentialRequest? = null
+        val requestedContexts = mutableListOf<Context>()
+        val requestedRequests = mutableListOf<GetCredentialRequest>()
 
         override suspend fun getCredential(
             context: Context,
             request: GetCredentialRequest,
         ): GetCredentialResponse {
-            requestedContext = context
-            requestedRequest = request
+            requestedContexts += context
+            requestedRequests += request
             return response
         }
 
