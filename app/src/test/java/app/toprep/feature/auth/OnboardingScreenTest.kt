@@ -3,6 +3,9 @@ package app.toprep.feature.auth
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -126,6 +129,76 @@ class OnboardingScreenTest {
         assertThat(runBlocking { restartedRepository.defaultRepStyle() }).isEqualTo(RepStyle.STRENGTH)
         assertThat(runBlocking { restartedRepository.onboardingCompleted() }).isTrue()
         runBlocking { restartJob.cancelAndJoin() }
+    }
+
+    @Test
+    fun recreatingRouteWithSameViewModelRetainsInProgressSelection() {
+        val viewModel = OnboardingViewModel(repository)
+        var routeVisible by mutableStateOf(true)
+        composeRule.setContent {
+            TopRepTheme {
+                if (routeVisible) {
+                    OnboardingScreenRoute(viewModel = viewModel)
+                }
+            }
+        }
+        waitForText(string(R.string.onboarding_title))
+
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_STRENGTH_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_STRENGTH_TEST_TAG).assertIsSelected()
+
+        composeRule.runOnIdle { routeVisible = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { routeVisible = true }
+        waitForText(string(R.string.onboarding_title))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_STRENGTH_TEST_TAG).assertIsSelected()
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_HYPERTROPHY_TEST_TAG).assertIsNotSelected()
+        assertThat(runBlocking { repository.onboardingCompleted() }).isFalse()
+        assertThat(runBlocking { repository.defaultRepStyle() }).isEqualTo(RepStyle.HYPERTROPHY)
+    }
+
+    @Test
+    fun reenteringAfterCompletedOnboardingReloadsFreshDefaults() {
+        val viewModel = OnboardingViewModel(repository)
+        var routeVisible by mutableStateOf(true)
+        composeRule.setContent {
+            TopRepTheme {
+                if (routeVisible) {
+                    OnboardingScreenRoute(viewModel = viewModel)
+                }
+            }
+        }
+        waitForText(string(R.string.onboarding_title))
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_ENDURANCE_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ONBOARDING_CONTINUE_TEST_TAG).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithText(string(R.string.onboarding_continue))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        runBlocking {
+            withTimeout(5_000) {
+                repository.settings.first { settings -> settings.onboardingCompleted }
+            }
+        }
+        runBlocking { repository.resetUserSettings() }
+
+        composeRule.runOnIdle { routeVisible = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { routeVisible = true }
+        waitForText(string(R.string.onboarding_title))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_HYPERTROPHY_TEST_TAG).assertIsSelected()
+        composeRule.onNodeWithTag(ONBOARDING_STYLE_ENDURANCE_TEST_TAG).assertIsNotSelected()
+        composeRule.onNodeWithText(string(R.string.onboarding_continue)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(string(R.string.action_loading)).assertDoesNotExist()
+        assertThat(runBlocking { repository.onboardingCompleted() }).isFalse()
     }
 
     @Test

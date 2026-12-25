@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -127,7 +128,7 @@ class SupabaseAuthRepository(
                     authSessionBackend.clearSession()
                 }
                 authState.first { state -> state is AuthState.SignedOut }
-                settingsRepository.resetUserSettings()
+                resetUserSettingsSafely()
             } finally {
                 explicitSignOutInProgress.set(false)
             }
@@ -145,13 +146,11 @@ class SupabaseAuthRepository(
                     status.isSignOut && explicitSignOutInProgress.compareAndSet(true, false)
                 val serverRejectedSignOut = status.isSignOut && !consumedExplicitSignOut
                 lastKnownUserId.value = null
-                if (serverRejectedSignOut) {
-                    settingsRepository.resetUserSettings()
-                }
                 backendStatus.value = status
                 authSessionBackend.stopAutoRefresh()
                 if (serverRejectedSignOut) {
                     noticeChannel.trySend(AuthNotice.SessionExpired)
+                    resetUserSettingsSafely()
                 }
             }
 
@@ -164,6 +163,16 @@ class SupabaseAuthRepository(
                 status.userId?.let { userId -> lastKnownUserId.value = userId }
                 backendStatus.value = status
             }
+        }
+    }
+
+    private suspend fun resetUserSettingsSafely() {
+        try {
+            settingsRepository.resetUserSettings()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // Sign-out and session expiry must still complete when local settings cannot be rewritten.
         }
     }
 

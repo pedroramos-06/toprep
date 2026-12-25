@@ -66,7 +66,7 @@ fun OnboardingScreenRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
-        viewModel.load()
+        viewModel.onRouteEntered()
     }
 
     OnboardingScreen(

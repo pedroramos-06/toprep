@@ -23,6 +23,7 @@ sealed interface OnboardingUiState {
         val selectedStyle: RepStyle,
         val isSaving: Boolean = false,
         val saveError: Boolean = false,
+        val isCompleted: Boolean = false,
     ) : OnboardingUiState
 }
 
@@ -35,9 +36,29 @@ class OnboardingViewModel
         private val mutableUiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Loading)
         val uiState: StateFlow<OnboardingUiState> = mutableUiState.asStateFlow()
         private var loadJob: Job? = null
+        private var routeEntered = false
 
         init {
             load()
+        }
+
+        /**
+         * Re-entering the route after a configuration change must keep an in-progress selection,
+         * while returning after a completed submission (for example after sign-out and sign-in
+         * again) must reload the cleared local defaults.
+         */
+        fun onRouteEntered() {
+            if (!routeEntered) {
+                routeEntered = true
+                return
+            }
+            val shouldReload =
+                when (val state = mutableUiState.value) {
+                    OnboardingUiState.Loading -> loadJob?.isActive != true
+                    OnboardingUiState.LoadError -> true
+                    is OnboardingUiState.Content -> state.isCompleted
+                }
+            if (shouldReload) load()
         }
 
         fun load() {
@@ -74,6 +95,12 @@ class OnboardingViewModel
             viewModelScope.launch {
                 try {
                     settingsRepository.completeOnboarding(style)
+                    mutableUiState.value =
+                        OnboardingUiState.Content(
+                            selectedStyle = style,
+                            isSaving = true,
+                            isCompleted = true,
+                        )
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: IOException) {

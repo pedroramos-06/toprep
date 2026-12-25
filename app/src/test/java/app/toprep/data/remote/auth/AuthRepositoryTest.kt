@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -431,6 +432,73 @@ class AuthRepositoryTest {
         }
 
     @Test
+    fun serverRejectedRefreshDoesNotEmitTransientNewUserSignedInState(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+
+        repository.authState.test {
+            assertThat(awaitItem()).isEqualTo(AuthState.Loading)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+            assertThat(awaitItem()).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+            backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+            assertThat(awaitItem()).isEqualTo(AuthState.SignedOut)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun serverRejectedRefreshSurvivesSettingsResetFailureAndStillNotifies(): Unit =
+        runTest(UnconfinedTestDispatcher()) {
+            val dataStore = ToggleWritePreferencesDataStore()
+            val settings = SettingsRepository(dataStore)
+            settings.setOnboardingCompleted(true)
+            dataStore.failWrites = true
+            val backend = FakeAuthSessionBackend()
+            val repository = createRepository(backend = backend, settings = settings)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+
+            backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+
+            assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+            assertThat(repository.notices.first()).isEqualTo(AuthNotice.SessionExpired)
+            backend.emit(AuthBackendStatus.Authenticated(userId = "user-2"))
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-2", isNewUser = false),
+            )
+        }
+
+    @Test
+    fun explicitSignOutCompletesWhenSettingsResetFails(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setOnboardingCompleted(true)
+        dataStore.failWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        repository.signOut()
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(backend.signOutCalls).isEqualTo(1)
+        repository.signInWithGoogle(activityContext)
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+    }
+
+    @Test
     fun serverRejectedRefreshClearsOnboardingAndRepStyle(): Unit = runTest(UnconfinedTestDispatcher()) {
         val settings = SettingsRepository(InMemoryPreferencesDataStore())
         settings.setDefaultRepStyle(RepStyle.ENDURANCE)
@@ -688,6 +756,21 @@ class AuthRepositoryTest {
         override val data: Flow<Preferences> = state
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
+    }
+
+    private class ToggleWritePreferencesDataStore : DataStore<Preferences> {
+        var failWrites: Boolean = false
+        private val state = MutableStateFlow<Preferences>(emptyPreferences())
+        override val data: Flow<Preferences> = state
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (failWrites) {
+                throw IOException("write failed")
+            }
             val updated = transform(state.value)
             state.value = updated
             return updated

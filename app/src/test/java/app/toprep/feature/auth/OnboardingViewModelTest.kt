@@ -81,7 +81,11 @@ class OnboardingViewModelTest {
         assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.STRENGTH)
         assertThat(repository.onboardingCompleted()).isTrue()
         assertThat(viewModel.uiState.value).isEqualTo(
-            OnboardingUiState.Content(selectedStyle = RepStyle.STRENGTH, isSaving = true),
+            OnboardingUiState.Content(
+                selectedStyle = RepStyle.STRENGTH,
+                isSaving = true,
+                isCompleted = true,
+            ),
         )
     }
 
@@ -95,22 +99,46 @@ class OnboardingViewModelTest {
         viewModel.selectStyle(RepStyle.STRENGTH)
 
         assertThat(viewModel.uiState.value).isEqualTo(
-            OnboardingUiState.Content(selectedStyle = RepStyle.ENDURANCE, isSaving = true),
+            OnboardingUiState.Content(
+                selectedStyle = RepStyle.ENDURANCE,
+                isSaving = true,
+                isCompleted = true,
+            ),
         )
         assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
     }
 
     @Test
+    fun firstRouteEntryDoesNotDoubleLoadAndReentryWhileEditingPreservesSelection(): Unit = runTest(dispatcher) {
+        val viewModel = OnboardingViewModel(repository)
+        viewModel.onRouteEntered()
+        val collectionsAfterFirstEntry = dataStore.collections
+
+        viewModel.selectStyle(RepStyle.STRENGTH)
+        viewModel.onRouteEntered()
+
+        assertThat(dataStore.collections).isEqualTo(collectionsAfterFirstEntry)
+        assertThat(viewModel.uiState.value).isEqualTo(
+            OnboardingUiState.Content(selectedStyle = RepStyle.STRENGTH),
+        )
+    }
+
+    @Test
     fun reloadAfterSignOutStartsFreshForTheNextSignIn(): Unit = runTest(dispatcher) {
         val viewModel = OnboardingViewModel(repository)
+        viewModel.onRouteEntered()
         viewModel.selectStyle(RepStyle.ENDURANCE)
         viewModel.submit()
         assertThat(viewModel.uiState.value).isEqualTo(
-            OnboardingUiState.Content(selectedStyle = RepStyle.ENDURANCE, isSaving = true),
+            OnboardingUiState.Content(
+                selectedStyle = RepStyle.ENDURANCE,
+                isSaving = true,
+                isCompleted = true,
+            ),
         )
 
         repository.resetUserSettings()
-        viewModel.load()
+        viewModel.onRouteEntered()
 
         assertThat(viewModel.uiState.value).isEqualTo(
             OnboardingUiState.Content(selectedStyle = RepStyle.HYPERTROPHY),
@@ -140,7 +168,11 @@ class OnboardingViewModelTest {
         assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
         assertThat(repository.onboardingCompleted()).isTrue()
         assertThat(viewModel.uiState.value).isEqualTo(
-            OnboardingUiState.Content(selectedStyle = RepStyle.ENDURANCE, isSaving = true),
+            OnboardingUiState.Content(
+                selectedStyle = RepStyle.ENDURANCE,
+                isSaving = true,
+                isCompleted = true,
+            ),
         )
     }
 
@@ -161,10 +193,12 @@ class OnboardingViewModelTest {
     private class FakePreferencesDataStore : DataStore<Preferences> {
         var failReads: Int = 0
         var failWrites: Int = 0
+        var collections: Int = 0
         private val state = MutableStateFlow<Preferences>(emptyPreferences())
 
         override val data: Flow<Preferences> =
             flow {
+                collections += 1
                 if (failReads > 0) {
                     failReads -= 1
                     throw IOException("read failed")
