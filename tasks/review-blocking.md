@@ -75,3 +75,10 @@
   - **Disposition:** fixed in `411e17a9da322b9bf665cb7f0435119c6cac4b3a` — evidence corrected and temp files removed in `91e0275`, then exposed legacy `service_role`/`anon` keys disabled and HS256 signing key revoked (old key returns 401), `SERVICE_ROLE_KEY` rotated to the new secret key, hosted integration re-verified PASS with cleanup, all recorded redacted in evidence.
   - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt::serviceRolePrefixKeyIsRejected`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #47 (a0d1d7d)
+
+- **F1 [Required] [class: dead-code]** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt:17-49` — extracting `FakeHttpEngine` left 18 unused imports in the test file, violating "no unused code" and ktlint's no-unused-imports rule.
+  - **Disposition:** fixed in `47065a60b63087f924f98bb2c5c65316cac45f50` — removed the 18 unused import lines, kept the four used imports; `./gradlew test spotlessCheck` and `npm run check:task` pass.
+  - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt::pushCallsSyncApplyWithExactParametersAndDecodesCanonicalRow`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
