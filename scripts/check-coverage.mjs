@@ -16,7 +16,15 @@ const git = (args, { diffExit = false } = {}) => {
   catch (e) { return diffExit && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null; }
 };
 const top = git(['rev-parse', '--show-toplevel'])?.trim();
-if (!top) { console.error('check-coverage: not inside a git work tree'); process.exit(2); }
+if (!top) {
+  console.error('check-coverage: FAILED — not inside a git work tree');
+  console.error('Where: current working directory');
+  console.error('Why: changed-line and branch coverage are measured against the git diff, so the check fails closed without repository context.');
+  console.error('Fix: run the check from inside the TopRep git work tree.');
+  console.error('Do not: bypass the check or fake coverage data.');
+  console.error('Report to orchestrator instead when: the work tree is missing or the environment is misconfigured.');
+  process.exit(2);
+}
 process.chdir(top);
 
 const walkSources = (dir) => {
@@ -40,16 +48,48 @@ if (sourceCount === 0) {
 
 const refExists = (ref) => git(['rev-parse', '--verify', '--quiet', ref]) !== null;
 const base = arg('--base') ?? (refExists('origin/main') ? 'origin/main' : refExists('main') ? 'main' : refExists('master') ? 'master' : null);
-if (!base) { console.error('check-coverage: no base ref found; pass --base <ref>'); process.exit(2); }
+if (!base) {
+  console.error('check-coverage: FAILED — no base ref found');
+  console.error('Where: git refs (tried origin/main, main, master)');
+  console.error('Why: changed-line and branch coverage are diff-scoped, so the check needs a base branch to compare against.');
+  console.error('Fix: fetch the base branch or pass --base <ref> pointing at the branch you are changing from.');
+  console.error('Do not: create a fake branch or bypass the check.');
+  console.error('Report to orchestrator instead when: the clone is shallow or the base branch is missing unexpectedly.');
+  process.exit(2);
+}
 const mergeBase = git(['merge-base', base, 'HEAD'])?.trim();
-if (!mergeBase) { console.error('check-coverage: no merge base against ' + base); process.exit(2); }
+if (!mergeBase) {
+  console.error(`check-coverage: FAILED — no merge base against ${base}`);
+  console.error(`Where: merge-base(${base}, HEAD)`);
+  console.error('Why: changed-line and branch coverage cannot be computed reliably without the common ancestor.');
+  console.error('Fix: fetch the base branch and retry, or pass the correct --base <ref>.');
+  console.error('Do not: invent a base ref or skip the gate.');
+  console.error('Report to orchestrator instead when: history is shallow or the branches have no common ancestor.');
+  process.exit(2);
+}
 
 const tracked = git(['diff', '--unified=0', mergeBase, '--']);
 const untrackedFiles = git(['ls-files', '--others', '--exclude-standard']);
-if (tracked === null || untrackedFiles === null) { console.error('check-coverage: could not diff branch'); process.exit(2); }
+if (tracked === null || untrackedFiles === null) {
+  console.error('check-coverage: FAILED — could not diff the branch');
+  console.error(`Where: git diff against ${mergeBase}`);
+  console.error('Why: the coverage gate must see every changed and untracked file; it fails closed when the diff cannot be read.');
+  console.error('Fix: check git status and repository permissions, then rerun the check.');
+  console.error('Do not: hand-edit the coverage report or bypass the gate.');
+  console.error('Report to orchestrator instead when: git state or repository metadata is broken.');
+  process.exit(2);
+}
 const untracked = untrackedFiles.split('\n').filter(Boolean).map((f) => {
   const d = git(['diff', '--no-index', '--unified=0', '/dev/null', f], { diffExit: true });
-  if (d === null) { console.error('check-coverage: could not diff untracked file ' + f); process.exit(2); }
+  if (d === null) {
+    console.error('check-coverage: FAILED — could not diff an untracked file');
+    console.error(`Where: ${f}`);
+    console.error('Why: untracked files count toward changed-line coverage, so the check must be able to read them.');
+    console.error('Fix: fix the file path/permissions or remove the unreadable untracked file, then rerun.');
+    console.error('Do not: ignore the file or fake coverage data.');
+    console.error('Report to orchestrator instead when: the untracked file state is unexpected.');
+    process.exit(2);
+  }
   return d;
 }).join('\n');
 const diff = tracked + '\n' + untracked;
@@ -126,7 +166,12 @@ const findReport = () => {
 
 const reportPath = findReport();
 if (!reportPath) {
-  console.error('check-coverage: no coverage report found; configure JaCoCo/Kover to emit XML or lcov during test');
+  console.error('check-coverage: FAILED — no coverage report found');
+  console.error('Where: standard JaCoCo/Kover/lcov report paths (or --report / COVERAGE_REPORT if provided)');
+  console.error('Why: changed-line and branch coverage cannot pass without measured coverage data; missing reports fail closed.');
+  console.error('Fix: configure JaCoCo/Kover to emit XML or lcov during the test task, run the tests first, then rerun check:coverage.');
+  console.error('Do not: hand-write or fake a report, or point the check at a stale report.');
+  console.error('Report to orchestrator instead when: the test task does not emit a report or report generation is broken.');
   process.exit(2);
 }
 
@@ -300,4 +345,11 @@ if (windowFailures.length > 0) {
   }
 }
 for (const f of failures) console.error(`check-coverage: FAIL: ${f}`);
+if (failures.length > 0) {
+  console.error('Where: coverage thresholds in CONSTRAINTS.md (see failing lines above)');
+  console.error('Why: changed-line coverage >= 80% forces tests for new code, domain/sync branch coverage >= 95% protects the sync protocol, and data/{local,remote,sync} branch coverage >= 80% guards auth and sync failure paths.');
+  console.error('Fix: add behavior tests that exercise the uncovered changed lines and branches, then rerun the test and coverage checks.');
+  console.error('Do not: lower thresholds, exclude files, edit the coverage report, or add assertion-free tests.');
+  console.error('Report to orchestrator instead when: untestable plumbing needs a tracked CONSTRAINTS.md exception, or the coverage report looks wrong.');
+}
 process.exit(failures.length > 0 ? 1 : 0);

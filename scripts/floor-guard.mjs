@@ -15,7 +15,17 @@ const git = (args, { diffExit = false } = {}) => {
   try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
   catch (e) { return diffExit && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null; }
 };
-const bail = (msg) => { console.error('floor-guard: ' + msg); process.exit(2); };
+const bail = (msg) => {
+  console.error([
+    'floor-guard: FAILED — cannot evaluate the floor safely',
+    `Where: ${msg}`,
+    'Why: the floor guard fails closed when it cannot see the full diff, so an unreadable base or diff is never reported as clean.',
+    'Fix: run from inside the git work tree, ensure the base ref/merge base exists, or pass --base <ref>; resolve any file or permission error and rerun npm run check:floor.',
+    'Do not: bypass the hook, invent a base ref, skip the check, or weaken CONSTRAINTS.md.',
+    'Report to orchestrator instead when: the clone is shallow or missing the base branch, git state is unexpected, or the guard still errors after the obvious fix.',
+  ].join('\n'));
+  process.exit(2);
+};
 
 // Run from the top of the work tree. `git ls-files` lists only the current directory's subtree,
 // relative to it, so a guard started in a subfolder would miss untracked files elsewhere and name
@@ -269,13 +279,83 @@ for (const r of removedRules) {
 }
 
 if (findings.length === 0) { console.log('floor-guard: clean'); process.exit(0); }
-console.error('floor-guard: ' + findings.length + ' floor violation(s):');
-for (const f of findings) console.error(`  [${f.rule}] ${f.where}`);
-if (findings.some((f) => f.rule === 'rule-removed')) {
-  console.error('\nA rule-removed finding can also mean the rule\'s label changed: rename a rule in one commit and change its thresholds in another.');
+console.error(`floor-guard: FAILED — ${findings.length} floor violation(s)`);
+console.error('Where:');
+for (const f of findings) console.error(`  - [${f.rule}] ${f.where}`);
+const GUIDANCE = {
+  'silenced-checker': {
+    why: 'suppression comments hide a real failure from this and every later check.',
+    fix: 'Fix the underlying violation or refactor the code so no suppression is needed.',
+    dont: 'add suppression comments or disable checks.',
+    escalate: 'no legitimate fix exists and a tracked CONSTRAINTS.md exception is justified (owner and expiry required).',
+  },
+  'unfinished-work': {
+    why: 'stubs and stub markers let unfinished code pass as complete.',
+    fix: 'Implement the behavior, or remove the unfinished code if it is not needed.',
+    dont: 'hide unfinished work behind empty catch blocks, stub errors, or marker comments.',
+    escalate: 'the implementation needs a spec or out-of-scope decision.',
+  },
+  'test-made-easier': {
+    why: 'skipping tests hides regressions and lowers the quality bar.',
+    fix: 'Make the test pass by fixing the behavior or the test setup, and remove the skip.',
+    dont: 'skip, disable, or move tests to avoid a failure.',
+    escalate: 'the behavior cannot be tested as written or the test spec needs to change.',
+  },
+  'assertion-removed': {
+    why: 'deleting or weakening an assertion lets a test go green without proving the behavior.',
+    fix: 'Restore the assertion, or keep the exact assertion line shape with a 1:1 declaration rename the guard can pair. If the task intentionally changes the behavior an assertion covers, report it to the orchestrator. If an equivalent assertion is still being flagged, report it to the orchestrator instead of reshaping the test to satisfy the guard.',
+    dont: 'delete, comment out, or weaken assertions, and do not reshape or contort tests to work around the guard.',
+    escalate: 'an assertion is intentionally obsolete because the task changes behavior, or an equivalent assertion is still flagged.',
+  },
+  'test-deleted': {
+    why: 'deleting a test removes proof of behavior and can hide a regression.',
+    fix: 'Restore the test file, or update its assertions to cover the new behavior without deleting the test.',
+    dont: 'delete or rename test files to get around the guard.',
+    escalate: 'the test is intentionally obsolete because the task or spec removes that behavior.',
+  },
+  'rule-removed': {
+    why: 'removing a rule from CONSTRAINTS.md lowers the bar for every later change.',
+    fix: 'Restore the rule. If its label truly changed, rename it in a separate commit first; if the change is intentional, route it through the orchestrator and a tracked exception.',
+    dont: 'delete or relabel rules to make a change pass.',
+    escalate: 'a rule change is genuinely intended and needs owner approval.',
+  },
+  'threshold-removed': {
+    why: 'removing a numeric threshold lowers or hides an enforced quality bar.',
+    fix: 'Restore the threshold and its direction words. Also check whether a number only lost its direction words (for example ">= 80%" became "80%").',
+    dont: 'delete thresholds or reword them to evade the guard.',
+    escalate: 'a threshold change is genuinely intended and needs owner approval.',
+  },
+  'threshold-loosened': {
+    why: 'loosening a threshold lowers the enforced quality bar.',
+    fix: 'Restore the original threshold; tighten or keep the number instead.',
+    dont: 'lower a minimum or raise a maximum to make a change pass.',
+    escalate: 'a threshold change is genuinely intended and needs owner approval.',
+  },
+  'threshold-changed': {
+    why: 'a changed number whose direction the guard cannot read must be reviewed rather than silently accepted.',
+    fix: 'Restore the original threshold, or make the direction explicit and keep the bar at least as strict.',
+    dont: 'reword a threshold to make its direction ambiguous.',
+    escalate: 'the threshold change is intentional and needs owner approval.',
+  },
+  'new-exception': {
+    why: 'exceptions bypass a gate and need an owner, a reason, and an expiry to stay temporary.',
+    fix: 'Remove the unapproved exception row; if it is needed, get orchestrator/user approval and record owner, reason, and expiry within 90 days.',
+    dont: 'add exception rows silently to turn a failing check green.',
+    escalate: 'an exception is needed; ask the orchestrator before adding it.',
+  },
+};
+const DEFAULT_GUIDANCE = {
+  why: 'this change matches a move that lowers the project quality bar.',
+  fix: 'Fix the code or restore the rule; rerun npm run check:floor.',
+  dont: 'weaken checks, tests, or CONSTRAINTS.md to pass.',
+  escalate: 'the violation is caused by an intentional scope or spec change.',
+};
+for (const rule of [...new Set(findings.map((f) => f.rule))]) {
+  const g = GUIDANCE[rule] ?? DEFAULT_GUIDANCE;
+  console.error(`\n[${rule}]`);
+  console.error(`Why: ${g.why}`);
+  console.error(`Fix: ${g.fix}`);
+  console.error(`Do not: ${g.dont}`);
+  console.error(`Report to orchestrator instead when: ${g.escalate}`);
 }
-if (findings.some((f) => f.rule === 'threshold-removed')) {
-  console.error('\nA threshold-removed finding can also mean a number gained or lost its direction words (">= 80%" becoming "80%", or the reverse): compare the two lines before assuming a threshold was deleted.');
-}
-console.error('\nEach is a move that lowers the bar. Fix the code, or route it through a tracked exception.');
 process.exit(1);

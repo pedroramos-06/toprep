@@ -55,7 +55,7 @@ Working today (pre-scaffold):
 
 ```bash
 npm run hooks:install     # once per clone: git config core.hooksPath .githooks
-npm run check:fast        # floor guard, gitleaks, types, lint (runs after every edit via plugin)
+npm run check:fast        # floor guard, gitleaks, types, lint (runs at commit via pre-commit hook)
 npm run check:task        # fast + JVM tests + changed-line/sync coverage (pre-push)
 npm run check:full        # task + Android Lint + Semgrep + osv-scanner (CI)
 npm run check:floor       # diff-scoped CONSTRAINTS.md floor check
@@ -126,7 +126,7 @@ fun resolveMerge(local: SyncRecord, remote: SyncRecord): MergeOutcome =
 ## Quality gates
 
 Lifecycle (details in `CONSTRAINTS.md`):
-- **Every edit:** `check:fast` (floor, secrets, types, lint). The `.opencode/plugins/constraints.ts` post-edit hook runs it automatically and throws on failure.
+- **Every commit:** `check:fast` (floor, secrets, types, lint). The `.githooks/pre-commit` hook runs it automatically on the finished tree and blocks the commit on failure.
 - **Task end:** `check:task` (adds JVM tests and coverage).
 - **Review / CI:** `check:full` (adds Android Lint, Semgrep, dependency scan).
 - **Numbers:** changed lines in `app/` and `domain/` ≥ 80% covered; `domain/sync` branch coverage ≥ 95%; zero high/critical dependency vulnerabilities; zero Semgrep ERROR/HIGH/CRITICAL findings. Warning windows and deferral logic live in `scripts/`.
