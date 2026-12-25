@@ -1,5 +1,6 @@
 package app.toprep.testing
 
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 
 /**
@@ -14,6 +15,19 @@ object AuthUiSourceGuard {
         Regex("""(?m)^\s*(?:internal|private|public)?\s*const\s+val\s+\w*TEST_TAG\w*\s*=\s*"[^"]*"\s*$""")
     private val TEST_TAG_CALL = Regex("""\btestTag\s*\(\s*"[^"]*"\s*\)""")
     private val NON_COPY_LITERALS = setOf("\"https\"")
+    private val RAW_TOKEN_LITERAL = Regex("""Color\(0x|\b\d+(\.\d+)?\.(dp|sp)\b""")
+    private val HARD_CODED_TEXT_LITERAL = Regex("\"(?:\\\\.|[^\"\\\\])*\"")
+
+    fun assertNoHardCodedCopyOrTokens() {
+        val source = sanitizedAuthUiSource()
+
+        assertWithMessage("raw color or dimension literals")
+            .that(RAW_TOKEN_LITERAL.findAll(source).map { match -> match.value }.toList())
+            .isEmpty()
+        assertWithMessage("hard-coded text arguments")
+            .that(HARD_CODED_TEXT_LITERAL.findAll(source).map { match -> match.value }.toList())
+            .isEmpty()
+    }
 
     fun sanitizedAuthUiSource(): String {
         val files = sourceFiles()

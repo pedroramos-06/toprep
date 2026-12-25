@@ -30,7 +30,6 @@ import app.toprep.domain.model.RepStyle
 import app.toprep.testing.AuthUiSourceGuard
 import app.toprep.testing.FakeAuthRepository
 import com.google.common.truth.Truth.assertThat
-import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -305,14 +304,7 @@ class OnboardingScreenTest {
 
     @Test
     fun onboardingScreenSourceUsesStringResourcesAndDesignTokens() {
-        val source = AuthUiSourceGuard.sanitizedAuthUiSource()
-
-        assertWithMessage("raw color or dimension literals")
-            .that(RAW_TOKEN_LITERAL.findAll(source).map { match -> match.value }.toList())
-            .isEmpty()
-        assertWithMessage("hard-coded text arguments")
-            .that(HARD_CODED_TEXT_LITERAL.findAll(source).map { match -> match.value }.toList())
-            .isEmpty()
+        AuthUiSourceGuard.assertNoHardCodedCopyOrTokens()
     }
 
     private fun createViewModel(): OnboardingViewModel {
@@ -348,9 +340,4 @@ class OnboardingScreenTest {
         scope = CoroutineScope(scopeJob + Dispatchers.IO),
         produceFile = { target },
     )
-
-    private companion object {
-        val RAW_TOKEN_LITERAL = Regex("""Color\(0x|\b\d+(\.\d+)?\.(dp|sp)\b""")
-        val HARD_CODED_TEXT_LITERAL = Regex("\"(?:\\\\.|[^\"\\\\])*\"")
-    }
 }
