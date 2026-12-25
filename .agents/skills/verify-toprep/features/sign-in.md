@@ -15,8 +15,8 @@ email, password, or guest controls are offered.
   taps.
 - `sign-in-error` shows a clear message and `Retry` after user cancel, missing
   Play services, no Google account, network failure, token exchange rejection,
-  configuration failure, or a refresh-rejected session notice; retry starts
-  sign-in again.
+  configuration failure, an unavailable sign-in context, or a refresh-rejected
+  session notice; retry starts sign-in again.
 - `sign-in-policy-links` opens the configured Privacy Policy and Terms HTTPS
   URLs in Custom Tabs.
 
@@ -68,7 +68,8 @@ Preconditions:
   design. A visible text field or guest label is a regression.
 - Do not report the sign-in screen as verified through the debug `--signed-in`
   shell; signed-out launch now exposes it directly.
-- Policy links are HTTPS-only; blank or non-HTTPS configured URLs do nothing.
+- Policy links are HTTPS-only; blank or non-HTTPS configured URLs and devices
+  without a browser/Custom Tabs handler do nothing instead of crashing.
 - Missing Play services, network failure, and token exchange rejection need
   their environment or server state; user cancel is the easily driven error
   path when OAuth config exists. Missing config is the error path when it does

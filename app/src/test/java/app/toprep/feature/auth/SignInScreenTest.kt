@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -200,6 +202,26 @@ class SignInScreenTest {
         assertWithMessage("hard-coded text arguments")
             .that(HARD_CODED_TEXT_LITERAL.findAll(source).map { match -> match.value }.toList())
             .isEmpty()
+    }
+
+    @Test
+    fun missingActivityContextShowsUnavailableErrorAndSkipsRepository() {
+        composeRule.setContent {
+            TopRepTheme {
+                CompositionLocalProvider(LocalContext provides context) {
+                    SignInScreenRoute(
+                        viewModel = viewModel,
+                        policyLinkOpener = policyLinkOpener,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(string(R.string.sign_in_error_unavailable)).assertIsDisplayed()
+        assertThat(repository.signInContexts).isEmpty()
     }
 
     @Test

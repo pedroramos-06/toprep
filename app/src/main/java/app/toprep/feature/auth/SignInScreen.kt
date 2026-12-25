@@ -52,17 +52,17 @@ fun SignInScreenRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val activityContext = remember(context) { context.findActivity() ?: context }
+    val activityContext = remember(context) { context.findActivity() }
 
     SignInScreen(
         uiState = uiState,
         onContinueWithGoogle = { viewModel.signIn(activityContext) },
         onRetry = { viewModel.signIn(activityContext) },
         onPrivacyPolicyClick = {
-            policyLinkOpener.open(activityContext, uiState.privacyPolicyUrl)
+            policyLinkOpener.open(activityContext ?: context, uiState.privacyPolicyUrl)
         },
         onTermsClick = {
-            policyLinkOpener.open(activityContext, uiState.termsUrl)
+            policyLinkOpener.open(activityContext ?: context, uiState.termsUrl)
         },
         modifier = modifier,
     )

@@ -68,8 +68,12 @@ class AuthViewModel
             }
         }
 
-        fun signIn(activityContext: Context) {
+        fun signIn(activityContext: Context?) {
             if (mutableUiState.value.status == SignInStatus.SigningIn) return
+            if (activityContext == null) {
+                setStatus(SignInStatus.Error(R.string.sign_in_error_unavailable))
+                return
+            }
             signInJob?.cancel()
             setStatus(SignInStatus.SigningIn)
             signInJob =

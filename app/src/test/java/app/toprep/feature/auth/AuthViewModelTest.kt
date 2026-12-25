@@ -153,6 +153,18 @@ class AuthViewModelTest {
         )
     }
 
+    @Test
+    fun signInWithoutActivityContextShowsUnavailableErrorWithoutCallingRepository() {
+        val viewModel = createViewModel()
+
+        viewModel.signIn(null)
+
+        assertThat(repository.signInContexts).isEmpty()
+        assertThat(viewModel.uiState.value.status).isEqualTo(
+            SignInStatus.Error(R.string.sign_in_error_unavailable),
+        )
+    }
+
     private fun createViewModel(identityConfig: IdentityConfig = TEST_IDENTITY_CONFIG): AuthViewModel = AuthViewModel(
         authRepository = repository,
         identityConfig = identityConfig,

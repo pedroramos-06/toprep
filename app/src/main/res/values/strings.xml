@@ -47,5 +47,6 @@
     <string name="sign_in_error_network">Could not reach sign-in. Check your connection and try again.</string>
     <string name="sign_in_error_token_rejected">Google sign-in was rejected. Try again or pick another account.</string>
     <string name="sign_in_error_unexpected">Something went wrong while signing in. Try again.</string>
+    <string name="sign_in_error_unavailable">Sign-in is unavailable right now. Try again.</string>
     <string name="sign_in_notice_session_expired">Your session expired. Sign in again to continue.</string>
 </resources>
