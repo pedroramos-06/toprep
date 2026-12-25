@@ -15,7 +15,8 @@ interface PolicyLinkOpener {
 /**
  * Opens HTTPS policy links in a Custom Tab.
  *
- * Blank or non-HTTPS URLs from incomplete configuration are ignored instead of crashing the app.
+ * Blank or non-HTTPS URLs from incomplete configuration and devices without a browser/Custom Tabs
+ * handler are ignored instead of crashing the app.
  */
 class CustomTabsPolicyLinkOpener : PolicyLinkOpener {
     override fun open(
@@ -24,6 +25,8 @@ class CustomTabsPolicyLinkOpener : PolicyLinkOpener {
     ) {
         val uri = Uri.parse(url.trim())
         if (uri.scheme != "https" || uri.host.isNullOrBlank()) return
-        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        runCatching {
+            CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        }
     }
 }

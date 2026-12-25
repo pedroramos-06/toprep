@@ -1,8 +1,11 @@
 package app.toprep.feature.auth
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Bundle
 import androidx.browser.customtabs.CustomTabsIntent
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -40,5 +43,22 @@ class PolicyLinkOpenerTest {
         opener.open(activityContext, "http://toprep.example/privacy")
 
         assertThat(shadowOf(activityContext as Activity).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun ignoresMissingBrowserHandlerInsteadOfCrashing() {
+        val opener = CustomTabsPolicyLinkOpener()
+        val noBrowserContext =
+            object : ContextWrapper(activityContext) {
+                override fun startActivity(intent: Intent): Unit =
+                    throw ActivityNotFoundException("no browser or Custom Tabs handler")
+
+                override fun startActivity(
+                    intent: Intent,
+                    options: Bundle?,
+                ): Unit = throw ActivityNotFoundException("no browser or Custom Tabs handler")
+            }
+
+        opener.open(noBrowserContext, "https://toprep.example/privacy")
     }
 }
