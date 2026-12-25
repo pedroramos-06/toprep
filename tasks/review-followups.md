@@ -422,3 +422,4 @@
 
 - **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:67` — the rejection regex matches broad tokens such as `invalid` anywhere in the Disposition text, so a resolved entry worded like "Disposition: fixed in `abc1234` — invalid input now rejected" would be treated as a rejection and skip fix-commit/regression-test validation. Suggested fix: require rejection wording near the start of the disposition (or narrow to explicit rejection forms like "rejected", "declined", "not a finding") and add a fixture case with a resolved disposition containing the word "invalid".
   - **Decision:** Do — Narrow rejection matching to explicit disposition forms and add a regression fixture so resolved entries containing words like "invalid" are still validated.
+  - **Applied:** 9c6bf7f
