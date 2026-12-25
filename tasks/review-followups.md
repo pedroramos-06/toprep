@@ -391,24 +391,32 @@
 
 - **N1 [Optional] [class: other: floor-guard-coverage]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:110-111` — replacing `assertThat(...).isEqualTo(sha256Hex(...))` with fixed-constant assertions changes the lines structurally, so the rename-only floor-guard carve-out would flag them as `assertion-removed` when diffed from cf2d883. Suggested fix: keep assertion lines unchanged via a shared test helper or record the refactor case explicitly.
   - **Decision:** Do — Restore original assertion expressions via a shared production helper so the diff from cf2d883 stays floor-guard clean without reintroducing duplicated logic.
+  - **Applied:** 9d5e9e5
 - **N2 [Optional] [class: other: checker-gap]** `scripts/check-review-blocking.mjs:63-68` — resolved entries are only validated when `**Disposition:**` contains literal words `fixed`/`resolved`; entries saying "addressed"/"done" or missing Disposition are silently skipped. Suggested fix: treat any `- **F<n>` without explicit rejection disposition as resolved, or accept addressed|done|fixed|resolved.
   - **Decision:** Do — Treat non-rejected F entries as resolved and accept addressed/done/fixed/resolved, with fixture coverage.
+  - **Applied:** 435f40d
 - **N3 [Optional] [class: other: checker-gap]** `scripts/check-coverage.mjs:229-240` — a changed data file absent from the coverage report gets `lookupBranches(f) == null` and its branches are skipped rather than treated as missed. Suggested fix: treat missing branch data for changed data files as missed/fail closed.
   - **Decision:** Do — Fail closed when a changed data file has no branch data in the report; extend the coverage fixture.
+  - **Applied:** c1b5cc8
 - **N4 [Optional] [class: doc-drift]** `CONSTRAINTS.md:56` — Lifecycle placement row still says `changed-line/sync coverage`; update to mention the new data-branch gate enforced by `check:coverage`.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Update the lifecycle row to include the enforced data-branch coverage gate.
+  - **Applied:** 64b961d
 - **N5 [Optional] [class: doc-drift]** `docs/verification/foundation-rls.md:46-49` — completed human-prerequisite still says "anon key" with no historical-key note. Suggested fix: annotate like the other two notes.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Annotate the historical anon-key note consistently with the other two notes.
+  - **Applied:** 6ac2daf
 - **N6 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:282-315` — requester seam test invokes requester once, so `createCalls == 1` doesn't distinguish lazy caching from re-creating per call. Suggested fix: invoke twice and assert `createCalls` stays 1.
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
   - **Decision:** Do — Invoke the requester twice and assert createCalls stays 1 so the test proves lazy caching.
+  - **Applied:** 24a3143
 - **N7 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:74-82` — snippet references `GoogleTokenError` without defining it despite frozen contract having the sealed interface. Suggested fix: add variants or link them.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Document the GoogleTokenError variants in the spec snippet/link so implementers do not invent error cases.
+  - **Applied:** 800198f
 - **N8 [Optional] [class: other: diagnostics]** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt:20-26` — when the fixture exits non-zero, assertions report only the exit code; attach the captured merged output (e.g. `assertWithMessage(output)`) so a failing fixture prints which case failed. On timeout `destroyForcibly()` is followed by reading the stream without reaping the process; calling `waitFor()` after `destroyForcibly()` would avoid a lingering process if the kill is delayed. Suggested fix: include output in failure message and reap the process after forced destroy.
   - **Decision:** Do — Include captured fixture output in failure messages and reap the process after forced destroy.
+  - **Applied:** bee414b
 
 ## Checkpoint 31 follow-up 2 (bee414b)
 
