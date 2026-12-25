@@ -9,6 +9,7 @@ import app.cash.turbine.test
 import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.model.RepStyle
+import app.toprep.domain.sync.AggregateKind
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -499,12 +501,30 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun signedOutColdStartWithoutPendingResetPreservesStoredUserSettings(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        val watermark = Instant.parse("2026-12-20T00:00:00Z")
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        settings.setWatermark(AggregateKind.ROUTINES, watermark)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+        assertThat(settings.watermark(AggregateKind.ROUTINES)).isEqualTo(watermark)
+    }
+
+    @Test
     fun failedSettingsResetRetriesOnLaterSignedOutInitialization(): Unit = runTest(UnconfinedTestDispatcher()) {
         val dataStore = ToggleWritePreferencesDataStore()
         val settings = SettingsRepository(dataStore)
         settings.setDefaultRepStyle(RepStyle.ENDURANCE)
         settings.setOnboardingCompleted(true)
-        dataStore.failWrites = true
+        dataStore.failResetWrites = true
         val backend = FakeAuthSessionBackend()
         val repository = createRepository(backend = backend, settings = settings)
         repository.signInWithGoogle(activityContext)
@@ -514,14 +534,17 @@ class AuthRepositoryTest {
         assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
         assertThat(settings.onboardingCompleted()).isTrue()
         assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
+        assertThat(settings.userSettingsResetPending()).isTrue()
 
-        dataStore.failWrites = false
+        dataStore.failResetWrites = false
+        val restartedSettings = SettingsRepository(dataStore)
         val restartedBackend = FakeAuthSessionBackend()
-        val restartedRepository = createRepository(backend = restartedBackend, settings = settings)
+        val restartedRepository = createRepository(backend = restartedBackend, settings = restartedSettings)
         restartedBackend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = false))
 
         assertThat(settings.onboardingCompleted()).isFalse()
         assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+        assertThat(settings.userSettingsResetPending()).isFalse()
         restartedRepository.signInWithGoogle(activityContext)
         assertThat(restartedRepository.authState.value).isEqualTo(
             AuthState.SignedIn(userId = "user-1", isNewUser = true),
@@ -534,7 +557,7 @@ class AuthRepositoryTest {
         val settings = SettingsRepository(dataStore)
         settings.setDefaultRepStyle(RepStyle.ENDURANCE)
         settings.setOnboardingCompleted(true)
-        dataStore.failWrites = true
+        dataStore.failResetWrites = true
         val backend = FakeAuthSessionBackend()
         val repository = createRepository(backend = backend, settings = settings)
         repository.signInWithGoogle(activityContext)
@@ -544,11 +567,33 @@ class AuthRepositoryTest {
         assertThat(settings.onboardingCompleted()).isTrue()
         assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
 
-        dataStore.failWrites = false
+        dataStore.failResetWrites = false
         repository.signOut()
 
         assertThat(settings.onboardingCompleted()).isFalse()
         assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+        assertThat(settings.userSettingsResetPending()).isFalse()
+    }
+
+    @Test
+    fun successfulSignInClearsPendingResetMarkerWithoutWipingSettings(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val dataStore = ToggleWritePreferencesDataStore()
+        val settings = SettingsRepository(dataStore)
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        dataStore.failResetWrites = true
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        repository.signInWithGoogle(activityContext)
+        repository.signOut()
+        assertThat(settings.userSettingsResetPending()).isTrue()
+
+        dataStore.failResetWrites = false
+        repository.signInWithGoogle(activityContext)
+
+        assertThat(settings.userSettingsResetPending()).isFalse()
+        assertThat(settings.onboardingCompleted()).isTrue()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.ENDURANCE)
     }
 
     @Test
@@ -817,6 +862,7 @@ class AuthRepositoryTest {
 
     private class ToggleWritePreferencesDataStore : DataStore<Preferences> {
         var failWrites: Boolean = false
+        var failResetWrites: Boolean = false
         private val state = MutableStateFlow<Preferences>(emptyPreferences())
         override val data: Flow<Preferences> = state
 
@@ -824,10 +870,19 @@ class AuthRepositoryTest {
             if (failWrites) {
                 throw IOException("write failed")
             }
-            val updated = transform(state.value)
+            val before = state.value
+            val updated = transform(before)
+            if (failResetWrites && removesKey(before, updated)) {
+                throw IOException("write failed")
+            }
             state.value = updated
             return updated
         }
+
+        private fun removesKey(
+            before: Preferences,
+            after: Preferences,
+        ): Boolean = before.asMap().keys.any { key -> key !in after.asMap().keys }
     }
 
     private companion object {

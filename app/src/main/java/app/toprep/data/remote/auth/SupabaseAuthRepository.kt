@@ -153,13 +153,14 @@ class SupabaseAuthRepository(
                     noticeChannel.trySend(AuthNotice.SessionExpired)
                     resetUserSettingsSafely()
                 } else if (!consumedExplicitSignOut) {
-                    resetUserSettingsSafely()
+                    retryPendingUserSettingsReset()
                 }
             }
 
             is AuthBackendStatus.Authenticated -> {
                 lastKnownUserId.value = status.userId
                 backendStatus.value = status
+                clearPendingUserSettingsResetSafely()
             }
 
             is AuthBackendStatus.RefreshFailed -> {
@@ -169,13 +170,41 @@ class SupabaseAuthRepository(
         }
     }
 
+    private suspend fun retryPendingUserSettingsReset() {
+        if (settingsRepository.userSettingsResetPending()) {
+            resetUserSettingsSafely()
+        }
+    }
+
     private suspend fun resetUserSettingsSafely() {
         try {
             settingsRepository.resetUserSettings()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: IOException) {
+            markUserSettingsResetPendingSafely()
+        }
+    }
+
+    private suspend fun markUserSettingsResetPendingSafely() {
+        try {
+            settingsRepository.markUserSettingsResetPending()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
             // Sign-out and session expiry must still complete when local settings cannot be rewritten.
+        }
+    }
+
+    private suspend fun clearPendingUserSettingsResetSafely() {
+        try {
+            if (settingsRepository.userSettingsResetPending()) {
+                settingsRepository.clearUserSettingsResetPending()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: IOException) {
+            // A pending reset marker is retried on the next signed-out initialization.
         }
     }
 

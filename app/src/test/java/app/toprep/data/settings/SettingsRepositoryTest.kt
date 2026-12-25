@@ -194,6 +194,26 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun pendingUserSettingsResetMarkerPersistsAcrossRestartAndClearsOnReset(): Unit = runBlocking {
+        val restartFile = File(tempFolder.root, "restart-reset-pending.preferences_pb")
+        val firstJob = Job()
+        val firstRepository = SettingsRepository(openDataStore(restartFile, firstJob))
+        firstRepository.setOnboardingCompleted(true)
+        firstRepository.markUserSettingsResetPending()
+        firstJob.cancelAndJoin()
+
+        val secondJob = Job()
+        val secondRepository = SettingsRepository(openDataStore(restartFile, secondJob))
+        assertThat(secondRepository.userSettingsResetPending()).isTrue()
+
+        secondRepository.resetUserSettings()
+
+        assertThat(secondRepository.userSettingsResetPending()).isFalse()
+        assertThat(secondRepository.onboardingCompleted()).isFalse()
+        secondJob.cancelAndJoin()
+    }
+
+    @Test
     fun unknownStoredRepStyleFallsBackToHypertrophy(): Unit = runBlocking {
         repository.setDefaultRepStyle(RepStyle.STRENGTH)
         dataStore.edit { preferences ->
