@@ -2,6 +2,7 @@ package app.toprep.core.auth
 
 import app.toprep.data.local.UserDataCleaner
 import app.toprep.data.sync.SyncTrigger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -41,9 +42,22 @@ class AuthSessionCoordinator(
         collectionJob =
             scope.launch {
                 sourceAuthState.collect { state ->
-                    handleAuthState(state)
+                    try {
+                        handleAuthState(state)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        // Local clear/restore failed: keep the collector alive so a later auth
+                        // emission can retry, and never deliver SignedIn over uncleared data.
+                        _authState.value = safeStateAfterFailure(state)
+                    }
                 }
             }
+    }
+
+    private fun safeStateAfterFailure(state: AuthState): AuthState = when (state) {
+        is AuthState.SignedIn -> AuthState.Loading
+        AuthState.Loading, AuthState.SignedOut -> state
     }
 
     private suspend fun handleAuthState(state: AuthState) {
@@ -74,10 +88,10 @@ class AuthSessionCoordinator(
             _authState.value = AuthState.Loading
             localDataCleaner.clear()
         }
-        lastSignedInUserId = state.userId
         if (previousUserId != state.userId) {
             lastSignedInUserStore.setLastSignedInUserId(state.userId)
         }
+        lastSignedInUserId = state.userId
         _authState.value = state
         if (isFirstObservation) {
             isFirstObservation = false

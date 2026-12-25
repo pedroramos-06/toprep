@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthSessionCoordinatorTest {
@@ -233,6 +234,55 @@ class AuthSessionCoordinatorTest {
     }
 
     @Test
+    fun clearFailureKeepsCollectorAliveAtLoadingAndRetriesOnNextSignedInEmission(): Unit = runTest {
+        val source = MutableStateFlow<AuthState>(AuthState.Loading)
+        val events = mutableListOf<String>()
+        val trigger = RecordingSyncTrigger(events)
+        val cleaner = RecordingUserDataCleaner(events, failuresRemaining = 1)
+        val store = RecordingLastSignedInUserStore()
+        val coordinator =
+            AuthSessionCoordinator(
+                sourceAuthState = source,
+                syncTriggers = trigger,
+                localDataCleaner = cleaner,
+                scope = backgroundScope,
+                lastSignedInUserStore = store,
+            )
+        coordinator.start()
+        runCurrent()
+        source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
+        runCurrent()
+        source.value = AuthState.SignedOut
+        runCurrent()
+        events.clear()
+
+        source.value = AuthState.SignedIn(userId = USER_B, isNewUser = false)
+        runCurrent()
+
+        assertThat(cleaner.calls).isEqualTo(1)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
+        assertThat(store.lastUserId).isEqualTo(USER_A)
+        assertThat(store.writeCalls).isEqualTo(1)
+        assertThat(trigger.enqueueCalls).isEqualTo(1)
+
+        source.value = AuthState.SignedIn(userId = USER_B, isNewUser = true)
+        runCurrent()
+
+        assertThat(cleaner.calls).isEqualTo(2)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_B, isNewUser = true))
+        assertThat(store.lastUserId).isEqualTo(USER_B)
+        assertThat(store.writeCalls).isEqualTo(2)
+        assertThat(trigger.enqueueCalls).isEqualTo(2)
+        assertThat(trigger.signedInCalls).isEqualTo(2)
+
+        source.value = AuthState.SignedOut
+        runCurrent()
+
+        assertThat(trigger.signedOutCalls).isEqualTo(2)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedOut)
+    }
+
+    @Test
     fun coldStartRestoredDifferentUserClearsPersistedPreviousUserDataBeforeSignedIn(): Unit = runTest {
         val source = MutableStateFlow<AuthState>(AuthState.Loading)
         val events = mutableListOf<String>()
@@ -319,12 +369,17 @@ class AuthSessionCoordinatorTest {
     private class RecordingUserDataCleaner(
         private val events: MutableList<String> = mutableListOf(),
         private val gate: CompletableDeferred<Unit>? = null,
+        private var failuresRemaining: Int = 0,
     ) : UserDataCleaner {
         var calls: Int = 0
 
         override suspend fun clear() {
             calls += 1
             events += "clear"
+            if (failuresRemaining > 0) {
+                failuresRemaining -= 1
+                throw IOException("simulated local data clear failure")
+            }
             gate?.await()
         }
     }
