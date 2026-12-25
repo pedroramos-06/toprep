@@ -61,3 +61,10 @@
   - **Disposition:** fixed in `29d5752` — `SyncScheduler.cancelPendingSyncAndAwait()` awaits the cancel `Operation`, `SyncTrigger.onSignedOut()` returns an awaitable `SyncCancellation`, and cleaner/coordinator await cancellation before clearing or delivering signed-out state.
   - **Regression test:** `app/src/test/java/app/toprep/data/local/LocalDataCleanerTest.kt::clearAwaitsSyncCancellationBeforeClearingLocalData`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #45 (6186dd9)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/feature/settings/SettingsViewModel.kt:62-76` — The sign-out orchestration ran in the Settings screen's `viewModelScope`, so leaving Settings while sign-out was in flight cancelled it mid-way and could lose user data while leaving the session signed in.
+  - **Disposition:** fixed in `86077b18153941616cec53339ea1e8970826c300` — application-scoped `AuthSignOutCoordinator` owns the flow; regression test clears `ViewModelStore` during suspended `clear()` and asserts clear + session clear complete.
+  - **Regression test:** `app/src/test/java/app/toprep/feature/settings/SettingsViewModelTest.kt::leavingSettingsDuringSignOutStillCompletesLocalClearAndSessionClear`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
