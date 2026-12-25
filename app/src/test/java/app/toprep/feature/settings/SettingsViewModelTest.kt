@@ -343,6 +343,85 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun deleteAccountSuccessClearsLocalDataAndSessionThroughProductionCollaborators() = runBlocking {
+        val deviceId = repository.deviceId()
+        repository.completeOnboarding(RepStyle.STRENGTH)
+        repository.setWatermark(AggregateKind.ROUTINES, Instant.parse("2026-12-01T10:00:00Z"))
+
+        val databaseProvider =
+            TopRepDatabaseProvider {
+                Room
+                    .inMemoryDatabaseBuilder(context, TopRepDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
+            }
+        val aggregateRepository =
+            AggregateRepositoryImpl(
+                databaseProvider = databaseProvider,
+                deviceIdProvider = repository::deviceId,
+                clock = Clock.fixed(Instant.parse("2026-12-25T10:00:00Z"), ZoneOffset.UTC),
+            )
+        val created = aggregateRepository.create(AggregateKind.ROUTINES, USER_ONE, """{"name":"Lower A"}""")
+        assertThat(created).isInstanceOf(app.toprep.data.local.AggregateResult.Success::class.java)
+        assertThat(databaseProvider.database().syncStateDao().allRoutines()).hasSize(1)
+
+        val events = mutableListOf<String>()
+        val trigger = RecordingSyncTrigger(events)
+        val cleaner =
+            LocalDataCleaner(
+                databaseProvider = databaseProvider,
+                settingsRepository = repository,
+                syncTriggers = trigger,
+                cacheCleaners = listOf(InMemoryCacheCleaner { events += "clearCache" }),
+            )
+        val backend = OfflineAuthSessionBackend(userId = USER_ONE, events = events)
+        val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val authRepository =
+            SupabaseAuthRepository(
+                googleTokenGateway = UnusedGoogleTokenGateway,
+                authSessionBackend = backend,
+                settingsRepository = repository,
+                identityConfig = TEST_IDENTITY_CONFIG,
+                scope = authScope,
+            )
+        withTimeout(5_000) {
+            authRepository.authState.first { state -> state is AuthState.SignedIn }
+        }
+        val deletionRepository =
+            FakeAccountDeletionRepository().apply {
+                onDelete = {
+                    events += "delete"
+                    AccountDeletionResult.Success
+                }
+            }
+        val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
+        awaitContent(viewModel)
+
+        try {
+            viewModel.deleteAccount()
+            withTimeout(5_000) {
+                authRepository.authState.first { state -> state == AuthState.SignedOut }
+            }
+
+            assertThat(deletionRepository.calls).isEqualTo(1)
+            assertThat(trigger.signedOutCalls).isEqualTo(1)
+            assertThat(backend.signOutCalls).isEqualTo(1)
+            assertThat(backend.clearSessionCalls).isEqualTo(1)
+            assertThat(events)
+                .containsExactly("delete", "cancelSync", "clearCache", "sessionSignOut", "clearSession")
+                .inOrder()
+            assertThat(databaseProvider.database().syncStateDao().allRoutines()).isEmpty()
+            assertThat(repository.deviceId()).isEqualTo(deviceId)
+            assertThat(repository.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+            assertThat(repository.onboardingCompleted()).isFalse()
+            assertThat(repository.watermarks()).isEmpty()
+        } finally {
+            authScope.cancel()
+            runCatching { databaseProvider.database().close() }
+        }
+    }
+
+    @Test
     fun deleteAccountFailureKeepsLocalDataAndSessionAndShowsError() {
         val authRepository =
             FakeAuthRepository().apply {
