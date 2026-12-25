@@ -478,3 +478,8 @@
 - **N4 [Optional] [class: duplicated-logic]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:192-202` and `OnboardingScreenTest.kt:306-316` — both test functions now run the identical `AuthUiSourceGuard.sanitizedAuthUiSource()` token/copy assertions twice. Suggested fix: extract one shared assertion helper (e.g. `AuthUiSourceGuard.assertNoHardCodedCopyOrTokens()`) so the shared guard remains single-sourced.
   - **Decision:** Do — Extract one shared AuthUiSourceGuard assertion helper used by both auth/onboarding tests; duplicated-logic class enforced by scripts/check-duplication.mjs.
   - **Structural:** scripts/check-duplication.mjs — 243fbbd
+
+## Checkpoint 32 follow-up 2 (dd21209)
+
+- **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:173-177` — `retryPendingUserSettingsReset()` calls `settingsRepository.userSettingsResetPending()` without the `IOException` guard its sibling `clearPendingUserSettingsResetSafely()` uses (`:199-209`). An `IOException` from `dataStore.data` here would escape `handleBackendStatus()` and cancel the `authSessionBackend.status` collector launched in `init` (`:61-65`) inside `CoroutineScope(SupervisorJob() + Dispatchers.Default)` with no exception handler (`AuthModule.kt:48-53`). Suggested fix: wrap the read in `try/catch IOException` (treat as "no retry this round") to match the sibling, and add a fixture whose `data` flow throws `IOException`.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
