@@ -68,3 +68,10 @@
   - **Disposition:** fixed in `86077b18153941616cec53339ea1e8970826c300` — application-scoped `AuthSignOutCoordinator` owns the flow; regression test clears `ViewModelStore` during suspended `clear()` and asserts clear + session clear complete.
   - **Regression test:** `app/src/test/java/app/toprep/feature/settings/SettingsViewModelTest.kt::leavingSettingsDuringSignOutStillCompletesLocalClearAndSessionClear`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #46 (fbe58e0)
+
+- **F1 [Required] [class: security]** `verification/evidence/identity/README.md:551,561,628-629,666-676,684-708` — Evidence inaccurately claimed the service-role key was never printed/logged and held only in memory, while the live production legacy `service_role` key had been exposed once in local CLI output and remained active as the function's `SERVICE_ROLE_KEY`; temp env-file cleanup was also unrecorded.
+  - **Disposition:** fixed in `411e17a9da322b9bf665cb7f0435119c6cac4b3a` — evidence corrected and temp files removed in `91e0275`, then exposed legacy `service_role`/`anon` keys disabled and HS256 signing key revoked (old key returns 401), `SERVICE_ROLE_KEY` rotated to the new secret key, hosted integration re-verified PASS with cleanup, all recorded redacted in evidence.
+  - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt::serviceRolePrefixKeyIsRejected`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
