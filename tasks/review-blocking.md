@@ -30,3 +30,9 @@
 - **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/OnboardingScreen.kt:68-70` — route recreation re-fired unconditional `load()` on a retained ViewModel, losing in-progress selection on configuration changes while the first entry double-loaded.
   - **Disposition:** fixed in `09c2170` — `onRouteEntered()` skips the first entry (init owns the single load) and reloads only on `LoadError`, stale `Loading`, or `Content(isCompleted = true)`, preserving active selections across recreation and refreshing after sign-out → re-sign-in.
   - **Regression test:** `app/src/test/java/app/toprep/feature/auth/OnboardingScreenTest.kt::recreatingRouteWithSameViewModelRetainsInProgressSelection`
+
+## Task 40 (7f50e1f)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/MainActivity.kt:40` — Android Lint Error `StateFlowValueCalledInComposition`: `authStateFlow.value` was read inside `setContent {}` to pass `initialValue`, failing the checkpoint's required `lintDebug` gate.
+  - **Disposition:** fixed in `a6f87a0` — use the `StateFlow` lifecycle-aware `collectAsStateWithLifecycle()` overload so the current value is supplied inside the library with no composition-time `.value` read and no suppression.
+  - **Regression test:** `app/src/test/java/app/toprep/MainActivityTest.kt::authStateChangesDriveGateTransitions`
