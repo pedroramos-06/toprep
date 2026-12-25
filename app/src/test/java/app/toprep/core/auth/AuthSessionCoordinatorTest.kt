@@ -188,7 +188,7 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(cleaner.calls).isEqualTo(1)
-        assertThat(coordinator.authState.value).isNotInstanceOf(AuthState.SignedIn::class.java)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
         assertThat(events).containsExactly("clear")
         assertThat(trigger.enqueueCalls).isEqualTo(1)
 
@@ -308,7 +308,7 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(cleaner.calls).isEqualTo(1)
-        assertThat(coordinator.authState.value).isNotInstanceOf(AuthState.SignedIn::class.java)
+        assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
         assertThat(events).containsExactly("clear")
         assertThat(store.lastUserId).isEqualTo(USER_A)
 
