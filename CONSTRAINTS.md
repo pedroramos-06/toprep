@@ -53,7 +53,7 @@ Exceptions need an owner and an expiry date within 90 days. The floor guard flag
 | Phase | Command | What runs | Budget |
 |-------|---------|-----------|--------|
 | BUILD | `npm run check:fast` | floor guard (diff-scoped), gitleaks, types, lint | under 5s |
-| VERIFY | `npm run check:task` | fast + JVM unit tests + changed-line/sync coverage | under 90s |
+| VERIFY | `npm run check:task` | fast + JVM unit tests + changed-line/sync coverage + blocking data-branch coverage (`check:coverage`) | under 90s |
 | REVIEW / CI | `npm run check:full` | task + Android Lint + Semgrep + osv-scanner | minutes |
 
 ## Wiring
