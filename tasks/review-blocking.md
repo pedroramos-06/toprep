@@ -39,3 +39,14 @@
   - **Disposition:** fixed in `a6f87a0` — use the `StateFlow` lifecycle-aware `collectAsStateWithLifecycle()` overload so the current value is supplied inside the library with no composition-time `.value` read and no suppression.
   - **Regression test:** `app/src/test/java/app/toprep/MainActivityTest.kt::authStateChangesDriveGateTransitions`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task 42 (a163b3f)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/local/AggregateEntityMapper.kt:25-46` — `observeActive` resolved the database once and kept emitting from the closed/stale instance after `reset()`.
+  - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.observeDatabase` uses a generation `flatMapLatest` switch and `AggregateRepositoryImpl.observeActive` collects through it.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::observeActiveFlowSwitchesToFreshDatabaseAfterReset`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+- **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:87-111,123-147` — transactions re-resolved the provider between DAO calls, allowing reset to split a read/write across the old and fresh databases.
+  - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.withDatabase` holds the reset mutex for the whole unit of work, mapper methods take the resolved database, and repository/store pass one instance through each transaction.
+  - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::resetDuringMutateDoesNotWriteIntoFreshDatabase`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
