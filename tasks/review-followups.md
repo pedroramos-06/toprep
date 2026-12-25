@@ -434,3 +434,7 @@
 ## Task 40 (7f50e1f)
 
 - **N1 [Optional] [class: other: api-contract]** `app/src/main/java/app/toprep/core/navigation/AuthGate.kt:32-37` — the `modifier` parameter only reaches the default `splashContent` and `signedOutContent`; a caller supplying custom `signedInContent` has `modifier` silently ignored for the signed-in branch (which is why `TopRepApp.kt:23-27` must re-pass the same modifier into `SignedInShell`). Suggested fix: either drop `modifier` from `AuthGate` (content lambdas own their modifiers) or wrap the selected branch in a shared `Box(modifier)` and remove the modifier forwarding from the default lambdas.
+
+## Task 41 (9c350c4)
+
+- **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/OnboardingScreenTest.kt:197-210` — `onboardingScreenSourceUsesStringResourcesAndDesignTokens` scraps the source text with regexes; it guards the "no hard-coded copy / tokens" rule but can false-negative on literals assembled via variables/interpolation or copy added in `RepStyleResources.kt`/other onboarding files, and tests implementation text rather than behavior. Suggested fix: keep it as a tripwire but also assert the displayed texts come from resources via Compose semantics, and broaden or drop the regex so legitimate refactors don't break it.
