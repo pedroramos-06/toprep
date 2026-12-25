@@ -80,6 +80,18 @@ sealed interface GoogleTokenResult {
         val error: GoogleTokenError,
     ) : GoogleTokenResult
 }
+
+sealed interface GoogleTokenError {
+    data object PlayServicesUnavailable : GoogleTokenError
+
+    data object Cancelled : GoogleTokenError
+
+    data object NoCredential : GoogleTokenError
+
+    data object InvalidServerClientId : GoogleTokenError
+
+    data object Unexpected : GoogleTokenError
+}
 ```
 
 The gateway generates a fresh raw nonce per attempt: Credential Manager receives its SHA-256 digest while the raw nonce travels with the ID token in `GoogleIdToken` for Supabase's Google provider exchange. `activityContext` must be Activity-backed so Credential Manager can launch its UI. Keep this snippet aligned with the frozen contract in `app/src/main/java/app/toprep/data/remote/auth/GoogleTokenGateway.kt`.
