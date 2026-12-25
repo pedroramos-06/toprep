@@ -30,4 +30,16 @@
     <string name="rep_style_strength">Strength</string>
     <string name="rep_style_hypertrophy">Hypertrophy</string>
     <string name="rep_style_endurance">Endurance</string>
+    <string name="sign_in_purpose">Sign in with Google to keep your lifts and progress in sync across devices.</string>
+    <string name="sign_in_continue_google">Continue with Google</string>
+    <string name="sign_in_privacy_policy">Privacy Policy</string>
+    <string name="sign_in_terms">Terms</string>
+    <string name="sign_in_error_cancelled">Sign-in was cancelled. Try again to continue.</string>
+    <string name="sign_in_error_play_services">Google Play services is unavailable. Update it, then try again.</string>
+    <string name="sign_in_error_no_account">No Google account found on this device. Add one, then try again.</string>
+    <string name="sign_in_error_configuration">Sign-in is not configured for this build. Check the app setup.</string>
+    <string name="sign_in_error_network">Could not reach sign-in. Check your connection and try again.</string>
+    <string name="sign_in_error_token_rejected">Google sign-in was rejected. Try again or pick another account.</string>
+    <string name="sign_in_error_unexpected">Something went wrong while signing in. Try again.</string>
+    <string name="sign_in_notice_session_expired">Your session expired. Sign in again to continue.</string>
 </resources>

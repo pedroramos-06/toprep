@@ -16,7 +16,9 @@ then use the matching feature file as the recipe. The harness is
 - Use `.agents/skills/verify-toprep/verify.sh cleanup` before a run that needs
   default settings (`pm clear` resets DataStore and Room).
 - The signed-in shell and Settings are only reachable in the debug app through
-  `verify.sh launch --signed-in` until the identity module ships sign-in.
+  `verify.sh launch --signed-in` until the identity module ships sign-in. The
+  sign-in screen exists in code but has no user entry point until #40 wires the
+  auth gate.
 - Evidence from the last foundation run is in
   [`verification/evidence/foundation/`](../../../../verification/evidence/foundation/README.md).
 
@@ -67,6 +69,8 @@ handles, required state, commands, and observable proof.
 
 - [App shell](./app-shell.md) covers splash-to-signed-out entry, the debug-only
   signed-in shell, and shell chrome.
+- [Sign-in](./sign-in.md) covers the Google-only sign-in screen render, loading,
+  error/retry states, and policy links; its user entry point lands in #40.
 - [Top-level navigation](./navigation.md) covers the four bottom-bar
   destinations, their placeholders or content, and Back returning to Routines.
 - [Settings](./settings.md) covers the default rep style selector, the fixed kg
