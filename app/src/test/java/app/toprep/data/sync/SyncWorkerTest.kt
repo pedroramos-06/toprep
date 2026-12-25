@@ -127,22 +127,22 @@ class SyncWorkerTest {
     }
 
     @Test
-    fun appStartOnlyEnqueuesWhenSignedInAndSignOutCancelsSyncWork(): Unit = runBlocking {
+    fun signedOutAppStartEnqueuesNothingAndSignOutCancelsSyncWork(): Unit = runBlocking {
         val triggers = SyncTriggers(SyncScheduler(workManager))
 
-        triggers.onAppStart(isSignedIn = false)
+        triggers.onAppStart()
         assertThat(activeUniqueWork()).isEmpty()
-
-        triggers.onAppStart(isSignedIn = true)
-        val fromSignedInAppStart = activeUniqueWork()
-        assertThat(fromSignedInAppStart).hasSize(1)
 
         triggers.onSignedIn()
         val fromSignIn = activeUniqueWork()
         assertThat(fromSignIn).hasSize(1)
-        assertThat(fromSignIn.single().id).isNotEqualTo(fromSignedInAppStart.single().id)
 
-        val cancelledId = fromSignIn.single().id
+        triggers.onSignedIn()
+        val fromSecondSignIn = activeUniqueWork()
+        assertThat(fromSecondSignIn).hasSize(1)
+        assertThat(fromSignIn.single().id).isNotEqualTo(fromSecondSignIn.single().id)
+
+        val cancelledId = fromSecondSignIn.single().id
         triggers.onSignedOut().await()
 
         assertThat(workManager.getWorkInfoById(cancelledId).get()?.state).isEqualTo(WorkInfo.State.CANCELLED)

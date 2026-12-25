@@ -206,7 +206,7 @@ class LocalDataCleanerTest {
                 settingsRepository = settingsRepository,
                 syncTriggers =
                     object : SyncTrigger {
-                        override fun onAppStart(isSignedIn: Boolean): Unit = Unit
+                        override fun onAppStart(): Unit = Unit
 
                         override fun onSignedIn(): Unit = Unit
 

@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Enqueues the unique, debounced sync job.
  *
- * Every trigger replaces the pending work, so rapid app-start/sign-in triggers coalesce into one
+ * Every trigger replaces the pending work, so rapid sign-in/retry triggers coalesce into one
  * delayed job. The job requires network connectivity and is cancelled when the user signs out.
  * The [WorkManager] is resolved lazily so app startup injection cannot initialize it before Hilt's
  * worker factory is ready.

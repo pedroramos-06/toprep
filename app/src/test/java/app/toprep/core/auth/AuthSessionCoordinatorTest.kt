@@ -32,7 +32,7 @@ class AuthSessionCoordinatorTest {
         coordinator.start()
         runCurrent()
 
-        assertThat(trigger.appStartCalls).containsExactly(false)
+        assertThat(trigger.appStartCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(0)
         assertThat(trigger.signedOutCalls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(0)
@@ -59,7 +59,7 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(coordinator.authState.value).isEqualTo(AuthState.Loading)
-        assertThat(trigger.appStartCalls).containsExactly(false)
+        assertThat(trigger.appStartCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(0)
 
         source.value = AuthState.SignedIn(userId = USER_A, isNewUser = false)
@@ -119,7 +119,7 @@ class AuthSessionCoordinatorTest {
             )
         coordinator.start()
         runCurrent()
-        assertThat(trigger.appStartCalls).isEmpty()
+        assertThat(trigger.appStartCalls).isEqualTo(0)
         assertThat(trigger.signedInCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(1)
 
@@ -156,7 +156,7 @@ class AuthSessionCoordinatorTest {
         runCurrent()
 
         assertThat(cleaner.calls).isEqualTo(0)
-        assertThat(trigger.appStartCalls).isEmpty()
+        assertThat(trigger.appStartCalls).isEqualTo(0)
         assertThat(trigger.signedInCalls).isEqualTo(1)
         assertThat(trigger.enqueueCalls).isEqualTo(1)
         assertThat(coordinator.authState.value).isEqualTo(AuthState.SignedIn(userId = USER_A, isNewUser = false))
@@ -326,17 +326,13 @@ class AuthSessionCoordinatorTest {
     private class RecordingSyncTrigger(
         private val events: MutableList<String> = mutableListOf(),
     ) : SyncTrigger {
-        val appStartCalls = mutableListOf<Boolean>()
+        var appStartCalls: Int = 0
         var signedInCalls: Int = 0
         var signedOutCalls: Int = 0
         var enqueueCalls: Int = 0
 
-        override fun onAppStart(isSignedIn: Boolean) {
-            appStartCalls += isSignedIn
-            if (isSignedIn) {
-                enqueueCalls += 1
-                events += "signedIn"
-            }
+        override fun onAppStart() {
+            appStartCalls += 1
         }
 
         override fun onSignedIn() {

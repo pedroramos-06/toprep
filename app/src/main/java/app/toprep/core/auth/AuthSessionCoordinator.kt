@@ -103,6 +103,6 @@ class AuthSessionCoordinator(
     private fun reportSignedOutAppStart() {
         if (!isFirstObservation) return
         isFirstObservation = false
-        syncTriggers.onAppStart(isSignedIn = false)
+        syncTriggers.onAppStart()
     }
 }
