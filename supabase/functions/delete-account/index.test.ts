@@ -48,6 +48,15 @@ const TOKEN_A = "token-for-user-a";
 const TOKEN_B = "token-for-user-b";
 const INVALID_TOKEN = "invalid-or-expired-token";
 
+Deno.test("user data tables and buckets match the identity deletion contract", () => {
+  assertDeepEqual([...USER_DATA_TABLES], [
+    "custom_exercises",
+    "routines",
+    "sessions",
+  ]);
+  assertDeepEqual([...USER_SCOPED_BUCKETS], ["exercise-media"]);
+});
+
 interface FakeState {
   rows: Record<string, Array<{ id: string; userId: string }>>;
   storage: Record<string, string[]>;
