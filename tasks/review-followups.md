@@ -504,10 +504,15 @@
 
 - **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:41-45` — `handleAuthState` runs in a `SupervisorJob` scope with no `CoroutineExceptionHandler`; if `localDataCleaner.clear()` throws, the collect job terminates and the exception reaches the uncaught handler (crash) or the gate stays at `Loading` forever. Suggested fix: catch clear failures and decide a safe retriable state (stay `Loading`/`SignedOut`, surface an error) rather than letting the collector die.
   - **Decision:** Do — Catch clear/restore failures in the coordinator so the collector survives and the gate reaches a safe retriable state; add a regression test. correctness class enforced by scripts/check-review-blocking.mjs.
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Applied:** aad05cd
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt:126-145,171` — `sameUserRestartKeepsLocalData` builds a fresh coordinator with no previous user so it cannot distinguish same-user restore from different-user cold start, and there is no cold-start different-user test; `differentUserAfterSignOutClearsLocalDataBeforeDeliveringSignedIn:171` asserts only `isNotInstanceOf(SignedIn)`. Suggested fix: assert `AuthState.Loading` while the cleaner is gated and add a cold-start different-user test (ties to F1).
   - **Decision:** Do — Tighten the gated assertion to `AuthState.Loading` while the cleaner blocks; cold-start different-user and same-user restart coverage already landed in `29d5752`. test-gap class enforced by `check-coverage.mjs` + `check-test-quality.mjs`.
+  - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Applied:** eb1624a
 - **N3 [Optional] [class: other: hook-semantics]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:50-53,78-85` — which hook handles a restored session is timing-dependent (first emission `Loading` → `onSignedIn()`; first emission `SignedIn` → `onAppStart(true)`); behavior is identical today but `onAppStart(true)` is racy. Suggested fix: use one deterministic restored-session path or document this.
   - **Decision:** Do — Make the restored-session hook path deterministic (single `onSignedIn` path) and update tests, removing the timing-dependent `onAppStart(true)`/`onSignedIn()` branch.
+  - **Applied:** 880fb2f
 
 ## Checkpoint 33 follow-up (880fb2f)
 
