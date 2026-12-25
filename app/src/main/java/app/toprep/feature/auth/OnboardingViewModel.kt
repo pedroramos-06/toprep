@@ -1,0 +1,105 @@
+package app.toprep.feature.auth
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.toprep.data.settings.SettingsRepository
+import app.toprep.domain.model.RepStyle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.IOException
+import javax.inject.Inject
+
+sealed interface OnboardingUiState {
+    data object Loading : OnboardingUiState
+
+    data object LoadError : OnboardingUiState
+
+    data class Content(
+        val selectedStyle: RepStyle,
+        val isSaving: Boolean = false,
+        val saveError: Boolean = false,
+    ) : OnboardingUiState
+}
+
+@HiltViewModel
+class OnboardingViewModel
+    @Inject
+    constructor(
+        private val settingsRepository: SettingsRepository,
+    ) : ViewModel() {
+        private val mutableUiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Loading)
+        val uiState: StateFlow<OnboardingUiState> = mutableUiState.asStateFlow()
+        private var loadJob: Job? = null
+
+        init {
+            load()
+        }
+
+        fun load() {
+            loadJob?.cancel()
+            mutableUiState.value = OnboardingUiState.Loading
+            loadJob =
+                viewModelScope.launch {
+                    try {
+                        val style = settingsRepository.defaultRepStyle()
+                        mutableUiState.value = OnboardingUiState.Content(selectedStyle = style)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: IOException) {
+                        mutableUiState.value = OnboardingUiState.LoadError
+                    }
+                }
+        }
+
+        fun selectStyle(style: RepStyle) {
+            val current = mutableUiState.value as? OnboardingUiState.Content ?: return
+            if (current.isSaving) return
+            mutableUiState.value =
+                current.copy(
+                    selectedStyle = style,
+                    saveError = false,
+                )
+        }
+
+        fun submit() {
+            val current = mutableUiState.value as? OnboardingUiState.Content ?: return
+            if (current.isSaving) return
+            val style = current.selectedStyle
+            mutableUiState.value = current.copy(isSaving = true, saveError = false)
+            viewModelScope.launch {
+                try {
+                    settingsRepository.completeOnboarding(style)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: IOException) {
+                    mutableUiState.value =
+                        OnboardingUiState.Content(
+                            selectedStyle = style,
+                            isSaving = false,
+                            saveError = true,
+                        )
+                }
+            }
+        }
+
+        fun retry() {
+            when (val state = mutableUiState.value) {
+                OnboardingUiState.LoadError -> {
+                    load()
+                }
+
+                is OnboardingUiState.Content -> {
+                    if (state.saveError) submit()
+                }
+
+                OnboardingUiState.Loading -> {
+                    Unit
+                }
+            }
+        }
+    }

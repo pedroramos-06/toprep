@@ -30,6 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   clears it, emits one [AuthNotice.SessionExpired], and stops auto-refresh.
  * - Explicit sign-out clears the session locally even if the remote logout fails, without a
  *   rejection notice, and stops auto-refresh.
+ * - Signing out clears user-scoped onboarding settings and rep style so the next sign-in starts
+ *   onboarding again (Option A), while keeping the device id.
  */
 class SupabaseAuthRepository(
     private val googleTokenGateway: GoogleTokenGateway,
@@ -125,6 +127,7 @@ class SupabaseAuthRepository(
                     authSessionBackend.clearSession()
                 }
                 authState.first { state -> state is AuthState.SignedOut }
+                settingsRepository.resetUserSettings()
             } finally {
                 explicitSignOutInProgress.set(false)
             }
@@ -140,10 +143,14 @@ class SupabaseAuthRepository(
             is AuthBackendStatus.NotAuthenticated -> {
                 val consumedExplicitSignOut =
                     status.isSignOut && explicitSignOutInProgress.compareAndSet(true, false)
+                val serverRejectedSignOut = status.isSignOut && !consumedExplicitSignOut
                 lastKnownUserId.value = null
+                if (serverRejectedSignOut) {
+                    settingsRepository.resetUserSettings()
+                }
                 backendStatus.value = status
                 authSessionBackend.stopAutoRefresh()
-                if (status.isSignOut && !consumedExplicitSignOut) {
+                if (serverRejectedSignOut) {
                     noticeChannel.trySend(AuthNotice.SessionExpired)
                 }
             }

@@ -101,8 +101,16 @@ class MainActivityTest {
             composeRule.runOnIdle {
                 FakeAuthState.flow.value = AuthState.SignedIn(userId = "user-1", isNewUser = true)
             }
-            waitForText(string(R.string.routines_placeholder_title))
+            waitForText(string(R.string.onboarding_title))
             composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).assertDoesNotExist()
+            composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertDoesNotExist()
+            assertNoBottomNavigation()
+
+            composeRule.runOnIdle {
+                FakeAuthState.flow.value = AuthState.SignedIn(userId = "user-1", isNewUser = false)
+            }
+            waitForText(string(R.string.routines_placeholder_title))
+            composeRule.onNodeWithText(string(R.string.onboarding_title)).assertDoesNotExist()
             assertBottomNavigationVisible()
         }
     }

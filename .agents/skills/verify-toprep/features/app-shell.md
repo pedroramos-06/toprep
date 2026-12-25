@@ -13,9 +13,10 @@ directly with the verification extra for live shell checks.
 - `shell-signed-out` shows the sign-in screen (brand mark, purpose line,
   `Continue with Google`, policy links) with no bottom navigation or data
   destinations.
+- `shell-onboarding` shows onboarding before the shell for signed-in new users
+  (`isNewUser = true`); see [onboarding](./onboarding.md).
 - `shell-signed-in` shows the signed-in shell (`Routines` placeholder, top app
-  bar, four bottom-bar labels) once signed in; new users currently route to the
-  shell until onboarding lands.
+  bar, four bottom-bar labels) for returning signed-in users.
 - `shell-chrome` keeps the app bar title aligned with the selected top-level
   destination.
 

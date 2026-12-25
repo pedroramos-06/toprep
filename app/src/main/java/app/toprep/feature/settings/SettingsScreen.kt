@@ -1,6 +1,5 @@
 package app.toprep.feature.settings
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +19,7 @@ import app.toprep.core.design.components.TopRepFormRow
 import app.toprep.core.design.components.TopRepSelector
 import app.toprep.core.ui.ErrorState
 import app.toprep.core.ui.LoadingState
+import app.toprep.core.ui.labelRes
 import app.toprep.domain.model.RepStyle
 
 @Composable
@@ -95,11 +95,4 @@ private fun SettingsContent(
             value = stringResource(R.string.settings_weight_unit_value),
         )
     }
-}
-
-@StringRes
-private fun RepStyle.labelRes(): Int = when (this) {
-    RepStyle.STRENGTH -> R.string.rep_style_strength
-    RepStyle.HYPERTROPHY -> R.string.rep_style_hypertrophy
-    RepStyle.ENDURANCE -> R.string.rep_style_endurance
 }

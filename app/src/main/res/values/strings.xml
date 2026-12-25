@@ -28,6 +28,14 @@
     <string name="rep_style_strength">Strength</string>
     <string name="rep_style_hypertrophy">Hypertrophy</string>
     <string name="rep_style_endurance">Endurance</string>
+    <string name="onboarding_title">Choose your rep style</string>
+    <string name="onboarding_supporting">TopRep suggests sets and reps for your lifts based on this. You can change it later in Settings.</string>
+    <string name="onboarding_rep_style_strength_range">3 × 3–5 reps</string>
+    <string name="onboarding_rep_style_hypertrophy_range">3 × 8–12 reps</string>
+    <string name="onboarding_rep_style_endurance_range">3 × 12–20 reps</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_load_error">Couldn\'t load your rep style choices.</string>
+    <string name="onboarding_save_error">Couldn\'t save your choice. Try again.</string>
     <string name="sign_in_purpose">Sign in with Google to keep your lifts and progress in sync across devices.</string>
     <string name="sign_in_continue_google">Continue with Google</string>
     <string name="sign_in_privacy_policy">Privacy Policy</string>

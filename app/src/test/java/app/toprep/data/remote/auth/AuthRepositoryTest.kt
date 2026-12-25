@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
+import app.toprep.domain.model.RepStyle
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -398,6 +399,54 @@ class AuthRepositoryTest {
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun explicitSignOutClearsOnboardingAndRepStyleSoNextSignInShowsOnboarding(): Unit =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = SettingsRepository(InMemoryPreferencesDataStore())
+            val deviceId = settings.deviceId()
+            settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+            settings.setOnboardingCompleted(true)
+            val backend = FakeAuthSessionBackend()
+            val repository = createRepository(backend = backend, settings = settings)
+
+            repository.signInWithGoogle(activityContext)
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = false),
+            )
+
+            repository.signOut()
+
+            assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+            assertThat(settings.onboardingCompleted()).isFalse()
+            assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
+            assertThat(settings.deviceId()).isEqualTo(deviceId)
+
+            repository.signInWithGoogle(activityContext)
+
+            assertThat(repository.authState.value).isEqualTo(
+                AuthState.SignedIn(userId = "user-1", isNewUser = true),
+            )
+        }
+
+    @Test
+    fun serverRejectedRefreshClearsOnboardingAndRepStyle(): Unit = runTest(UnconfinedTestDispatcher()) {
+        val settings = SettingsRepository(InMemoryPreferencesDataStore())
+        settings.setDefaultRepStyle(RepStyle.ENDURANCE)
+        settings.setOnboardingCompleted(true)
+        val backend = FakeAuthSessionBackend()
+        val repository = createRepository(backend = backend, settings = settings)
+        backend.emit(AuthBackendStatus.Authenticated(userId = "user-1"))
+        assertThat(repository.authState.value).isEqualTo(
+            AuthState.SignedIn(userId = "user-1", isNewUser = false),
+        )
+
+        backend.emit(AuthBackendStatus.NotAuthenticated(isSignOut = true))
+
+        assertThat(repository.authState.value).isEqualTo(AuthState.SignedOut)
+        assertThat(settings.onboardingCompleted()).isFalse()
+        assertThat(settings.defaultRepStyle()).isEqualTo(RepStyle.HYPERTROPHY)
     }
 
     @Test

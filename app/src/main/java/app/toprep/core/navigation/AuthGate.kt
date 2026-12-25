@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import app.toprep.R
 import app.toprep.core.auth.AuthState
 import app.toprep.core.design.TopRepSpacing
+import app.toprep.feature.auth.OnboardingScreenRoute
 import app.toprep.feature.auth.SignInScreenRoute
 
 internal const val AUTH_GATE_SPLASH_TEST_TAG = "authGateSplash"
@@ -25,8 +26,8 @@ internal const val AUTH_GATE_SPLASH_TEST_TAG = "authGateSplash"
  * Entry gate for the app shell.
  *
  * Renders exactly one auth branch: splash while [AuthState.Loading], sign-in while
- * [AuthState.SignedOut] (no signed-in routes are composed), and the signed-in shell while
- * [AuthState.SignedIn]. New users currently route to the shell until onboarding lands.
+ * [AuthState.SignedOut] (no signed-in routes are composed), onboarding while signed in as a new
+ * user, and the signed-in shell for returning users.
  */
 @Composable
 fun AuthGate(
@@ -35,11 +36,20 @@ fun AuthGate(
     modifier: Modifier = Modifier,
     splashContent: @Composable () -> Unit = { AuthGateSplash(modifier = modifier) },
     signedOutContent: @Composable () -> Unit = { SignInScreenRoute(modifier = modifier) },
+    onboardingContent: @Composable () -> Unit = { OnboardingScreenRoute(modifier = modifier) },
 ) {
     when (authState) {
-        AuthState.Loading -> splashContent()
-        AuthState.SignedOut -> signedOutContent()
-        is AuthState.SignedIn -> signedInContent()
+        AuthState.Loading -> {
+            splashContent()
+        }
+
+        AuthState.SignedOut -> {
+            signedOutContent()
+        }
+
+        is AuthState.SignedIn -> {
+            if (authState.isNewUser) onboardingContent() else signedInContent()
+        }
     }
 }
 

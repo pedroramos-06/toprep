@@ -61,6 +61,13 @@ class SettingsRepository(
         }
     }
 
+    suspend fun completeOnboarding(style: RepStyle) {
+        dataStore.edit { preferences ->
+            preferences[Keys.DEFAULT_REP_STYLE] = style.name
+            preferences[Keys.ONBOARDING_COMPLETED] = true
+        }
+    }
+
     suspend fun watermark(kind: AggregateKind): Instant? = watermarks()[kind]
 
     suspend fun setWatermark(

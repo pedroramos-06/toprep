@@ -85,15 +85,16 @@ sleeping a fixed interval. `dump` and `screenshot` save host artifacts and
 `run-as` plus a `strings` view.
 
 **Debug signed-in shell.** The real auth gate shows splash while `Loading`,
-`SignInScreen` while `SignedOut`, and the signed-in shell while `SignedIn`
-(`SignedIn.isNewUser` routes to the shell until onboarding lands in #41). The
-debug app still accepts the debug-only boolean intent extra
+`SignInScreen` while `SignedOut`, onboarding while `SignedIn.isNewUser` is true,
+and the signed-in shell for returning signed-in users. The debug app still
+accepts the debug-only boolean intent extra
 `app.toprep.verification.SIGNED_IN` (gated by `BuildConfig.DEBUG`; release
 ignores it) to render the shell without a Google account. `verify.sh launch
 --signed-in` passes it, and the real Hilt graph, Compose UI, and DataStore still
 run — only the app-level auth state is overridden to `SignedIn`. This is not an
 auth path; #49 removes the extra and this flag. See the feature recipes for
 exact commands: [app shell](features/app-shell.md),
+[onboarding](features/onboarding.md),
 [navigation](features/navigation.md), [settings](features/settings.md).
 
 ## Evidence

@@ -76,21 +76,37 @@ class AuthGateTest {
     }
 
     @Test
-    fun signedInReturningUserShowsShell() {
+    fun signedInReturningUserSkipsOnboardingAndShowsShell() {
         showTopRepApp(authState = AuthState.SignedIn(userId = "user-1", isNewUser = false))
 
         composeRule.onNodeWithText(FAKE_SHELL).assertIsDisplayed()
+        composeRule.onNodeWithText(FAKE_ONBOARDING).assertDoesNotExist()
         composeRule.onNodeWithText(FAKE_SIGN_IN).assertDoesNotExist()
         assertBottomNavigationVisible()
     }
 
     @Test
-    fun signedInNewUserRoutesToShellUntilOnboardingLands() {
+    fun signedInNewUserShowsOnboardingInsteadOfShell() {
         showTopRepApp(authState = AuthState.SignedIn(userId = "user-1", isNewUser = true))
 
-        composeRule.onNodeWithText(FAKE_SHELL).assertIsDisplayed()
+        composeRule.onNodeWithText(FAKE_ONBOARDING).assertIsDisplayed()
+        composeRule.onNodeWithText(FAKE_SHELL).assertDoesNotExist()
         composeRule.onNodeWithText(FAKE_SIGN_IN).assertDoesNotExist()
-        assertBottomNavigationVisible()
+        assertNoBottomNavigation()
+    }
+
+    @Test
+    fun backFromOnboardingExitsInsteadOfReachingShell() {
+        showTopRepApp(authState = AuthState.SignedIn(userId = "user-1", isNewUser = true))
+
+        composeRule.onNodeWithText(FAKE_ONBOARDING).assertIsDisplayed()
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+
+        assertThat(composeRule.activity.isFinishing).isTrue()
+        composeRule.onNodeWithText(FAKE_SHELL).assertDoesNotExist()
     }
 
     @Test
@@ -135,6 +151,7 @@ class AuthGateTest {
                 TopRepApp(
                     authState = authState,
                     signInContent = { MarkerText(FAKE_SIGN_IN) },
+                    onboardingContent = { MarkerText(FAKE_ONBOARDING) },
                     settingsContent = { MarkerText(FAKE_SETTINGS) },
                     destinationContent = { MarkerText(FAKE_SHELL) },
                 )
@@ -169,6 +186,7 @@ class AuthGateTest {
 
     private companion object {
         const val FAKE_SIGN_IN = "FAKE_SIGN_IN"
+        const val FAKE_ONBOARDING = "FAKE_ONBOARDING"
         const val FAKE_SHELL = "FAKE_SHELL"
         const val FAKE_SETTINGS = "FAKE_SETTINGS"
     }
