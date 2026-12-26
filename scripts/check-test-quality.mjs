@@ -171,14 +171,151 @@ for (const file of files.sort()) {
   }
 }
 
+// Failure-path tests that assert an output contains a UI string are vacuous when the script's
+// timeout diagnostic echoes the wanted text: assert the diagnostic or a dump-derived signal instead.
+const diagnosticLiteralRe =
+  /(?:timed out|waiting for text:|waiting for any of:|could not |\bfailed\b|is missing or empty|\bempty\b|\bunexpected\b|usage:|token-like data found|\bunknown\b|\bnot found\b)/i;
+for (const file of files.sort()) {
+  const relPath = relative(root, file).replaceAll('\\', '/');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const testBlocks = [];
+  let current = null;
+  for (let index = 0; index < lines.length; index++) {
+    if (/^\s*@Test\b/.test(lines[index])) {
+      if (current) testBlocks.push(current);
+      current = { startLine: index + 1, lines: [lines[index]] };
+    } else if (current) {
+      current.lines.push(lines[index]);
+    }
+  }
+  if (current) testBlocks.push(current);
+
+  for (const block of testBlocks) {
+    const body = block.lines.join('\n');
+    if (!/\.isNotEqualTo\(\s*0\s*\)/.test(body)) continue;
+    for (let offset = 0; offset < block.lines.length; offset++) {
+      const line = block.lines[offset];
+      const assertionRe = /assertThat\(\s*([^)]*\.output)\s*\)\s*\.contains\(\s*"([^"]+)"\s*\)/g;
+      let match;
+      while ((match = assertionRe.exec(line))) {
+        const literal = match[2];
+        if (!diagnosticLiteralRe.test(literal)) {
+          failures.push(
+            `${relPath}:${block.startLine + offset}: failure test asserts output contains "${literal}", which timeout diagnostics echo regardless of UI state`,
+          );
+        }
+      }
+    }
+  }
+}
+
+// SQL verification scripts: flag static PASS rows for post-transaction cleanup and NULL-unsafe
+// select-into comparisons that silently pass when no row is returned.
+const walkSql = (dir, out) => {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir)) {
+    const p = join(dir, entry);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) walkSql(p, out);
+    else if (/\.sql$/.test(entry)) out.push(p);
+  }
+};
+const sqlFiles = [];
+walkSql(join(root, 'docs', 'verification', 'sql'), sqlFiles);
+for (const file of sqlFiles.sort()) {
+  const relPath = relative(root, file).replaceAll('\\', '/');
+  const text = readFileSync(file, 'utf8').replace(/--[^\n]*/g, '');
+  const lines = text.split('\n');
+
+  for (let index = 0; index < lines.length; index++) {
+    if (!/\bselect\b[^;]*'PASS'/i.test(lines[index])) continue;
+    let rollbackAfter = false;
+    for (let j = index + 1; j < lines.length; j++) {
+      if (/\brollback\s*;/i.test(lines[j])) {
+        rollbackAfter = true;
+        break;
+      }
+    }
+    if (!rollbackAfter) continue;
+    let queryBlock = '';
+    for (let j = index; j < lines.length; j++) {
+      queryBlock += `${lines[j]}\n`;
+      if (/^\s*\)\s*as\b/i.test(lines[j]) || (j > index && /;\s*$/.test(lines[j]))) break;
+    }
+    const stringLiterals = [...queryBlock.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1]);
+    const claimed = stringLiterals.find((literal) =>
+      /\b(transaction|rollback|rolled\s+back|cleanup)\b/i.test(literal),
+    );
+    if (claimed) {
+      failures.push(
+        `${relPath}:${index + 1}: static PASS result row claims post-transaction outcome "${claimed}" before rollback`,
+      );
+    }
+  }
+
+  const chunks = [];
+  let chunkStart = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === ';') {
+      chunks.push({ text: text.slice(chunkStart, index), offset: chunkStart });
+      chunkStart = index + 1;
+    }
+  }
+  if (chunkStart < text.length) chunks.push({ text: text.slice(chunkStart), offset: chunkStart });
+
+  const pending = new Map();
+  let lastSelectedVar = null;
+  for (const chunk of chunks) {
+    const selectMatch = /\bselect\b([\s\S]*?)\binto\s+([A-Za-z_][A-Za-z0-9_]*)/i.exec(chunk.text);
+    if (
+      selectMatch &&
+      !/\b(?:count|sum|avg|min|max|array_agg|json_agg|string_agg|coalesce)\s*\(/i.test(selectMatch[1])
+    ) {
+      const varName = selectMatch[2];
+      const line = text.slice(0, chunk.offset + selectMatch.index).split('\n').length;
+      pending.set(varName, { line, guarded: false });
+      lastSelectedVar = varName;
+    }
+    const ifRe = /\bif\b([\s\S]*?)\bthen\b/gi;
+    let ifMatch;
+    while ((ifMatch = ifRe.exec(chunk.text))) {
+      const condition = ifMatch[1];
+      if (/^\s*not\s+found\s*$/i.test(condition)) {
+        if (lastSelectedVar && pending.has(lastSelectedVar)) {
+          pending.get(lastSelectedVar).guarded = true;
+        }
+        continue;
+      }
+      for (const [varName, state] of pending) {
+        if (state.guarded) continue;
+        if (!new RegExp(`\\b${varName}\\b`).test(condition)) continue;
+        if (/\bnot\s+found\b/i.test(condition) || /\bis\s+(?:not\s+)?distinct\s+from\b/i.test(condition)) {
+          continue;
+        }
+        if (/(?:<>|!=|<=|>=|(?<![<>!])=(?!=)|(?<![<>])<(?![>=])|(?<![<>])>(?!=))/.test(condition)) {
+          failures.push(
+            `${relPath}:${state.line}: select-into result compared without not-found guard or is-distinct-from (NULL comparison passes silently)`,
+          );
+          state.guarded = true;
+        }
+      }
+    }
+  }
+}
+
 if (failures.length > 0) {
-  console.error(`check-test-quality: FAILED — ${failures.length} tautological assertion(s)`);
+  console.error(`check-test-quality: FAILED — ${failures.length} test-quality issue(s)`);
   console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
-  console.error('Why: tautological assertions always pass and give false confidence instead of proving behavior.');
-  console.error('Fix: assert observable behavior — real return values, state changes, or outputs — with an actual that is not the same reference as the expected value.');
+  console.error('Why: tautological or NULL-unsafe assertions always pass and give false confidence instead of proving behavior.');
+  console.error('Fix: assert observable behavior — real return values, state changes, or outputs — guard select-into with not-found/is-distinct-from, and remove unasserted PASS rows.');
   console.error('Do not: delete or skip the test, swap in another tautology, or weaken the assertion just to make the check green.');
   console.error('Report to orchestrator instead when: the behavior cannot be observed without changing production API outside the task scope, or the expected behavior needs spec clarification.');
   process.exit(1);
 }
-console.log(`check-test-quality: scanned ${files.length} test files; no tautological assertions`);
+console.log(`check-test-quality: scanned ${files.length} test files and ${sqlFiles.length} SQL verification scripts; no vacuous checks`);
