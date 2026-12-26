@@ -116,3 +116,10 @@
   - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::assertNoTokenLogsFailsClosedOnLogcatCaptureFailure`
   - **Structural:** node scripts/check-review-blocking.mjs
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+
+## Checkpoint 35 follow-up 2 (3b3714b)
+
+- **F1 [Required] [class: security]** `scripts/check-review-blocking.mjs:185-188` — the session-prefs guard could be bypassed by `||` matching the stdin-pipe regex and by a line-continued redirect evading single-line redirect detection, accepting raw-token temp-file writes.
+  - **Disposition:** fixed in `437a180cd97ab5f314675542a02c202a0bd2b8dd` — normalizes line continuations before redirect detection, matches only a single pipe (`(?<!\|)\|(?!\|)`), and treats prefs as stdin-piped only when no redirect capture exists; negative fixtures added for both bypasses.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/CheckReviewBlockingFixtureTest.kt::checkReviewBlockingFixtureValidatesHarnessInvariants`
+  - **Structural:** node scripts/check-review-blocking.mjs — 437a180
