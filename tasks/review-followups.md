@@ -697,3 +697,9 @@
 - **N5 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:126-155` — the logcat scope check is skipped entirely if `capture_logcat_token_check` starts using `--pid`/`pidof`, so the docs saying "all processes" could drift in the reverse direction unnoticed. Suggested fix: assert the filtered case requires app-scoped docs.
   - **Decision:** Do — Recurring correctness (scan); assert filtered logcat scope requires app-scoped docs; enforcement `scripts/check-review-blocking.mjs`.
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+
+## Checkpoint 35 follow-up 2 (3b3714b)
+
+- **N1 [Optional] [class: test-gap]** `scripts/check-review-blocking-fixture.mjs:246-258` — no fixture pins the required `/dev/null` exemption (e.g. a passing `capture_session_state` body containing `shared_prefs ... >/dev/null 2>&1` with no trap/pipe); a regression in `/dev/null` normalization would be masked by `pipesPrefsToStdin`. Suggested fix: add a passing fixture with only `>/dev/null 2>&1` and a failing fixture with a real redirect plus `2>&1`.
+- **N2 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:501-502` — `fixtureFields` is derived only from keys present in the fixture; if the fixture JSON drops `refresh_token`, refresh redaction is no longer required even though production prints both fields. Suggested fix: always seed the required set with both `access_token` and `refresh_token` (or flag a fixture that omits either), keeping key-derived tokens for `doesNotContain`.
+- **N3 [Nit] [class: other: regex-breadth]** `scripts/check-review-blocking.mjs:158` — `documentsAppScope` accepts only `app`/`app.toprep` immediately before `log*`, so accurate wording like "application logcat" or "TopRep logs" would be reported as missing app scope in the filtered branch. Suggested fix: narrow/expand accepted app-scoped wording; optional.
