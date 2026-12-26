@@ -365,23 +365,23 @@ copy_datastore() {
 }
 
 # Writes token-free Supabase session metadata from the app's shared preferences.
-# The raw session JSON is never printed or copied to host evidence.
+# The raw session XML is streamed directly into Python; it is never written to a
+# host file, printed, or copied to host evidence.
 capture_session_state() {
     local out="$1"
     mkdir -p "$(dirname "$out")"
-    local raw
-    raw="$(temp_file)"
-    if adbs shell run-as "$PACKAGE" test -f shared_prefs/app.toprep_preferences.xml >/dev/null 2>&1 &&
-        adbs exec-out run-as "$PACKAGE" cat shared_prefs/app.toprep_preferences.xml > "$raw" 2>/dev/null &&
-        [[ -s "$raw" ]]; then
-        python3 - "$raw" > "$out" <<'PY'
+    local script
+    script="$(cat <<'PY'
 import json
 import sys
 import xml.etree.ElementTree as ET
 
-path = sys.argv[1]
+raw = sys.stdin.read()
+if not raw.strip():
+    print("supabase session present: false")
+    sys.exit(0)
 try:
-    root = ET.parse(path).getroot()
+    root = ET.fromstring(raw)
 except Exception:
     print("session preferences parse: failed")
     print("supabase session present: false")
@@ -415,10 +415,14 @@ for value in sessions:
         print(f"{field}: {'present (redacted)' if isinstance(token, str) and token else 'absent'}")
     print(f"expires_at: {'present' if data.get('expires_at') is not None else 'absent'}")
 PY
+)"
+    if adbs shell run-as "$PACKAGE" test -f shared_prefs/app.toprep_preferences.xml >/dev/null 2>&1 &&
+        adbs exec-out run-as "$PACKAGE" cat shared_prefs/app.toprep_preferences.xml 2>/dev/null |
+            python3 -c "$script" > "$out"; then
+        :
     else
         printf 'supabase session present: false\n' > "$out"
     fi
-    rm -f "$raw"
     note "session state saved: ${out#"$ROOT"/}"
     cat "$out"
 }
