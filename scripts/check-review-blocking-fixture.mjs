@@ -159,6 +159,25 @@ runFixture(
   false,
   { [verifyPath]: verifyScript({ usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.' }) },
 );
+const filteredLogcatBody = `    pid="$(adbs shell pidof app.toprep)"
+    adbs logcat -d --pid "$pid" > "$raw"`;
+runFixture(
+  'harness filtered logcat check with app-scoped docs passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check documented as all processes fails',
+  validEntry,
+  false,
+  { [verifyPath]: verifyScript({ logcatBody: filteredLogcatBody }) },
+);
 runFixture(
   'harness raw session prefs temp file without trap fails',
   validEntry,

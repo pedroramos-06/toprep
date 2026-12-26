@@ -122,25 +122,27 @@ const functionBody = (source, header) => {
 };
 if (existsSync(verifyPath)) {
   const verify = readFileSync(verifyPath, 'utf8');
+  const docs = [
+    verifyPath,
+    join(top, '.agents', 'skills', 'verify-toprep', 'SKILL.md'),
+    join(top, '.agents', 'skills', 'verify-toprep', 'features', 'README.md'),
+  ];
+  const featuresDir = join(top, '.agents', 'skills', 'verify-toprep', 'features');
+  if (existsSync(featuresDir)) {
+    for (const entry of readdirSync(featuresDir)) {
+      if (entry.endsWith('.md')) docs.push(join(featuresDir, entry));
+    }
+  }
   const logcatBody = functionBody(verify, 'capture_logcat_token_check() {');
   if (logcatBody && /\blogcat\s+-d\b/.test(logcatBody)) {
     const filtered = /--pid|pidof/.test(logcatBody);
+    const usageIndex = verify.indexOf('assert-no-token-logs [file]');
+    const usageText = usageIndex === -1 ? '' : verify.slice(usageIndex, usageIndex + 260);
     if (!filtered) {
       if (!/assert-no-token-logs \[file\][\s\S]{0,220}device logcat buffer[\s\S]{0,140}all processes/.test(verify)) {
         failures.push(
           '.agents/skills/verify-toprep/verify.sh: assert-no-token-logs scans the full device logcat buffer without --pid filtering; usage must document "device logcat buffer (all processes ...)"',
         );
-      }
-      const docs = [
-        verifyPath,
-        join(top, '.agents', 'skills', 'verify-toprep', 'SKILL.md'),
-        join(top, '.agents', 'skills', 'verify-toprep', 'features', 'README.md'),
-      ];
-      const featuresDir = join(top, '.agents', 'skills', 'verify-toprep', 'features');
-      if (existsSync(featuresDir)) {
-        for (const entry of readdirSync(featuresDir)) {
-          if (entry.endsWith('.md')) docs.push(join(featuresDir, entry));
-        }
       }
       for (const doc of docs) {
         if (!existsSync(doc)) continue;
@@ -148,6 +150,27 @@ if (existsSync(verifyPath)) {
         if (/app\s+logcat|app\s+logs/i.test(content)) {
           failures.push(
             `${doc.slice(top.length + 1)}: claims the logcat token check scans app-only logs while verify.sh scans the full device buffer`,
+          );
+        }
+      }
+    } else {
+      const documentsAppScope =
+        /\bapp(?:\.toprep)?\b[^\n]{0,40}\blog(?:cat|s)?\b|\bapp[- ]scoped\b/i.test(usageText);
+      const claimsFullBuffer =
+        /all\s+processes|full\s+device\s+(?:logcat\s+)?buffer|device\s+logcat\s+buffer/i.test(
+          usageText,
+        );
+      if (!documentsAppScope || claimsFullBuffer) {
+        failures.push(
+          '.agents/skills/verify-toprep/verify.sh: capture_logcat_token_check filters logcat to the app with --pid/pidof; usage must document app-scoped logs instead of the full device buffer',
+        );
+      }
+      for (const doc of docs) {
+        if (!existsSync(doc)) continue;
+        const content = readFileSync(doc, 'utf8');
+        if (/device\s+logcat\s+buffer|all\s+processes/i.test(content)) {
+          failures.push(
+            `${doc.slice(top.length + 1)}: claims the logcat token check scans the full device buffer while verify.sh filters logcat to the app`,
           );
         }
       }
