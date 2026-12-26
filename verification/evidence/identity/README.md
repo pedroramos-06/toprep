@@ -193,20 +193,6 @@ rep-style persistence`) on branch `feat/identity-auth-gate-onboarding`.
 | Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
 | APK SHA-256 | `c646bb341942a55cbe73128ba86919e2e337aba656f73495951dd29a97fba02a` |
 
-### Review fix round 1
-
-- Added `verify.sh launch --restored` for stored-session relaunch and pointed
-  the session/onboarding/settings/app-shell recipes at it; plain `launch`
-  remains the signed-out entry check and the docs state that distinction.
-- Journey defaults now use per-run timestamped subdirectories and manual proof
-  paths in the feature files avoid the tracked historical
-  `sign-in-01-launch.*` artifacts.
-- Extracted `sign_in_to_shell` and `force_stop_and_confirm_dead` shared helpers
-  for both journeys.
-- Made `assert-no-token-logs` fail closed on logcat capture failure, missing or
-  empty capture, or unreadable capture file; a fake-ADB failure and empty
-  capture now exit non-zero instead of reporting `token matches: 0`.
-
 ### Commands and results
 
 ```bash
@@ -407,20 +393,6 @@ The device was dozing on the secure keyguard for the first attempt
 (`launch --signed-in` timed out while the notification shade/keyguard held
 focus). After waking and dismissing the keyguard, the run below completed
 cleanly.
-
-### Review fix round 1
-
-- Added `verify.sh launch --restored` for stored-session relaunch and pointed
-  the session/onboarding/settings/app-shell recipes at it; plain `launch`
-  remains the signed-out entry check and the docs state that distinction.
-- Journey defaults now use per-run timestamped subdirectories and manual proof
-  paths in the feature files avoid the tracked historical
-  `sign-in-01-launch.*` artifacts.
-- Extracted `sign_in_to_shell` and `force_stop_and_confirm_dead` shared helpers
-  for both journeys.
-- Made `assert-no-token-logs` fail closed on logcat capture failure, missing or
-  empty capture, or unreadable capture file; a fake-ADB failure and empty
-  capture now exit non-zero instead of reporting `token matches: 0`.
 
 ### Commands and results
 
@@ -838,20 +810,6 @@ Settings delete UI`) on branch `feat/identity-sign-out-account-deletion`.
 | Version | `0.1.0` (`versionCode` 1) |
 | Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
 | APK SHA-256 | `75abde33903bd05271f8c3dcae3006c073df9bd295aaac5fe2fbdc67be2bac81` |
-
-### Review fix round 1
-
-- Added `verify.sh launch --restored` for stored-session relaunch and pointed
-  the session/onboarding/settings/app-shell recipes at it; plain `launch`
-  remains the signed-out entry check and the docs state that distinction.
-- Journey defaults now use per-run timestamped subdirectories and manual proof
-  paths in the feature files avoid the tracked historical
-  `sign-in-01-launch.*` artifacts.
-- Extracted `sign_in_to_shell` and `force_stop_and_confirm_dead` shared helpers
-  for both journeys.
-- Made `assert-no-token-logs` fail closed on logcat capture failure, missing or
-  empty capture, or unreadable capture file; a fake-ADB failure and empty
-  capture now exit non-zero instead of reporting `token matches: 0`.
 
 ### Commands and results
 
