@@ -138,6 +138,7 @@ class SettingsViewModelTest {
         awaitContent(viewModel)
 
         viewModel.signOut()
+        awaitAuthState(authRepository, AuthState.SignedOut)
 
         assertThat(cleaner.calls).isEqualTo(1)
         assertThat(authRepository.signOutCalls).isEqualTo(1)
@@ -162,11 +163,13 @@ class SettingsViewModelTest {
         awaitContent(viewModel)
 
         viewModel.signOut()
-        assertThat((viewModel.uiState.value as SettingsUiState.Content).isSigningOut).isTrue()
+        val inProgressState = awaitContentState(viewModel) { it.isSigningOut }
+        assertThat(inProgressState.isSigningOut).isTrue()
         viewModel.signOut()
         assertThat(cleaner.calls).isEqualTo(1)
 
         release.complete(Unit)
+        awaitContentState(viewModel) { !it.isSigningOut && !it.signOutError }
         assertThat(authRepository.signOutCalls).isEqualTo(1)
     }
 
@@ -231,7 +234,7 @@ class SettingsViewModelTest {
 
         viewModel.signOut()
 
-        val state = viewModel.uiState.value as SettingsUiState.Content
+        val state = awaitContentState(viewModel) { !it.isSigningOut && it.signOutError }
         assertThat(cleaner.calls).isEqualTo(1)
         assertThat(authRepository.signOutCalls).isEqualTo(0)
         assertThat(state.isSigningOut).isFalse()
@@ -334,6 +337,7 @@ class SettingsViewModelTest {
         awaitContent(viewModel)
 
         viewModel.deleteAccount()
+        awaitAuthState(authRepository, AuthState.SignedOut)
 
         assertThat(deletionRepository.calls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(1)
@@ -434,7 +438,7 @@ class SettingsViewModelTest {
 
         viewModel.deleteAccount()
 
-        val state = viewModel.uiState.value as SettingsUiState.Content
+        val state = awaitContentState(viewModel) { !it.isDeletingAccount && it.deleteAccountError }
         assertThat(deletionRepository.calls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(0)
         assertThat(authRepository.signOutCalls).isEqualTo(0)
@@ -458,12 +462,12 @@ class SettingsViewModelTest {
                 accountDeletionRepository = deletionRepository,
                 connectivityMonitor = ConnectivityMonitor { flowOf(false) },
             )
-        val content = awaitContent(viewModel)
+        val content = awaitContentState(viewModel) { it.isOffline }
         assertThat(content.isOffline).isTrue()
 
         viewModel.deleteAccount()
 
-        val state = viewModel.uiState.value as SettingsUiState.Content
+        val state = awaitContentState(viewModel) { !it.isDeletingAccount && it.deleteAccountError }
         assertThat(deletionRepository.calls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(0)
         assertThat(authRepository.signOutCalls).isEqualTo(0)
@@ -485,7 +489,7 @@ class SettingsViewModelTest {
 
         viewModel.deleteAccount()
 
-        val state = viewModel.uiState.value as SettingsUiState.Content
+        val state = awaitContentState(viewModel) { !it.isDeletingAccount && it.deleteAccountError }
         assertThat(state.deleteAccountError).isTrue()
         assertThat(cleaner.calls).isEqualTo(0)
         assertThat(authRepository.signOutCalls).isEqualTo(0)
@@ -502,12 +506,13 @@ class SettingsViewModelTest {
         val viewModel = createViewModel(authRepository, cleaner, deletionRepository)
         awaitContent(viewModel)
         viewModel.deleteAccount()
-        assertThat((viewModel.uiState.value as SettingsUiState.Content).deleteAccountError).isTrue()
+        val failedState = awaitContentState(viewModel) { !it.isDeletingAccount && it.deleteAccountError }
+        assertThat(failedState.deleteAccountError).isTrue()
 
         deletionRepository.succeed()
         viewModel.deleteAccount()
 
-        val state = viewModel.uiState.value as SettingsUiState.Content
+        val state = awaitContentState(viewModel) { !it.isDeletingAccount && !it.deleteAccountError }
         assertThat(state.deleteAccountError).isFalse()
         assertThat(state.isDeletingAccount).isFalse()
         assertThat(deletionRepository.calls).isEqualTo(2)
@@ -536,12 +541,14 @@ class SettingsViewModelTest {
         awaitContent(viewModel)
 
         viewModel.deleteAccount()
-        assertThat((viewModel.uiState.value as SettingsUiState.Content).isDeletingAccount).isTrue()
+        val inProgressState = awaitContentState(viewModel) { it.isDeletingAccount }
+        assertThat(inProgressState.isDeletingAccount).isTrue()
         viewModel.deleteAccount()
         assertThat(deletionRepository.calls).isEqualTo(1)
         assertThat(cleaner.calls).isEqualTo(0)
 
         release.complete(Unit)
+        awaitContentState(viewModel) { !it.isDeletingAccount && !it.deleteAccountError }
         assertThat(cleaner.calls).isEqualTo(1)
         assertThat(authRepository.signOutCalls).isEqualTo(1)
     }
@@ -615,14 +622,33 @@ class SettingsViewModelTest {
                     },
             )
 
-        val content = awaitContent(viewModel)
+        val content = awaitContentState(viewModel) { it.isOffline }
 
         assertThat(content.isOffline).isTrue()
     }
 
-    private fun awaitContent(viewModel: SettingsViewModel): SettingsUiState.Content = runBlocking {
+    private fun awaitContent(viewModel: SettingsViewModel): SettingsUiState.Content =
+        awaitContentState(viewModel) { true }
+
+    private fun awaitContentState(
+        viewModel: SettingsViewModel,
+        predicate: (SettingsUiState.Content) -> Boolean,
+    ): SettingsUiState.Content = runBlocking {
         withTimeout(5_000) {
-            viewModel.uiState.first { state -> state is SettingsUiState.Content } as SettingsUiState.Content
+            viewModel.uiState.first { state ->
+                state is SettingsUiState.Content && predicate(state)
+            } as SettingsUiState.Content
+        }
+    }
+
+    private fun awaitAuthState(
+        authRepository: AuthRepository,
+        expected: AuthState,
+    ) {
+        runBlocking {
+            withTimeout(5_000) {
+                authRepository.authState.first { state -> state == expected }
+            }
         }
     }
 
