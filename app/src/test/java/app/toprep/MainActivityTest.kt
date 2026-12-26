@@ -1,6 +1,7 @@
 package app.toprep
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -132,12 +133,18 @@ class MainActivityTest {
     }
 
     @Test
-    fun signedInShowsRoutinesAndSettingsEntry() {
-        FakeAuthState.reset(AuthState.SignedIn(userId = "user-1", isNewUser = false))
+    fun signedInVerificationExtraDoesNotBypassAuthGate() {
+        FakeAuthState.reset(AuthState.SignedOut)
+        val intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra("app.toprep.verification.SIGNED_IN", true)
 
-        ActivityScenario.launch(MainActivity::class.java).use {
-            composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertIsDisplayed()
-            composeRule.onNodeWithText(string(R.string.nav_settings)).assertIsDisplayed()
+        ActivityScenario.launch<MainActivity>(intent).use {
+            waitForText(string(R.string.sign_in_purpose))
+            composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).assertIsDisplayed()
+            composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertDoesNotExist()
+            composeRule.onNodeWithText(string(R.string.settings_sign_out)).assertDoesNotExist()
+            assertNoBottomNavigation()
         }
     }
 
