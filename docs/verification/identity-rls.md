@@ -128,9 +128,9 @@ password grant sign-in: ok (target + control)
 seeded rows: target=1 per table, control=1 per table
 uploaded storage objects: target=2 (1 nested + 1 root), control=1
 precheck: target rows=3 (custom_exercises=1/routines=1/sessions=1) storage=2 auth=200; control rows=3 (custom_exercises=1/routines=1/sessions=1) storage=1 auth=200
-missing JWT: status=401 code=unauthorized
+missing JWT: status=401 code=unauthorized body={"error":"unauthorized"} (function's own 401 handler; not an Edge gateway code)
 missing JWT zero-deletion check: target intact, control intact
-invalid JWT: status=401 code=UNAUTHORIZED_INVALID_JWT_FORMAT
+invalid JWT: status=401 code=UNAUTHORIZED_INVALID_JWT_FORMAT (Edge gateway rejection)
 invalid JWT zero-deletion check: target intact, control intact
 valid target JWT: status=200 body={"status":"deleted"}
 postcheck: target rows=0 (custom_exercises=0/routines=0/sessions=0) storage=0 auth=404 (present before); control rows=3 (custom_exercises=1/routines=1/sessions=1) storage=1 auth=200
@@ -146,13 +146,16 @@ cleanup complete: yes
 - **Caller-only scoping:** the control user was untouched (`3` rows, `1` per
   table; `1` storage object; auth `200`).
 - **Missing/invalid JWT rejection:** missing `Authorization` returned `401`
-  and an invalid JWT returned `401` (`UNAUTHORIZED_INVALID_JWT_FORMAT`); both
-  left target and control rows, storage, and auth users intact. Because the
-  deployed function has `verify_jwt = true`, the hosted gateway rejects these
-  requests before invoking the function; the function's own 401 path
-  (missing header, malformed header, invalid/expired token) and its
-  `500 {"error":"deletion_failed"}` failure paths are covered by the Deno
-  tests below.
+  with the function handler's own body `{"error":"unauthorized"}`
+  (`supabase/functions/delete-account/index.ts`), so that header-less request
+  reached the function and was rejected by its own 401 path; an invalid JWT
+  returned `401` (`UNAUTHORIZED_INVALID_JWT_FORMAT`, the Edge gateway code)
+  before function invocation. Both left target and control rows, storage, and
+  auth users intact. The function's own 401 path (missing header, malformed
+  header, invalid/expired token) and its `500 {"error":"deletion_failed"}`
+  failure paths are covered by the Deno tests below. Live rejection is
+  therefore load-bearing on the Edge gateway (`verify_jwt = true`) for an
+  invalid JWT and on the function handler for a missing header.
 - **Failure semantics:** deletion runs rows (`custom_exercises`, `routines`,
   `sessions`) then user-scoped storage then auth user, stopping at the first
   failure and returning generic `500 {"error":"deletion_failed"}` without
@@ -244,10 +247,14 @@ gitignored `.env` and the ephemeral helper were not added to the repo.
   deployed hosted function (`devleqglmwmucuyoomfj`, `ACTIVE`,
   `verify_jwt = true`) was exercised instead, and the handler plus failure
   paths are covered by the Deno unit tests with injected clients.
-- **Gateway vs function rejection coverage:** hosted missing/invalid JWT
-  requests were rejected by the Supabase Edge gateway (`verify_jwt = true`)
-  before function execution; the function's own 401 handling was verified by
-  the Deno unit tests rather than by bypassing the hosted gateway.
+- **Gateway vs function rejection coverage:** the hosted invalid-JWT request
+  was rejected by the Supabase Edge gateway (`verify_jwt = true`,
+  `UNAUTHORIZED_INVALID_JWT_FORMAT`) before function execution, while the
+  hosted missing-header request reached the function and received its own
+  `401 {"error":"unauthorized"}` body (not a gateway
+  `UNAUTHORIZED_NO_AUTH_HEADER` response). The function's own 401 handling
+  (missing header, malformed header, invalid/expired token) was also verified
+  by the Deno unit tests rather than by bypassing the hosted gateway.
 - **Storage read model:** `exercise-media` is public-read by design for
   exercise media (foundation spec/verification); it has no client write
   policies, and hosted deletion verifies removal of user-scoped
