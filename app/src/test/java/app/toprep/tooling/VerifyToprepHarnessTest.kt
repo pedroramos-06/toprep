@@ -36,7 +36,8 @@ class VerifyToprepHarnessTest {
             .that(result.exitCode)
             .isNotEqualTo(0)
         assertThat(result.output).contains("timed out after")
-        assertThat(result.output).contains("Routines are coming soon")
+        assertThat(result.output).contains("waiting for text: Routines are coming soon")
+        assertThat(File(stateDir, "ui-state").readText()).isEqualTo("sign-in")
         assertThat(result.output).doesNotContain("ready: signed-in shell restored")
     }
 
@@ -59,7 +60,9 @@ class VerifyToprepHarnessTest {
         assertWithMessage("plain launch on shell output:\n${result.output}")
             .that(result.exitCode)
             .isNotEqualTo(0)
-        assertThat(result.output).contains("Continue with Google")
+        assertThat(result.output).contains("timed out after")
+        assertThat(result.output).contains("waiting for text: Continue with Google")
+        assertThat(File(stateDir, "ui-state").readText()).isEqualTo("shell")
         assertThat(result.output).doesNotContain("ready: signed-out entry")
     }
 
