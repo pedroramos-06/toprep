@@ -1017,10 +1017,11 @@ remove debug signed-in bypass`) on branch `feat/identity-verification-evidence`
   references from the harness, `SKILL.md`, `features/README.md`, and every
   feature file. `verify.sh launch` waits for the stable signed-out sign-in
   screen (`Continue with Google` plus the purpose line).
-- Repurposed `MainActivityTest`'s removed-bypass test as
-  `signedInShowsRoutinesAndSettingsEntry`, which launches with normal
-  `AuthState.SignedIn` state; the earlier debug-extra Robolectric test was
-  deleted with the feature. All app tests still pass.
+- Repurposed `MainActivityTest`'s duplicate shell test as
+  `signedInVerificationExtraDoesNotBypassAuthGate`, which launches
+  `MainActivity` with the removed `app.toprep.verification.SIGNED_IN` extra
+  while `SignedOut` and asserts the sign-in screen with no shell. All app tests
+  still pass.
 
 ### `maintain-verification-skill` audit
 
