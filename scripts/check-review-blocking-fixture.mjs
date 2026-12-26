@@ -278,6 +278,27 @@ runFixture(
   },
 );
 runFixture(
+  'harness raw session prefs dev-null redirect with 2>&1 passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml >/dev/null 2>&1`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs real redirect with 2>&1 fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$prefs" 2>&1`,
+    }),
+  },
+);
+runFixture(
   'harness raw session prefs mktemp redirect with or-fallback fails',
   validEntry,
   false,
