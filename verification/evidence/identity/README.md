@@ -1441,11 +1441,20 @@ Explicit logcat grep check (values never printed; counts only) on the sign-in
 logcat buffers:
 
 ```bash
-# capture logcat to a temp file; grep -Eic for token/secret patterns; write counts only
-grep -Eic 'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}' "$raw"
-grep -Eic '\b(access_token|refresh_token|id_token|provider_token|provider_refresh_token)\b' "$raw"
-grep -Eic 'service_role|service-role|SERVICE_ROLE_KEY|sb_secret_' "$raw"
-grep -Eic 'ya29\.' "$raw"
+raw="$(mktemp)"
+$ADB -s RX8X901H63M logcat -d > "$raw"
+out="$E/sign-in-logcat-explicit-grep-check.txt"
+{
+  printf 'logcat lines scanned: %s\n' "$(wc -l < "$raw" | tr -d ' ')"
+  printf 'explicit grep check (values never printed):\n'
+  printf 'jwt-like token lines: %s\n' "$(grep -Eic 'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}' "$raw" || true)"
+  printf 'token key name lines: %s\n' "$(grep -Eic '\b(access_token|refresh_token|id_token|provider_token|provider_refresh_token)\b' "$raw" || true)"
+  printf 'service-role key marker lines: %s\n' "$(grep -Eic 'service_role|service-role|SERVICE_ROLE_KEY|sb_secret_' "$raw" || true)"
+  printf 'google oauth access token marker lines: %s\n' "$(grep -Eic 'ya29\.' "$raw" || true)"
+} > "$out"
+rm -f "$raw"
+# After the fresh post-sign-out re-auth buffer, the same capture/count block
+# wrote reauth-sign-in-logcat-explicit-grep-check.txt.
 ```
 
 ```text
@@ -1468,13 +1477,32 @@ Host evidence scan for raw JWT/OAuth/secret strings (values never printed)
 reported zero matches across the evidence directory. The raw session
 shared-preferences file was never copied or printed.
 
-Policy links were also checked while signed out: tapping `Privacy Policy` and
-`Terms` each opened a Custom Tab (`com.brave.browser/...CustomTabActivity`)
-showing the configured TopRep Privacy Policy and TopRep Terms of Service pages
-in `policy-01-privacy.png` and `policy-02-terms.png`, and Back returned to the
-signed-out sign-in screen. `wait-text` cannot see browser page text inside
-the Custom Tab hierarchy, so the screenshots plus focused Custom Tab activity
-are the proof.
+Policy links were also checked while signed out:
+
+```bash
+$V cleanup
+$V launch
+$V tap-text "Privacy Policy"
+$ADB -s RX8X901H63M shell dumpsys activity activities | grep -E 'ResumedActivity' | head -3
+$V screenshot "$E/policy-01-privacy.png"
+$V back
+$V wait-text "Continue with Google"
+$V tap-text "Terms"
+$ADB -s RX8X901H63M shell dumpsys activity activities | grep -E 'ResumedActivity' | head -3
+$V screenshot "$E/policy-02-terms.png"
+$V back
+$V wait-text "Continue with Google"
+```
+
+```text
+Privacy Policy: Custom Tab focused (com.brave.browser/...CustomTabActivity); screenshot policy-01-privacy.png; Back returned to signed-out sign-in screen
+Terms: Custom Tab focused (com.brave.browser/...CustomTabActivity); screenshot policy-02-terms.png; Back returned to signed-out sign-in screen
+```
+
+The Custom Tabs showed the configured TopRep Privacy Policy and TopRep Terms
+of Service pages. `wait-text` cannot see browser page text inside the Custom
+Tab hierarchy, so the screenshots plus focused Custom Tab activity are the
+proof.
 
 Cleanup after the run:
 
