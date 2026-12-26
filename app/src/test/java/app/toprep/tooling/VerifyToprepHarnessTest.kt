@@ -247,6 +247,45 @@ class VerifyToprepHarnessTest {
         assertThat(outputFile.readText()).doesNotContain("fake-value")
     }
 
+    @Test
+    fun assertNoTokenLogsFailsOnJwtLikeTokenWithoutPrintingValues() {
+        val stateDir = prepareFakeState(initialUiState = "sign-in")
+        val outputFile = File(tempFolder.root, "logcat-jwt.txt")
+
+        val result =
+            runVerify(
+                args = listOf("assert-no-token-logs", outputFile.absolutePath),
+                stateDir = stateDir,
+                logcatMode = "jwt",
+            )
+
+        assertWithMessage("jwt token output:\n${result.output}")
+            .that(result.exitCode)
+            .isNotEqualTo(0)
+        assertThat(result.output).doesNotContain("eyJhbGci")
+        assertThat(outputFile.readText()).contains("token matches: 1")
+        assertThat(outputFile.readText()).contains("jwt-like token")
+        assertThat(outputFile.readText()).doesNotContain("eyJhbGci")
+    }
+
+    @Test
+    fun assertNoTokenLogsFailsClosedWhenOutputFileCannotBeWritten() {
+        val stateDir = prepareFakeState(initialUiState = "sign-in")
+        val outputDirectory = tempFolder.newFolder("logcat-output-dir")
+
+        val result =
+            runVerify(
+                args = listOf("assert-no-token-logs", outputDirectory.absolutePath),
+                stateDir = stateDir,
+                logcatMode = "clean",
+            )
+
+        assertWithMessage("output write failure:\n${result.output}")
+            .that(result.exitCode)
+            .isNotEqualTo(0)
+        assertThat(result.output).contains("could not read captured logcat for token check")
+    }
+
     private fun identityRunDirectories(
         workspace: File,
         pattern: String,
@@ -474,6 +513,9 @@ class VerifyToprepHarnessTest {
                                 ;;
                             match)
                                 printf '12-26 00:00:00.000 1 1 I TopRep: access_token=fake-value\n'
+                                ;;
+                            jwt)
+                                printf '12-26 00:00:00.000 1 1 I TopRep: eyJ%s.%s.%s\n' 'hbGciOiJIUzI1NiJ9' 'eyJzdWIiOiJ1c2VyLTEifQ' 'c2lnbmF0dXJlLTEyMzQ1Ng'
                                 ;;
                             *)
                                 printf 'unknown logcat mode: %s\n' "@logcat_mode" >&2
