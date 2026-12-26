@@ -541,6 +541,38 @@ if (existsSync(verifyPath)) {
   }
 }
 
+// Test-gap guard: the checker fixture suites must keep the cases that pin harmless
+// /dev/null redirects and always-required access/refresh token redaction.
+const checkerFixtureExpectations = [
+  [
+    'scripts/check-review-blocking-fixture.mjs',
+    "fixture 'harness raw session prefs dev-null redirect with 2>&1 passes'",
+    'harness raw session prefs dev-null redirect with 2>&1 passes',
+  ],
+  [
+    'scripts/check-review-blocking-fixture.mjs',
+    "fixture 'harness raw session prefs real redirect with 2>&1 fails'",
+    'harness raw session prefs real redirect with 2>&1 fails',
+  ],
+  [
+    'scripts/check-review-blocking-fixture.mjs',
+    "fixture 'harness raw session prefs bash &>/dev/null redirect passes'",
+    'harness raw session prefs bash &>/dev/null redirect passes',
+  ],
+  [
+    'scripts/check-test-quality-fixture.mjs',
+    "fixture 'session-evidence test omitting refresh_token redaction fails even when fixture omits refresh_token'",
+    'session-evidence test omitting refresh_token redaction fails even when fixture omits refresh_token',
+  ],
+];
+for (const [relPath, label, needle] of checkerFixtureExpectations) {
+  const fixturePath = join(root, relPath);
+  if (!existsSync(fixturePath)) continue;
+  if (!readFileSync(fixturePath, 'utf8').includes(needle)) {
+    failures.push(`scripts: missing ${label} in ${relPath}`);
+  }
+}
+
 const evidenceReadmes = [];
 walkFiles(join(root, 'verification', 'evidence'), (entry) => entry === 'README.md', evidenceReadmes);
 const shellEnvAllowlist = new Set([

@@ -450,4 +450,28 @@ policy-02-terms.png
   true,
 );
 
+const blockingFixtureStub = [
+  'harness raw session prefs dev-null redirect with 2>&1 passes',
+  'harness raw session prefs real redirect with 2>&1 fails',
+  'harness raw session prefs bash &>/dev/null redirect passes',
+].join('\n');
+const qualityFixtureStub =
+  'session-evidence test omitting refresh_token redaction fails even when fixture omits refresh_token';
+runFilesFixture(
+  'checker fixture test-gap guard passes when required fixtures exist',
+  {
+    'scripts/check-review-blocking-fixture.mjs': blockingFixtureStub,
+    'scripts/check-test-quality-fixture.mjs': qualityFixtureStub,
+  },
+  true,
+);
+runFilesFixture(
+  'checker fixture test-gap guard fails when required fixture is missing',
+  {
+    'scripts/check-review-blocking-fixture.mjs': blockingFixtureStub,
+    'scripts/check-test-quality-fixture.mjs': '// no fixture',
+  },
+  false,
+);
+
 console.log('check-test-quality-fixture: vacuous, test-gap, and evidence checks detected');
