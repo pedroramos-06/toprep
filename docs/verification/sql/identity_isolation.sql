@@ -388,8 +388,7 @@ from (values
     (7, 'OWNER: A/B rows separate and A data unchanged'),
     (8, 'UNAUTH: authenticated role without claims sync_apply rejected'),
     (9, 'UNAUTH: authenticated role without claims sees zero rows'),
-    (10, 'ANON: select/insert/update/delete/sync_apply denied on all tables'),
-    (11, 'TRANSACTION: all probe rows/users rolled back')
+    (10, 'ANON: select/insert/update/delete/sync_apply denied on all tables')
 ) as checks(seq, check_name)
 order by seq;
 rollback;

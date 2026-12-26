@@ -48,8 +48,7 @@ Result on 2026-12-26 (project `devleqglmwmucuyoomfj`):
     { "check_name": "OWNER: A/B rows separate and A data unchanged", "result": "PASS" },
     { "check_name": "UNAUTH: authenticated role without claims sync_apply rejected", "result": "PASS" },
     { "check_name": "UNAUTH: authenticated role without claims sees zero rows", "result": "PASS" },
-    { "check_name": "ANON: select/insert/update/delete/sync_apply denied on all tables", "result": "PASS" },
-    { "check_name": "TRANSACTION: all probe rows/users rolled back", "result": "PASS" }
+    { "check_name": "ANON: select/insert/update/delete/sync_apply denied on all tables", "result": "PASS" }
   ]
 }
 ```
@@ -78,8 +77,9 @@ What the script verifies inside one rolled-back transaction (test auth users
   (`auth.uid() is null`) is rejected by `sync_apply` with `42501` and sees 0
   rows from all three tables. `anon` `SELECT`, `INSERT`, `UPDATE`, `DELETE` on
   all three tables and `sync_apply` all fail with `42501`.
-- **Rollback/cleanup:** the script ends with `rollback;`; post-run read-only
-  check:
+- **Rollback/cleanup:** the script ends with `rollback;` and does not emit a
+  result row for cleanup (a transaction cannot assert its own rollback); the
+  post-run read-only check below is the cleanup proof:
 
 ```bash
 supabase db query --remote --read-only "select (select count(*) from auth.users where email like 'task48-%@example.invalid') as task48_users, (select count(*) from public.custom_exercises where user_id in ('00000000-0000-4000-8000-0000000000a8','00000000-0000-4000-8000-0000000000b8')) as custom_rows, (select count(*) from public.routines where user_id in ('00000000-0000-4000-8000-0000000000a8','00000000-0000-4000-8000-0000000000b8')) as routine_rows, (select count(*) from public.sessions where user_id in ('00000000-0000-4000-8000-0000000000a8','00000000-0000-4000-8000-0000000000b8')) as session_rows"
