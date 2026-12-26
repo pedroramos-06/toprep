@@ -27,8 +27,9 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d8'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a8'::uuid
-        or v_row.data <> '{"name":"A exercise"}'::jsonb then
+    if not found
+        or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a8'::uuid
+        or v_row.data is distinct from '{"name":"A exercise"}'::jsonb then
         raise exception 'A custom_exercises push failed: %', row_to_json(v_row);
     end if;
 
@@ -42,8 +43,9 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d8'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a8'::uuid
-        or v_row.data <> '{"name":"A routine"}'::jsonb then
+    if not found
+        or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a8'::uuid
+        or v_row.data is distinct from '{"name":"A routine"}'::jsonb then
         raise exception 'A routines push failed: %', row_to_json(v_row);
     end if;
 
@@ -57,8 +59,9 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d8'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a8'::uuid
-        or v_row.data <> '{"name":"A session"}'::jsonb then
+    if not found
+        or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a8'::uuid
+        or v_row.data is distinct from '{"name":"A session"}'::jsonb then
         raise exception 'A sessions push failed: %', row_to_json(v_row);
     end if;
     raise notice 'A1 A seed via sync_apply: ok';
@@ -190,9 +193,10 @@ begin
             null,
             '00000000-0000-4000-8000-0000000000d8'::uuid
         );
-        if v_row.user_id <> '00000000-0000-4000-8000-0000000000b8'::uuid
-            or v_row.data <> v_data
-            or v_row.updated_at <> '2026-12-26T11:00:00.000Z'::timestamptz then
+        if not found
+            or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000b8'::uuid
+            or v_row.data is distinct from v_data
+            or v_row.updated_at is distinct from '2026-12-26T11:00:00.000Z'::timestamptz then
             raise exception 'B3 sync_apply ownership failed for %: %', v_kind, row_to_json(v_row);
         end if;
         raise notice 'B3 sync_apply ownership enforced for %: ok', v_kind;
@@ -259,7 +263,7 @@ begin
             v_id,
             '00000000-0000-4000-8000-0000000000a8'
         ) into v_a_data;
-        if v_a_data <> v_expected_data then
+        if not found or v_a_data is distinct from v_expected_data then
             raise exception 'owner view found A row modified for %: %', v_kind, v_a_data;
         end if;
     end loop;
