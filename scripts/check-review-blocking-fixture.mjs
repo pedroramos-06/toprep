@@ -179,6 +179,32 @@ runFixture(
   { [verifyPath]: verifyScript({ logcatBody: filteredLogcatBody }) },
 );
 runFixture(
+  'harness filtered logcat check with full-buffer SKILL doc fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+    '.agents/skills/verify-toprep/SKILL.md':
+      'assert-no-token-logs scans the device logcat buffer (all processes since the last clear) for token-like data.\n',
+  },
+);
+runFixture(
+  'harness filtered logcat check with app-scoped SKILL doc passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+    '.agents/skills/verify-toprep/SKILL.md':
+      'assert-no-token-logs scans app logcat for token-like data.\n',
+  },
+);
+runFixture(
   'harness raw session prefs temp file without trap fails',
   validEntry,
   false,
