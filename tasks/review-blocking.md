@@ -9,6 +9,7 @@
 
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 ## Task #38 (19c9cfd)
 
 - **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:140-146` — race could emit a spurious `AuthNotice.SessionExpired` on an explicit sign-out because the flag was consumed after publishing status.
@@ -17,6 +18,7 @@
 
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 ## Checkpoint 31 follow-up (7b44d17)
 
 - **F1 [Required] [class: correctness]** `scripts/floor-guard.mjs:142-167` — the new rename carve-out was non-injective and mapped symbols loosely, so a deleted assertion could pass the floor guard.
@@ -24,6 +26,7 @@
   - **Regression test:** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt::floorGuardFixtureValidatesRenamePreservationCases`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task 41 (9c350c4)
 
@@ -32,11 +35,13 @@
   - **Regression test:** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt::serverRejectedRefreshDoesNotEmitTransientNewUserSignedInState`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 - **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/OnboardingScreen.kt:68-70` — route recreation re-fired unconditional `load()` on a retained ViewModel, losing in-progress selection on configuration changes while the first entry double-loaded.
   - **Disposition:** fixed in `09c2170` — `onRouteEntered()` skips the first entry (init owns the single load) and reloads only on `LoadError`, stale `Loading`, or `Content(isCompleted = true)`, preserving active selections across recreation and refreshing after sign-out → re-sign-in.
   - **Regression test:** `app/src/test/java/app/toprep/feature/auth/OnboardingScreenTest.kt::recreatingRouteWithSameViewModelRetainsInProgressSelection`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task 40 (7f50e1f)
 
@@ -45,6 +50,7 @@
   - **Regression test:** `app/src/test/java/app/toprep/MainActivityTest.kt::authStateChangesDriveGateTransitions`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task 42 (a163b3f)
 
@@ -53,11 +59,13 @@
   - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::observeActiveFlowSwitchesToFreshDatabaseAfterReset`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 - **F2 [Required] [class: correctness]** `app/src/main/java/app/toprep/data/local/AggregateRepositoryImpl.kt:87-111,123-147` — transactions re-resolved the provider between DAO calls, allowing reset to split a read/write across the old and fresh databases.
   - **Disposition:** fixed in `8e46e3c` — `TopRepDatabaseProvider.withDatabase` holds the reset mutex for the whole unit of work, mapper methods take the resolved database, and repository/store pass one instance through each transaction.
   - **Regression test:** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt::resetDuringMutateDoesNotWriteIntoFreshDatabase`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task 44 (2068e71)
 
@@ -66,11 +74,13 @@
   - **Regression test:** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt::coldStartRestoredDifferentUserClearsPersistedPreviousUserDataBeforeSignedIn`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 - **F2 [Required] [class: security]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:43-56` / `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:30` — async `cancelUniqueWork` was discarded, allowing an in-flight `SyncWorker` to write after the database reset.
   - **Disposition:** fixed in `29d5752` — `SyncScheduler.cancelPendingSyncAndAwait()` awaits the cancel `Operation`, `SyncTrigger.onSignedOut()` returns an awaitable `SyncCancellation`, and cleaner/coordinator await cancellation before clearing or delivering signed-out state.
   - **Regression test:** `app/src/test/java/app/toprep/data/local/LocalDataCleanerTest.kt::clearAwaitsSyncCancellationBeforeClearingLocalData`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task #45 (6186dd9)
 
@@ -79,6 +89,7 @@
   - **Regression test:** `app/src/test/java/app/toprep/feature/settings/SettingsViewModelTest.kt::leavingSettingsDuringSignOutStillCompletesLocalClearAndSessionClear`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task #46 (fbe58e0)
 
@@ -87,6 +98,7 @@
   - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt::serviceRolePrefixKeyIsRejected`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Task #47 (a0d1d7d)
 
@@ -102,11 +114,13 @@
   - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::launchRestoredWaitsForSignedInShell`
   - **Structural:** node scripts/check-review-blocking.mjs
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 - **F2 [Required] [class: correctness]** `.agents/skills/verify-toprep/verify.sh:690-693,731-732` — `journey sign-in` default wrote `sign-in-01-launch.png/.xml` over tracked historical evidence, and manual capture docs pointed at historical paths.
   - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — journeys now default to fresh UTC-timestamped per-run directories; manual proof paths moved to `manual-run/`; historical artifacts untouched.
   - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::journeySignInDefaultsToFreshRunDirectoryWithoutOverwritingHistoricalArtifacts`
   - **Structural:** node scripts/check-review-blocking.mjs
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 - **F3 [Required] [class: duplicated-logic]** `.agents/skills/verify-toprep/verify.sh:736-752` — sign-in step and force-stop/process-gone block were duplicated between `run_sign_in_journey` and `run_settings_journey`.
   - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — extracted shared `sign_in_to_shell` and `force_stop_and_confirm_dead` helpers used by both journeys.
   - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::sharedJourneyHelpersAreDefinedOnceAndUsedByBothJourneys`
@@ -116,6 +130,7 @@
   - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::assertNoTokenLogsFailsClosedOnLogcatCaptureFailure`
   - **Structural:** node scripts/check-review-blocking.mjs
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
 
 ## Checkpoint 35 follow-up 2 (3b3714b)
 
@@ -123,3 +138,4 @@
   - **Disposition:** fixed in `437a180cd97ab5f314675542a02c202a0bd2b8dd` — normalizes line continuations before redirect detection, matches only a single pipe (`(?<!\|)\|(?!\|)`), and treats prefs as stdin-piped only when no redirect capture exists; negative fixtures added for both bypasses.
   - **Regression test:** `app/src/test/java/app/toprep/tooling/CheckReviewBlockingFixtureTest.kt::checkReviewBlockingFixtureValidatesHarnessInvariants`
   - **Structural:** node scripts/check-review-blocking.mjs — 437a180
+  - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
