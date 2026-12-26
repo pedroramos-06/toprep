@@ -18,8 +18,9 @@ session-expired notice.
   to continue.` with `Retry`.
 - `session-cleared` removes the stored session on sign-out, account deletion,
   and cleanup so the next launch shows the signed-out sign-in screen.
-- `session-evidence` records token-free session metadata and scans logcat for
-  token-like data without ever copying or printing tokens.
+- `session-evidence` records token-free session metadata and scans the device
+  logcat buffer (all processes since the last clear) for token-like data
+  without ever copying or printing tokens.
 
 ## How to get to it (user POV)
 

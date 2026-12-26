@@ -37,7 +37,8 @@ Commands:
   screenshot <output.png>     Save a PNG screenshot to a host file.
   datastore <path-prefix>     Copy the settings DataStore and its strings to host files.
   session-state <output.txt>  Write token-free Supabase session metadata to a host file.
-  assert-no-token-logs [file] Fail if app logcat contains token-like data (values redacted).
+  assert-no-token-logs [file] Fail if the device logcat buffer (all processes since the
+                              last clear) contains token-like data (values redacted).
   tap-text <exact text>       Tap the last visible node with that exact text.
   tap-nav <exact label>       Tap the bottom-navigation node with that exact label.
   back                        Press the Android Back key.
@@ -422,7 +423,8 @@ PY
     cat "$out"
 }
 
-# Scans logcat for token-like data and prints only counts/categories, never the matched text.
+# Scans the device logcat buffer (all processes since the last clear) for token-like data and
+# prints only counts/categories, never the matched text.
 capture_logcat_token_check() {
     local out="$1"
     mkdir -p "$(dirname "$out")"
@@ -836,9 +838,9 @@ run_sign_in_journey() {
     capture_dump "$evidence_dir/sign-in-04-restored-session.xml"
     note "PASS session restore: cold relaunch opened the signed-in shell without the sign-in screen"
 
-    note "step 8/8: check app logcat for token leaks (values redacted)"
+    note "step 8/8: check device logcat buffer for token leaks (all processes; values redacted)"
     capture_logcat_token_check "$evidence_dir/sign-in-logcat-token-check.txt"
-    note "PASS logcat token check: no token-like data in app logs"
+    note "PASS logcat token check: no token-like data in device logcat buffer"
     note "journey complete: evidence written to ${evidence_dir#"$ROOT"/}"
 }
 

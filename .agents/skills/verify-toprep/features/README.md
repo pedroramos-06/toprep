@@ -59,8 +59,9 @@ then use the matching feature file as the recipe. The harness is
 - Sample auth and session side effects without exposing secrets:
   `verify.sh session-state <file>` writes token-free metadata (session present,
   user id, redacted access/refresh flags, expires_at); `verify.sh
-  assert-no-token-logs [file]` scans app logcat and fails on JWT-like strings or
-  token key names, printing only counts/categories.
+  assert-no-token-logs [file]` scans the device logcat buffer (all processes
+  since the last clear) and fails on JWT-like strings or token key names,
+  printing only counts/categories.
 - `verify.sh cleanup` clears app data including the stored Supabase session;
   run it after the whole verification run, not between signed-in recipe steps.
 

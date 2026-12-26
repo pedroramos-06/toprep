@@ -85,8 +85,9 @@ users. Real Google sign-in needs:
 Sessions persist across restarts and stay signed in offline after a successful
 sign-in once. The harness never prints or copies access/refresh tokens: it
 inspects the SDK shared-preferences session file and writes only metadata
-(`supabase session present`, user id, redacted token flags), and scans logcat
-for token-like data without printing matched text.
+(`supabase session present`, user id, redacted token flags), and scans the
+device logcat buffer (all processes since the last clear) for token-like data
+without printing matched text.
 
 ## Drive
 
@@ -122,9 +123,10 @@ visible. `dump` and `screenshot` save host artifacts. `datastore` copies
 `strings` view. `session-state` reads `shared_prefs/app.toprep_preferences.xml`
 and writes only safe metadata (`supabase session present: true|false`, `user
 id`, `access_token: present (redacted)`, `refresh_token: present (redacted)`,
-`expires_at`), never token values. `assert-no-token-logs` scans logcat for
-JWT-like strings and token key names, writes counts/categories without matched
-text, and exits non-zero on a match.
+`expires_at`), never token values. `assert-no-token-logs` scans the device
+logcat buffer (all processes since the last clear) for JWT-like strings and
+token key names, writes counts/categories without matched text, and exits
+non-zero on a match.
 
 **Sign in and reach the app.** Run `$V journey sign-in` (default evidence dir is
 a fresh timestamped subdirectory such as
