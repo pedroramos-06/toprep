@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TopRep — Privacy Policy</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0 auto; max-width: 760px; padding: 32px 20px 56px; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 1.9rem; }
+    h2 { margin: 28px 0 8px; font-size: 1.2rem; }
+    .updated { opacity: .7; margin-top: 0; }
+    a { color: #2563eb; }
+    @media (prefers-color-scheme: dark) { a { color: #93c5fd; } }
+    nav { margin-top: 32px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>TopRep Privacy Policy</h1>
+  <p class="updated">Last updated: December 26, 2026</p>
+
+  <p>TopRep is a native Android gym app that lets you log lifts, track personal records and progression, and optionally sync your workout data across devices. This policy explains what information TopRep handles, why, and the choices you have.</p>
+
+  <h2>Information we collect</h2>
+  <ul>
+    <li><strong>Google account information.</strong> When you tap “Continue with Google”, Google provides an ID token containing your email address, name, and Google account identifier. TopRep uses Supabase Auth to verify the token and create or sign in to your account. TopRep does not receive or store your Google password.</li>
+    <li><strong>Workout data you enter.</strong> Exercises, routines, sets, reps, weights, session logs, personal records, and onboarding preferences (such as rep style) that you enter in the app.</li>
+    <li><strong>Local app data.</strong> Your workout data and preferences are stored on your device in a local database and preferences store. The app also keeps a randomly generated device identifier used to resolve sync conflicts; it is not a hardware identifier.</li>
+  </ul>
+  <p>TopRep does not contain advertising or third-party analytics SDKs, and does not collect your location, contacts, or health-platform data.</p>
+
+  <h2>How we use information</h2>
+  <ul>
+    <li>To authenticate you and maintain your session.</li>
+    <li>To store, sync, and display your workout data and progression.</li>
+    <li>To delete your account and associated data when you ask us to.</li>
+  </ul>
+
+  <h2>Storage and sharing</h2>
+  <p>Account and synced workout data are stored with Supabase, which provides database, authentication, and file-storage services for TopRep. Sign-in is provided by Google Identity. We do not sell your personal information and do not share it with third parties except service providers needed to run the app (Google and Supabase) or where required by law.</p>
+  <p>Database access rules isolate your rows and files from other users, and synced media is stored under your user-scoped prefix.</p>
+
+  <h2>Retention and deletion</h2>
+  <p>You can delete your account in the app under <strong>Settings → Delete account</strong>. When deletion succeeds, TopRep removes your rows from its database tables, deletes your user-scoped files from storage, and deletes your authentication account. Local app data is cleared when you sign out or when the app detects a different signed-in user.</p>
+  <p>Residual copies may remain in service-provider backups or operational logs for a limited period until they expire under the provider's retention practices.</p>
+
+  <h2>Security</h2>
+  <p>TopRep uses HTTPS for network communication, relies on Supabase's row-level security to isolate users, and is designed not to log sign-in tokens or service credentials. No method of storage or transmission is completely secure, so we cannot guarantee absolute security.</p>
+
+  <h2>Children</h2>
+  <p>TopRep is not directed to children under 13, and we do not knowingly collect personal information from children under 13.</p>
+
+  <h2>Changes</h2>
+  <p>We may update this policy as the app changes. When we do, we will update the “Last updated” date on this page.</p>
+
+  <h2>Contact</h2>
+  <p>For privacy questions or requests, please open an issue at <a href="https://github.com/pedroramos-06/toprep/issues">github.com/pedroramos-06/toprep/issues</a>.</p>
+
+  <nav><a href="./terms.html">Terms of Service</a> · <a href="./index.html">TopRep Legal</a></nav>
+</body>
+</html>
