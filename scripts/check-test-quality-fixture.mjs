@@ -194,6 +194,65 @@ runFilesFixture(
   false,
 );
 runFilesFixture(
+  'bypass regression guard for split tests fails',
+  {
+    [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
+    [mainActivityTest]: `package app.toprep
+
+class MainActivityTest {
+    @Test
+    fun signedInExtra() {
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra("app.toprep.verification.SIGNED_IN", true)
+    }
+
+    @Test
+    fun signedOutLaunch() {
+        FakeAuthState.reset(AuthState.SignedOut)
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java))
+    }
+}
+`,
+  },
+  false,
+);
+runFilesFixture(
+  'bypass regression guard for comment-only literal fails',
+  {
+    [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
+    [mainActivityTest]: `package app.toprep
+
+class MainActivityTest {
+    @Test
+    fun signedInVerificationExtraDoesNotBypassAuthGate() {
+        FakeAuthState.reset(AuthState.SignedOut)
+        // .putExtra("app.toprep.verification.SIGNED_IN", true)
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java))
+    }
+}
+`,
+  },
+  false,
+);
+runFilesFixture(
+  'bypass regression guard without scenario launch fails',
+  {
+    [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
+    [mainActivityTest]: `package app.toprep
+
+class MainActivityTest {
+    @Test
+    fun signedInVerificationExtraDoesNotBypassAuthGate() {
+        FakeAuthState.reset(AuthState.SignedOut)
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra("app.toprep.verification.SIGNED_IN", true)
+    }
+}
+`,
+  },
+  false,
+);
+runFilesFixture(
   'bypass regression guard passes',
   {
     [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
@@ -205,6 +264,9 @@ class MainActivityTest {
         FakeAuthState.reset(AuthState.SignedOut)
         val intent = Intent(context, MainActivity::class.java)
             .putExtra("app.toprep.verification.SIGNED_IN", true)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            assertThat(true).isTrue()
+        }
     }
 }
 `,

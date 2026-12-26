@@ -473,13 +473,20 @@ for (const file of sqlFiles.sort()) {
 // token-check branch fixtures, and reproducible evidence commands from disappearing.
 const mainActivityPath = join(root, 'app', 'src', 'main', 'java', 'app', 'toprep', 'MainActivity.kt');
 if (existsSync(mainActivityPath)) {
-  const guardFound = files.some((file) => {
-    const content = readFileSync(file, 'utf8');
-    return content.includes('app.toprep.verification.SIGNED_IN') && /AuthState\.SignedOut/.test(content);
-  });
+  const guardFound = files.some((file) =>
+    testBlocksOf(readFileSync(file, 'utf8')).some((block) => {
+      const code = block.code;
+      return (
+        code.includes('app.toprep.verification.SIGNED_IN') &&
+        /AuthState\.SignedOut/.test(code) &&
+        /\bputExtra\s*\(/.test(code) &&
+        /ActivityScenario\.launch\b/.test(code)
+      );
+    }),
+  );
   if (!guardFound) {
     failures.push(
-      'app/src/test: missing regression test launching MainActivity with app.toprep.verification.SIGNED_IN while SignedOut',
+      'app/src/test: missing @Test regression launching MainActivity with app.toprep.verification.SIGNED_IN while SignedOut',
     );
   }
 }
