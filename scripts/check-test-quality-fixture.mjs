@@ -9,12 +9,14 @@ import { fileURLToPath } from 'node:url';
 const checker = resolve(dirname(fileURLToPath(import.meta.url)), 'check-test-quality.mjs');
 const testPath = 'app/src/test/java/app/toprep/SampleTest.kt';
 
-const runFileFixture = (name, relPath, content, expectPass) => {
+const runFilesFixture = (name, filesMap, expectPass) => {
   const dir = mkdtempSync(join(tmpdir(), 'toprep-test-quality-'));
   try {
-    const target = join(dir, relPath);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content);
+    for (const [relPath, content] of Object.entries(filesMap)) {
+      const target = join(dir, relPath);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content);
+    }
     const result = spawnSync(process.execPath, [checker, '--root', dir], { encoding: 'utf8' });
     const passed = result.status === 0;
     if (passed !== expectPass) {
@@ -27,6 +29,9 @@ const runFileFixture = (name, relPath, content, expectPass) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+const runFileFixture = (name, relPath, content, expectPass) =>
+  runFilesFixture(name, { [relPath]: content }, expectPass);
 
 const runFixture = (name, body, expectPass) =>
   runFileFixture(
@@ -177,4 +182,146 @@ end $$;
   true,
 );
 
-console.log('check-test-quality-fixture: vacuous checks detected in Kotlin and SQL');
+const mainActivity = 'app/src/main/java/app/toprep/MainActivity.kt';
+const mainActivityTest = 'app/src/test/java/app/toprep/MainActivityTest.kt';
+runFilesFixture(
+  'missing bypass regression guard fails',
+  {
+    [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
+    [mainActivityTest]:
+      'package app.toprep\n\nclass MainActivityTest {\n    @Test\n    fun shell() {}\n}\n',
+  },
+  false,
+);
+runFilesFixture(
+  'bypass regression guard passes',
+  {
+    [mainActivity]: 'package app.toprep\n\nclass MainActivity\n',
+    [mainActivityTest]: `package app.toprep
+
+class MainActivityTest {
+    @Test
+    fun signedInVerificationExtraDoesNotBypassAuthGate() {
+        FakeAuthState.reset(AuthState.SignedOut)
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra("app.toprep.verification.SIGNED_IN", true)
+    }
+}
+`,
+  },
+  true,
+);
+
+const sessionEvidenceTest = (assertions) => `package app.toprep
+
+class HarnessTest {
+    private val prefs = """{"access_token":"fake-access-value","refresh_token":"fake-refresh-value"}"""
+
+    @Test
+    fun journey() {
+        val sessionState = File(runDir, "session-state.txt").readText()
+        assertThat(sessionState).contains("supabase session present: true")
+${assertions}
+    }
+}
+`;
+runFilesFixture(
+  'session-evidence test without redaction and token-absence assertions fails',
+  {
+    [testPath]: sessionEvidenceTest(
+      '        assertThat(sessionState).contains("access_token: present (redacted)")',
+    ),
+  },
+  false,
+);
+runFilesFixture(
+  'session-evidence test asserting redaction and fixture-token absence passes',
+  {
+    [testPath]: sessionEvidenceTest(`        assertThat(sessionState).contains("access_token: present (redacted)")
+        assertThat(sessionState).doesNotContain("fake-access-value")
+        assertThat(sessionState).doesNotContain("fake-refresh-value")`),
+  },
+  true,
+);
+
+const verifyScript = `#!/usr/bin/env bash
+# jwt-like token
+# could not read captured logcat for token check
+`;
+const tokenTest = (extra) => `package app.toprep
+
+class HarnessTest {
+    @Test
+    fun tokenCheck() {
+        val output = File(runDir, "logcat.txt").readText()
+        assertThat(output).contains("token matches: 0")
+${extra}
+    }
+}
+`;
+runFilesFixture(
+  'missing logcat branch fixture coverage fails',
+  {
+    '.agents/skills/verify-toprep/verify.sh': verifyScript,
+    [testPath]: tokenTest(''),
+  },
+  false,
+);
+runFilesFixture(
+  'logcat branch fixture coverage passes',
+  {
+    '.agents/skills/verify-toprep/verify.sh': verifyScript,
+    [testPath]: tokenTest(`        assertThat(output).contains("jwt-like token")
+        assertThat(result.output).contains("could not read captured logcat for token check")`),
+  },
+  true,
+);
+
+const evidencePath = 'verification/evidence/identity/README.md';
+runFileFixture(
+  'evidence bash block with undefined variable fails',
+  evidencePath,
+  `# Evidence
+
+\`\`\`bash
+grep -Eic 'eyJ' "$raw"
+\`\`\`
+`,
+  false,
+);
+runFileFixture(
+  'policy-link evidence without command block fails',
+  evidencePath,
+  `# Evidence
+
+Policy links were checked; see policy-01-privacy.png and policy-02-terms.png.
+`,
+  false,
+);
+runFileFixture(
+  'policy-link evidence with reproducible commands and output passes',
+  evidencePath,
+  `# Evidence
+
+\`\`\`bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity/run
+raw="$(mktemp)"
+$ADB -s SERIAL logcat -d > "$raw"
+$V tap-text "Privacy Policy"
+$V screenshot "$E/policy-01-privacy.png"
+$V back
+$V tap-text "Terms"
+$V screenshot "$E/policy-02-terms.png"
+rm -f "$raw"
+\`\`\`
+
+\`\`\`text
+policy-01-privacy.png
+policy-02-terms.png
+\`\`\`
+`,
+  true,
+);
+
+console.log('check-test-quality-fixture: vacuous, test-gap, and evidence checks detected');
