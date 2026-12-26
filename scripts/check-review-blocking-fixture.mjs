@@ -162,6 +162,40 @@ runFixture(
 const filteredLogcatBody = `    pid="$(adbs shell pidof app.toprep)"
     adbs logcat -d --pid "$pid" > "$raw"`;
 runFixture(
+  'harness filtered logcat check with application logcat wording passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if application logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check with TopRep logs wording passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if TopRep logs contain token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check with app wording and all-processes claim fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      usage:
+        'assert-no-token-logs [file] Fail if app logcat across all processes contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
   'harness filtered logcat check with app-scoped docs passes',
   validEntry,
   true,

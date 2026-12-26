@@ -155,7 +155,9 @@ if (existsSync(verifyPath)) {
       }
     } else {
       const documentsAppScope =
-        /\bapp(?:\.toprep)?\b[^\n]{0,40}\blog(?:cat|s)?\b|\bapp[- ]scoped\b/i.test(usageText);
+        /\b(?:app(?:\.toprep)?|application|toprep)\b[^\n]{0,40}\blog(?:cat|s)?\b|\bapp[- ]scoped\b/i.test(
+          usageText,
+        );
       const claimsFullBuffer =
         /all\s+processes|full\s+device\s+(?:logcat\s+)?buffer|device\s+logcat\s+buffer/i.test(
           usageText,
