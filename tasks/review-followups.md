@@ -683,12 +683,17 @@
 ## Checkpoint 35 follow-up (2b9512f)
 
 - **N1 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:369-381` — the logcat branch guard only checks that the literals `jwt-like token` and `could not read captured logcat for token check` appear anywhere in test source, so a test name/comment could satisfy it without a `@Test` that drives the `jwt` mode or the directory-output branch. Suggested fix: scope the literal check to `@Test` blocks and add a fixture where the literal appears only in a comment.
+  - **Decision:** Do — Recurring test-gap (scan); scope literal check to `@Test` blocks with a comment-only negative fixture; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:357-359` — the session-evidence guard requires only `access_token: present (redacted)` plus fixture-token absence; deleting the `refresh_token: present (redacted)` assertion from both journey tests would stay green despite the finding asking for redacted flags (plural). Suggested fix: derive required fields from both fixture token keys.
+  - **Decision:** Do — Recurring test-gap (scan); derive required redacted fields from both fixture token keys; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:332-343` — the bypass-regression guard checks the `SIGNED_IN` string and `AuthState.SignedOut` anywhere in any test file, not in the same `@Test` block or alongside `putExtra`/`ActivityScenario.launch`. Suggested fix: require both in one `@Test` block so a comment or unrelated `SignedOut` test cannot satisfy it.
+  - **Decision:** Do — Recurring test-gap (scan); require `SIGNED_IN` and `SignedOut` in one `@Test` block with `putExtra`/scenario launch; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N4 [Optional] [class: security]** `scripts/check-review-blocking.mjs:156-166` — the raw-prefs temp-file invariant matches only `temp_file` or `> "$raw"`; a regression using a different variable name (e.g. `tmp`/`prefs`) with `mktemp` and no trap would pass. Suggested fix: flag any `mktemp`/`temp_file` or redirected capture inside `capture_session_state` unless a `trap` or stdin pipe is present.
+  - **Decision:** Do — Recurring security (scan); flag any `mktemp`/redirected capture inside `capture_session_state` without trap or stdin pipe; enforcement `scripts/check-review-blocking.mjs`.
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N5 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:126-155` — the logcat scope check is skipped entirely if `capture_logcat_token_check` starts using `--pid`/`pidof`, so the docs saying "all processes" could drift in the reverse direction unnoticed. Suggested fix: assert the filtered case requires app-scoped docs.
+  - **Decision:** Do — Recurring correctness (scan); assert filtered logcat scope requires app-scoped docs; enforcement `scripts/check-review-blocking.mjs`.
   - **Structural:** scripts/check-review-blocking.mjs — 039cacc
