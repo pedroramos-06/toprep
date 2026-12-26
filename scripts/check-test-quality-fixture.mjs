@@ -368,6 +368,26 @@ runFilesFixture(
   },
   false,
 );
+runFilesFixture(
+  'logcat branch literals only in helper after @Test fail',
+  {
+    '.agents/skills/verify-toprep/verify.sh': verifyScript,
+    [testPath]: `package app.toprep
+
+class HarnessTest {
+    @Test
+    fun tokenCheck() {
+        val output = File(runDir, "logcat.txt").readText()
+        assertThat(output).contains("token matches: 0")
+    }
+
+    private fun helper(): String =
+        "jwt-like token + could not read captured logcat for token check"
+}
+`,
+  },
+  false,
+);
 
 const evidencePath = 'verification/evidence/identity/README.md';
 runFileFixture(
