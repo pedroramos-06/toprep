@@ -17,13 +17,17 @@ then use the matching feature file as the recipe. The harness is
   default settings (`pm clear` resets DataStore and Room).
 - Signed-out launch shows the real sign-in screen (auth gate). New users see
   onboarding before the shell; returning signed-in users skip it. The signed-in
-  shell, onboarding, and Settings are reachable through real Google sign-in once
-  local OAuth config is present; debug verification can still open the shell
-  with `verify.sh launch --signed-in` until #49 removes that bypass (it renders
-  the returning-user shell, not onboarding).
+  shell, onboarding, session restore, and Settings are reachable only through
+  real Google sign-in or a restored stored session: local config needs valid
+  `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, `TERMS_URL`,
+  `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`, the phone needs Google Play
+  services, and a real Google account is required for the chooser. Complete the
+  account chooser on the device when `journey sign-in` waits for it.
+- There is no auth bypass or launch extra. Never report the signed-in shell as
+  auth proof unless it follows real Google sign-in or a restored session.
 - Evidence from the foundation run is in
   [`verification/evidence/foundation/`](../../../../verification/evidence/foundation/README.md);
-  identity auth-gate evidence is in
+  identity evidence and the maintained verification audit are in
   [`verification/evidence/identity/`](../../../../verification/evidence/identity/README.md).
 
 ## Driving conventions
@@ -39,6 +43,18 @@ then use the matching feature file as the recipe. The harness is
   dump.
 - Run one verification run at a time on the attached device; the harness
   deliberately refuses to pick between multiple authorized devices.
+- Drive real sign-in with `verify.sh journey sign-in` or manually from the
+  signed-out sign-in screen (`tap-text "Continue with Google"` and complete the
+  Google account chooser on the phone). `verify.sh journey sign-in` captures
+  the sign-in screen, onboarding (when shown), the signed-in shell, session
+  state, session restore across relaunch, and a logcat token check.
+- Sample auth and session side effects without exposing secrets:
+  `verify.sh session-state <file>` writes token-free metadata (session present,
+  user id, redacted access/refresh flags, expires_at); `verify.sh
+  assert-no-token-logs [file]` scans app logcat and fails on JWT-like strings or
+  token key names, printing only counts/categories.
+- `verify.sh cleanup` clears app data including the stored Supabase session;
+  run it after the whole verification run, not between signed-in recipe steps.
 
 ## Proof and skip reporting
 
@@ -47,7 +63,9 @@ then use the matching feature file as the recipe. The harness is
   visible.
 - Mutation proof includes a read-only second view of the stored value — for
   settings, `verify.sh datastore <prefix>` copies the DataStore file and its
-  `strings` view.
+  `strings` view; for auth/session, `verify.sh session-state <file>` records
+  only redacted metadata (never token values), and `verify.sh
+  assert-no-token-logs <file>` records the logcat token check.
 - Record the feature ID, device model, Android/API level, serial, exact
   commands, results, and artifact paths in the evidence directory's `README.md`.
 - Report an unreachable path with the attempted command and the unmet
@@ -72,13 +90,16 @@ handles, required state, commands, and observable proof.
 ## Features
 
 - [App shell](./app-shell.md) covers the auth gate (loading splash, signed-out
-  sign-in, onboarding for new users, signed-in shell), the debug-only signed-in
-  shell, and shell chrome.
-- [Sign-in](./sign-in.md) covers the Google-only sign-in screen render, loading,
-  error/retry states, policy links, and signed-out gate behavior.
+  sign-in, onboarding for new users, signed-in shell) and shell chrome.
+- [Sign-in](./sign-in.md) covers the Google-only sign-in screen render, button
+  loading, error/retry states, policy links, signed-out gate behavior, and the
+  real "sign in and reach the app" journey.
 - [Onboarding](./onboarding.md) covers the first-sign-in rep-style choice,
   fixed kg unit, `Continue` persistence, returning-user skip, and Option A flag
   reset on sign-out.
+- [Session](./session.md) covers stored-session restore across restart, offline
+  use with an existing session, and server-rejected refresh returning to
+  sign-in with a notice.
 - [Top-level navigation](./navigation.md) covers the four bottom-bar
   destinations, their placeholders or content, and Back returning to Routines.
 - [Settings](./settings.md) covers the default rep style selector, the fixed kg

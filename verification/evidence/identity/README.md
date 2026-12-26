@@ -1001,3 +1001,152 @@ partially blocked by the OAuth prerequisite above).
   confirm failure with intact DataStore verified live; real server deletion and
   return-to-sign-in are `verified-unreachable` due to missing OAuth config and
   owned by Task #50's live sign-in journey.
+
+## Task #49 verification skill audit and real-auth harness update
+
+Recorded on 2026-12-26 for Task #49 (`Update verify-toprep for real auth and
+remove debug signed-in bypass`) on branch `feat/identity-verification-evidence`
+(base `dd310d4`).
+
+### Debug bypass removal
+
+- Removed the debug intent extra `app.toprep.verification.SIGNED_IN` and the
+  `SIGNED_IN` override path from `MainActivity`; the activity now renders only
+  the application `authState` observed from `AuthSessionCoordinator`.
+- Removed `verify.sh launch --signed-in` and all `--signed-in`/debug-extra
+  references from the harness, `SKILL.md`, `features/README.md`, and every
+  feature file. `verify.sh launch` waits for the stable signed-out sign-in
+  screen (`Continue with Google` plus the purpose line).
+- Repurposed `MainActivityTest`'s removed-bypass test as
+  `signedInShowsRoutinesAndSettingsEntry`, which launches with normal
+  `AuthState.SignedIn` state; the earlier debug-extra Robolectric test was
+  deleted with the feature. All app tests still pass.
+
+### `maintain-verification-skill` audit
+
+Outcome: **changed** (skill, harness, and feature map updated for real auth,
+session evidence, and removal of the debug bypass; full interactive real-account
+sign-in live pass remains owned by Task #50).
+
+- **Index hygiene:** `features/README.md` now indexes 8 feature files matching
+  the directory: `app-shell`, `sign-in`, `onboarding`, `session`, `navigation`,
+  `settings`, `sign-out`, `delete-account`. Every file keeps the four H2
+  sections (`Sub-features`, `How to get to it (user POV)`, `Driving it with
+  verify-toprep`, `Gotchas`).
+- **Source pass:** reviewed `MainActivity`, `TopRepApplication`, `AuthGate`,
+  `TopRepApp`, `SignInScreen`/`AuthViewModel`, `OnboardingScreen`/ViewModel,
+  `SupabaseAuthRepository`, `SupabaseAuthSessionBackend`,
+  `SupabaseClientProvider`, `CredentialManagerGoogleTokenGateway`,
+  `AuthSessionCoordinator`, `LocalDataCleaner`, `SettingsScreen`/ViewModel,
+  `SettingsRepository`, `AccountDeletionCoordinator`,
+  `SupabaseAccountDeletionRepository`, and the resettable database provider
+  against the map. Confirmed the auth gate branches (`Loading`/`SignedOut`/
+  `SignedIn(isNewUser)`), sign-in error copy, session persistence/offline
+  semantics, sign-out clearing, and delete-account offline gating match the
+  feature files; no product gaps found.
+- **Map changes:** added `features/session.md` for session restore, offline
+  use, server-rejected refresh notice, cleared-session behavior, and token-free
+  session evidence; updated `app-shell`, `sign-in`, `onboarding`, `navigation`,
+  `settings`, `sign-out`, and `delete-account` for real-auth-only entry points,
+  token-free session evidence, logcat token checks, and removal of stale
+  debug-bypass instructions.
+- **Harness changes:** added `session-state`, `assert-no-token-logs`,
+  `wait-any-text`, and `journey sign-in`; `journey settings` now signs in
+  through the real Google flow instead of a debug override; removed the
+  `--signed-in` option and debug extra; launch waits for both stable sign-in
+  texts. `session-state` reads the SDK shared-preferences session file and
+  emits only presence, user id, redacted token flags, and expires_at;
+  `assert-no-token-logs` scans logcat for JWT-like strings and token key names
+  and emits only counts/categories.
+- **Live pass (smoke):** on the connected Samsung SM-A155M (serial
+  `RX8X901H63M`, Android 16/API 36), updated debug APK installed and doctor
+  passed 9/9; `launch --signed-in` is rejected with `usage: verify.sh launch`;
+  cleanup + launch reached the signed-out sign-in screen with the new stable
+  wait; bottom-navigation labels were absent; `session-state` reported
+  `supabase session present: false`; `assert-no-token-logs` scanned the logcat
+  buffer and reported 0 matches; screenshot/dump saved to host scratch; cleanup
+  left host evidence untouched.
+- **Harness helper checks:** a synthetic non-secret shared-preferences session
+  fixture produced
+  `supabase session present: true` / `user id` / `access_token: present
+  (redacted)` / `refresh_token: present (redacted)` / `expires_at: present`
+  with no token text in the output; injecting a non-secret token key marker
+  into logcat made `assert-no-token-logs` exit non-zero with counts/categories
+  only, and a clean buffer returned 0 matches. Both device scratch fixtures
+  were removed by cleanup.
+- **Live gap:** the full interactive `journey sign-in`/`journey settings`
+  real-account flow (completing the Google account chooser, onboarding, session
+  restore, and logcat check end to end) was not run in this task because it
+  requires interactive Google account selection on the device; local config now
+  has the OAuth keys, and Task #50 owns the final live sign-in journey evidence.
+  The signed-out launch, sign-in screen render, and harness helpers above were
+  verified live. Historical `shell-routines-debug`, `task41-signed-in-shell-debug`,
+  and debug-shell-backed Task #45/#47 artifacts predate the bypass removal and
+  are not auth proof.
+
+### Commands and results
+
+```bash
+./gradlew test spotlessCheck --console=plain
+```
+
+```text
+BUILD SUCCESSFUL in 1m 25s
+```
+
+```bash
+npm run check:task
+```
+
+```text
+floor-guard: clean
+check-coverage: changed lines 100.0% (1/1), domain/sync branches 97.7%
+```
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+$V help
+$V install
+$V doctor
+$V cleanup
+$V launch
+$V wait-text "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
+$V assert-no-text "Routines are coming soon"
+$V assert-no-text "Settings"
+$V session-state /tmp/opencode/task49-smoke/session-state.txt
+$V assert-no-token-logs /tmp/opencode/task49-smoke/logcat-token-check.txt
+$V screenshot /tmp/opencode/task49-smoke/launch.png
+$V dump /tmp/opencode/task49-smoke/launch.xml
+$V cleanup
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+[verify-toprep] cold-launching app.toprep/.MainActivity
+[verify-toprep] ready: signed-out entry showing the sign-in screen
+[verify-toprep] visible: TopRep Sign in with Google to keep your lifts and progress in sync across devices. Continue with Google Privacy Policy Terms
+[verify-toprep] absent as expected: Routines are coming soon
+[verify-toprep] absent as expected: Settings
+[verify-toprep] session state saved: /tmp/opencode/task49-smoke/session-state.txt
+supabase session present: false
+[verify-toprep] logcat token check saved: /tmp/opencode/task49-smoke/logcat-token-check.txt
+logcat lines scanned: 8753
+token matches: 0
+[verify-toprep] screenshot saved: /tmp/opencode/task49-smoke/launch.png
+[verify-toprep] UI dump saved: /tmp/opencode/task49-smoke/launch.xml
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+```

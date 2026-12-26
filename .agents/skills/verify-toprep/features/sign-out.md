@@ -31,15 +31,15 @@ Preconditions:
 
 - `verify.sh doctor` passes on one authorized physical device with a fresh
   debuggable build installed by `$V install`.
-- Real sign-out confirmation and return to sign-in require a real signed-in
-  session: valid local `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, and
-  `TERMS_URL`, Google Play services, and a real Google account. With blank OAuth
-  config, real sign-in is unreachable and only the dialog/cancel portion can be
-  driven through the debug signed-in shell.
+- All sign-out steps require a real signed-in session: valid local
+  `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, `TERMS_URL`, `SUPABASE_URL`,
+  and `SUPABASE_PUBLISHABLE_KEY`, Google Play services, and a real Google
+  account. If real sign-in is unreachable, record the gap instead of using a
+  bypass (there is none).
 - Use `V=.agents/skills/verify-toprep/verify.sh` from the repo root.
 
-- **Open Settings and the dialog.** Run `$V cleanup`, `$V launch --signed-in`,
-  `$V tap-nav "Settings"`, and
+- **Open Settings and the dialog.** Sign in with a real Google account (or
+  start from a restored signed-in session), run `$V tap-nav "Settings"`, and
   `$V wait-text "Default rep style" "Weight unit" "Sign out"`. Run
   `$V tap-text "Sign out"` and
   `$V wait-text "Sign out?" "You'll return to the sign-in screen. Local data on this device will be cleared." "Cancel"`.
@@ -50,24 +50,28 @@ Preconditions:
   style. Run `$V tap-text "Cancel"` and `$V assert-no-text "Sign out?"`; the
   Settings rows remain and `$V datastore <dir>/datastore-after-cancel` still
   shows the same value.
-- **Confirm with a real signed-in session.** With real sign-in configured, run
-  `$V cleanup`, sign in, open `Settings`, tap `Sign out`, tap `Sign out` in the
-  dialog, and wait for `Continue with Google`. Confirm `Routines`, `History`,
-  `Exercises`, and `Settings` are absent; run `$V datastore <dir>/datastore-after-sign-out`
-  to observe the user-scoped DataStore keys are gone.
+- **Confirm with a real signed-in session.** Capture session state first with
+  `$V session-state <dir>/datastore-session-before-sign-out.txt` (expects
+  `supabase session present: true`, tokens redacted). Open `Settings`, tap
+  `Sign out`, tap `Sign out` in the dialog, and wait for `Continue with Google`.
+  Confirm `Routines`, `History`, `Exercises`, and `Settings` are absent; run
+  `$V datastore <dir>/datastore-after-sign-out` to observe the user-scoped
+  DataStore keys are gone; run `$V session-state <dir>/datastore-session-after-sign-out.txt`
+  to confirm `supabase session present: false`; run
+  `$V assert-no-token-logs <dir>/sign-out-logcat-token-check.txt`.
 - **Confirm offline.** Enable airplane mode on the signed-in device before
-  confirming; the same dialog still returns to `Continue with Google` and clears
-  the local user data.
+  confirming; the same dialog still returns to `Continue with Google`, clears
+  the local user data, and clears the stored session. Disable airplane mode
+  after the check.
 
 ## Gotchas
 
-- The debug `--signed-in` override (`verify.sh launch --signed-in`) forces the
-  signed-in shell regardless of auth state. Confirming sign-out clears the local
-  data but the shell stays visible under that override, so it is not proof of
-  the return-to-sign-in transition or real offline sign-out.
-- Missing local OAuth config blocks real sign-in on the verification device; the
-  real signed-in confirm and return-to-sign-in path stays a recorded gap until
-  Task #50 runs with OAuth prerequisites.
+- Missing local OAuth config or a cancelled account chooser blocks real sign-in
+  on the verification device; the real signed-in confirm and return-to-sign-in
+  path stays a recorded gap until Task #50 runs with OAuth prerequisites. There
+  is no auth bypass.
+- Never print or copy the raw Supabase session file; use `$V session-state` for
+  redacted before/after evidence.
 - The confirmation dialog is a separate window: `uiautomator dump` while it is
   open contains only the dialog title, body, `Cancel`, and `Sign out`, not the
   underlying Settings rows.

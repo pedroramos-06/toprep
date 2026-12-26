@@ -26,7 +26,8 @@ another top-level destination returns to Routines.
 Preconditions:
 
 - `verify.sh doctor` passes on the authorized device.
-- The signed-in shell is running from `$V launch --signed-in`, with
+- A real signed-in session is active and the signed-in shell is visible (complete
+  Google sign-in manually or with `$V journey sign-in`), with
   `V=.agents/skills/verify-toprep/verify.sh`.
 
 - **History.** Run `$V tap-nav "History"` then
@@ -52,8 +53,7 @@ Preconditions:
 - `tap-nav` restricts matching to the bottom 20% of the screen because the
   selected destination's label also appears as the top app bar title.
 - Destinations are available only in the signed-in shell, reachable through
-  real Google sign-in once OAuth config is present, or in debug verification
-  through `verify.sh launch --signed-in` until #49 removes that bypass.
+  real Google sign-in or a restored stored session. There is no auth bypass.
 - Tab navigation saves and restores per-destination state; do not assume a fresh
   screen after switching back to a tab.
 - Placeholder copy lives in string resources; a copy change must update these

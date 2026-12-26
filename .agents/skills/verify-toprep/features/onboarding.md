@@ -45,9 +45,12 @@ Preconditions:
 - Fresh local data: run `$V cleanup` before the run, with
   `V=.agents/skills/verify-toprep/verify.sh`.
 - With blank local OAuth config, onboarding is unreachable: tapping
-  `Continue with Google` shows the configuration error, and the debug
-  `--signed-in` override renders the returning-user shell (`isNewUser = false`),
-  not onboarding. Record that gap instead of claiming onboarding was verified.
+  `Continue with Google` shows the configuration error. There is no auth bypass
+  to reach onboarding; record that gap instead of claiming onboarding was
+  verified.
+- Complete the Google account chooser on the phone when it opens; `$V journey
+  sign-in` handles the real path and captures onboarding when a new user is
+  shown it.
 
 - **Render.** Run `$V cleanup`, `$V launch`, and
   `$V tap-text "Continue with Google"`, then finish the Google account chooser.
@@ -72,8 +75,9 @@ Preconditions:
   `Continue with Google` only if the session is gone; with the session intact the
   app opens the signed-in shell with `Routines are coming soon` and bottom
   navigation. Run `$V assert-no-text "Choose your rep style"`; onboarding does
-  not return. This is the skip path; do not substitute the debug `--signed-in`
-  shell for it when real sign-in is available.
+  not return. See [session](./session.md) for the session-state evidence that
+  accompanies this skip. This is the skip path; it requires a real signed-in
+  session.
 - **Option A after sign-out.** In the signed-in shell open Settings, tap
   `Sign out`, and confirm the dialog (see [sign-out](./sign-out.md)); then sign in
   again with Google. Onboarding shows again because the flag and style were
@@ -86,9 +90,9 @@ Preconditions:
   real sign-in and therefore blocks the live onboarding path; record the gap and
   leave the device-backed acceptance box unchecked. Task #50 owns final live
   sign-in journey evidence.
-- `verify.sh launch --signed-in` injects the debug-only returning-user shell
-  (`isNewUser = false`); it cannot reach onboarding and is not auth proof. #49
-  removes that bypass.
+- There is no auth bypass; the only entry to onboarding is a real first Google
+  sign-in or sign-in again after Option A sign-out clears the local onboarding
+  flag.
 - Onboarding is local DataStore state. `cleanup` clears the flag and resets the
   style to Hypertrophy; a plain force-stop preserves them.
 - Selecting a style does not persist until `Continue`; `Continue` writes the
@@ -104,5 +108,7 @@ Preconditions:
   the commands above together.
 - The Task #41 live run was blocked by missing local OAuth config; see
   [`verification/evidence/identity/README.md`](../../../../verification/evidence/identity/README.md).
+  Task #50 owns the live onboarding evidence with real OAuth prerequisites;
+  #49 removed the test-only sign-in bypass.
 - Impeccable Operate-mode screen pass notes and DESIGN.md token decisions for
   Task #41 are recorded in the same evidence README.
