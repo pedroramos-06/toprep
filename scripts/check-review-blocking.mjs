@@ -182,7 +182,7 @@ if (existsSync(verifyPath)) {
   if (sessionBody && /shared_prefs/.test(sessionBody)) {
     const normalizedSessionBody = sessionBody.replace(/\\\r?\n/g, ' ');
     const withoutHarmlessRedirects = normalizedSessionBody
-      .replace(/\d?>>?\s*\/dev\/null\b/g, '')
+      .replace(/(?:&|\d)?>>?\s*\/dev\/null\b/g, '')
       .replace(/\d?>&\d/g, '');
     const usesTempFile = /\b(?:mktemp|temp_file)\b/.test(sessionBody);
     const redirectsPrefsCapture = /shared_prefs[^\n]*?>\s*[^\s;&|]+/.test(withoutHarmlessRedirects);
