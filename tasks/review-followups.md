@@ -754,3 +754,7 @@
 - **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:183` — the harmless-redirect normalizer strips `>/dev/null`, `>>/dev/null`, `N>/dev/null`, and `N>&M`, but not bash `&>/dev/null`, so `shared_prefs ... &>/dev/null` would be treated as a prefs redirect. Suggested fix: add `&>/dev/null` to the harmless-redirect regex.
   - **Decision:** Do — Recurring correctness (scan); include `&>/dev/null` in harmless-redirect normalizer and add fixture; enforcement `scripts/check-review-blocking.mjs`.
   - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
+
+## Checkpoint 35 follow-up 3 (9e86113)
+
+- **N1 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:546-567` — `checkerFixtureExpectations` guards three of the new `/dev/null` fixtures but omits `harness raw session prefs bash &>>/dev/null redirect passes` (added in 9e86113) and the three logcat-wording fixtures from 70488d2 (`application logcat` / `TopRep logs` / all-processes fail); deleting those fixtures would leave the structural guard green. Suggested fix: add the `&>>/dev/null` fixture and logcat-wording fixture names to the expectations list.
