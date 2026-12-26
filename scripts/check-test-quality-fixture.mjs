@@ -276,6 +276,26 @@ runFilesFixture(
   },
   true,
 );
+runFilesFixture(
+  'logcat branch literals only in comments fail',
+  {
+    '.agents/skills/verify-toprep/verify.sh': verifyScript,
+    [testPath]: tokenTest(`        // jwt-like token
+        // could not read captured logcat for token check`),
+  },
+  false,
+);
+runFilesFixture(
+  'logcat branch literals only outside @Test blocks fail',
+  {
+    '.agents/skills/verify-toprep/verify.sh': verifyScript,
+    [testPath]: tokenTest('').replace(
+      'class HarnessTest {',
+      'class HarnessTest {\n    private val labels = listOf("jwt-like token", "could not read captured logcat for token check")',
+    ),
+  },
+  false,
+);
 
 const evidencePath = 'verification/evidence/identity/README.md';
 runFileFixture(

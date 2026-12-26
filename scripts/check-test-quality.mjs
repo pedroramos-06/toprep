@@ -42,18 +42,161 @@ const walkFiles = (dir, predicate, out) => {
   }
 };
 
-const testBlocksOf = (lines) => {
-  const blocks = [];
-  let current = null;
-  for (let index = 0; index < lines.length; index++) {
-    if (/^\s*@Test\b/.test(lines[index])) {
-      if (current) blocks.push(current);
-      current = { startLine: index + 1, lines: [lines[index]] };
-    } else if (current) {
-      current.lines.push(lines[index]);
+const skipKotlinNonCode = (text, index) => {
+  if (text.startsWith('//', index)) {
+    const end = text.indexOf('\n', index + 2);
+    return end === -1 ? text.length : end;
+  }
+  if (text.startsWith('/*', index)) {
+    const end = text.indexOf('*/', index + 2);
+    return end === -1 ? text.length : end + 2;
+  }
+  if (text.startsWith('"""', index)) {
+    const end = text.indexOf('"""', index + 3);
+    return end === -1 ? text.length : end + 3;
+  }
+  const ch = text[index];
+  if (ch === '"' || ch === "'") {
+    let i = index + 1;
+    while (i < text.length) {
+      if (text[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (text[i] === ch) return i + 1;
+      i++;
+    }
+    return text.length;
+  }
+  return index;
+};
+
+const stripKotlinComments = (text) => {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    if (text.startsWith('//', i)) {
+      const end = text.indexOf('\n', i + 2);
+      if (end === -1) break;
+      out += '\n';
+      i = end;
+      continue;
+    }
+    if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end === -1 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+      continue;
+    }
+    if (text.startsWith('"""', i)) {
+      const end = text.indexOf('"""', i + 3);
+      const stop = end === -1 ? text.length : end + 3;
+      out += text.slice(i, stop);
+      i = stop - 1;
+      continue;
+    }
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (text[j] === ch) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      out += text.slice(i, j);
+      i = j - 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+};
+
+const findMatchingDelimiter = (text, openIndex, openChar, closeChar) => {
+  let depth = 0;
+  for (let i = openIndex; i < text.length; i++) {
+    const skipped = skipKotlinNonCode(text, i);
+    if (skipped !== i) {
+      i = skipped - 1;
+      continue;
+    }
+    if (text[i] === openChar) depth++;
+    else if (text[i] === closeChar) {
+      depth--;
+      if (depth === 0) return i;
     }
   }
-  if (current) blocks.push(current);
+  return -1;
+};
+
+const testBlocksOf = (source) => {
+  const lines = source.split('\n');
+  const lineNumberAt = (position) => source.slice(0, position).split('\n').length;
+  const lineStartOf = (lineIndex) => {
+    let offset = 0;
+    for (let i = 0; i < lineIndex; i++) offset += lines[i].length + 1;
+    return offset;
+  };
+  const blocks = [];
+  for (let index = 0; index < lines.length; index++) {
+    const annotation = /^\s*@Test\b/.exec(lines[index]);
+    if (!annotation) continue;
+    const annotationEnd = lineStartOf(index) + annotation[0].length;
+    const rest = source.slice(annotationEnd);
+    const funMatch = /\bfun\b/.exec(rest);
+    if (!funMatch) continue;
+    const funPos = annotationEnd + funMatch.index;
+    if (/^\s*@Test\b/m.test(source.slice(annotationEnd, funPos))) continue;
+    let openParen = -1;
+    for (let i = funPos; i < source.length; i++) {
+      const skipped = skipKotlinNonCode(source, i);
+      if (skipped !== i) {
+        i = skipped - 1;
+        continue;
+      }
+      if (source[i] === '(') {
+        openParen = i;
+        break;
+      }
+      if (source[i] === '{') break;
+    }
+    let searchFrom = funPos;
+    if (openParen !== -1) {
+      const closeParen = findMatchingDelimiter(source, openParen, '(', ')');
+      if (closeParen !== -1) searchFrom = closeParen + 1;
+    }
+    let openBrace = -1;
+    for (let i = searchFrom; i < source.length; i++) {
+      const skipped = skipKotlinNonCode(source, i);
+      if (skipped !== i) {
+        i = skipped - 1;
+        continue;
+      }
+      if (source[i] === '{') {
+        openBrace = i;
+        break;
+      }
+      if (source[i] === '\n' && /^\s*@Test\b/.test(source.slice(i + 1))) break;
+    }
+    if (openBrace === -1) continue;
+    const closeBrace = findMatchingDelimiter(source, openBrace, '{', '}');
+    if (closeBrace === -1) continue;
+    const endLine = lineNumberAt(closeBrace);
+    const blockLines = lines.slice(index, endLine);
+    const body = blockLines.join('\n');
+    blocks.push({
+      startLine: index + 1,
+      lines: blockLines,
+      body,
+      code: stripKotlinComments(body),
+    });
+  }
   return blocks;
 };
 
@@ -208,9 +351,8 @@ const diagnosticLiteralRe =
   /(?:timed out|waiting for text:|waiting for any of:|could not |\bfailed\b|is missing or empty|\bempty\b|\bunexpected\b|usage:|token-like data found|\bunknown\b|\bnot found\b)/i;
 for (const file of files.sort()) {
   const relPath = relative(root, file).replaceAll('\\', '/');
-  const lines = readFileSync(file, 'utf8').split('\n');
-  for (const block of testBlocksOf(lines)) {
-    const body = block.lines.join('\n');
+  for (const block of testBlocksOf(readFileSync(file, 'utf8'))) {
+    const body = block.body;
     if (!/\.isNotEqualTo\(\s*0\s*\)/.test(body)) continue;
     for (let offset = 0; offset < block.lines.length; offset++) {
       const line = block.lines[offset];
@@ -350,7 +492,7 @@ for (const file of files.sort()) {
     ...content.matchAll(/"(?:access_token|refresh_token)"\s*:\s*"([^"]+)"/g),
   ].map((match) => match[1]);
   if (!content.includes('supabase session present: true')) continue;
-  for (const block of testBlocksOf(content.split('\n'))) {
+  for (const block of testBlocksOf(content)) {
     const body = block.lines.join('\n');
     if (!body.includes('supabase session present: true')) continue;
     const location = `${relPath}:${block.startLine}`;
@@ -370,12 +512,18 @@ const verifyPath = join(root, '.agents', 'skills', 'verify-toprep', 'verify.sh')
 if (existsSync(verifyPath)) {
   const verify = readFileSync(verifyPath, 'utf8');
   if (verify.includes('jwt-like token') && verify.includes('could not read captured logcat for token check')) {
-    const testSource = files.map((file) => readFileSync(file, 'utf8')).join('\n');
-    if (!testSource.includes('jwt-like token')) {
-      failures.push('app/src/test: missing fixture coverage for the logcat jwt-like token regex branch');
+    const testBlocks = files.flatMap((file) => testBlocksOf(readFileSync(file, 'utf8')));
+    if (!testBlocks.some((block) => block.code.includes('jwt-like token'))) {
+      failures.push(
+        'app/src/test: missing @Test fixture coverage for the logcat jwt-like token regex branch',
+      );
     }
-    if (!testSource.includes('could not read captured logcat for token check')) {
-      failures.push('app/src/test: missing fixture coverage for the logcat token-check exit-2 branch');
+    if (
+      !testBlocks.some((block) => block.code.includes('could not read captured logcat for token check'))
+    ) {
+      failures.push(
+        'app/src/test: missing @Test fixture coverage for the logcat token-check exit-2 branch',
+      );
     }
   }
 }
