@@ -38,10 +38,11 @@ Preconditions:
 
 - `verify.sh doctor` passes on one authorized physical device with a debuggable
   `app.toprep` build matching the local debug APK.
-- Local configuration has valid `GOOGLE_SERVER_CLIENT_ID`,
-  `PRIVACY_POLICY_URL`, and `TERMS_URL` values, the device has Google Play
-  services, and a real Google account is available for the chooser; the signed-in
-  session must be for a user whose local onboarding flag is not set.
+- Local configuration has valid `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`,
+  `TERMS_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` values, the device
+  has Google Play services, and a real Google account is available for the
+  chooser; the signed-in session must be for a user whose local onboarding flag
+  is not set.
 - Fresh local data: run `$V cleanup` before the run, with
   `V=.agents/skills/verify-toprep/verify.sh`.
 - With blank local OAuth config, onboarding is unreachable: tapping
@@ -86,10 +87,11 @@ Preconditions:
 
 ## Gotchas
 
-- Missing `GOOGLE_SERVER_CLIENT_ID` / `PRIVACY_POLICY_URL` / `TERMS_URL` blocks
-  real sign-in and therefore blocks the live onboarding path; record the gap and
-  leave the device-backed acceptance box unchecked. Task #41 hit this; Task #50
-  ran the real-account path once local OAuth config existed.
+- Missing `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, `TERMS_URL`,
+  `SUPABASE_URL`, or `SUPABASE_PUBLISHABLE_KEY` blocks real sign-in and therefore
+  blocks the live onboarding path; record the gap and leave the device-backed
+  acceptance box unchecked. Task #41 hit this; Task #50 ran the real-account path
+  once local OAuth and Supabase config existed.
 - There is no auth bypass; the only entry to onboarding is a real first Google
   sign-in or sign-in again after Option A sign-out clears the local onboarding
   flag.
