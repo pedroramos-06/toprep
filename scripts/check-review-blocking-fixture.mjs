@@ -174,5 +174,42 @@ PY
     }),
   },
 );
+runFixture(
+  'harness raw session prefs renamed mktemp without trap fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    tmp="$(mktemp)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$tmp"
+    python3 -c "print(open('$tmp').read())"
+    rm -f "$tmp"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs redirect without temp helper fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$prefs"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs temp file with trap passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$tmp"
+    python3 -c "print(1)"`,
+    }),
+  },
+);
 
 console.log('check-review-blocking-fixture: reference and harness invariants validated');

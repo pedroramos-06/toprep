@@ -154,15 +154,19 @@ if (existsSync(verifyPath)) {
     }
   }
   const sessionBody = functionBody(verify, 'capture_session_state() {');
-  if (
-    sessionBody &&
-    /shared_prefs/.test(sessionBody) &&
-    /(?:temp_file|>\s*"\$raw")/.test(sessionBody) &&
-    !/\btrap\s+/.test(sessionBody)
-  ) {
-    failures.push(
-      '.agents/skills/verify-toprep/verify.sh: capture_session_state writes raw token-bearing session prefs to a host temp file without trap cleanup',
-    );
+  if (sessionBody && /shared_prefs/.test(sessionBody)) {
+    const withoutHarmlessRedirects = sessionBody
+      .replace(/\d?>>?\s*\/dev\/null\b/g, '')
+      .replace(/\d?>&\d/g, '');
+    const usesTempFile = /\b(?:mktemp|temp_file)\b/.test(sessionBody);
+    const redirectsPrefsCapture = /shared_prefs[^\n]*?>\s*[^\s;&|]+/.test(withoutHarmlessRedirects);
+    const hasTrap = /\btrap\s+/.test(sessionBody);
+    const pipesPrefsToStdin = /shared_prefs[^\n]*\|/.test(sessionBody);
+    if ((usesTempFile || redirectsPrefsCapture) && !hasTrap && !pipesPrefsToStdin) {
+      failures.push(
+        '.agents/skills/verify-toprep/verify.sh: capture_session_state writes raw token-bearing session prefs to a host temp file or redirect without trap cleanup or stdin pipe',
+      );
+    }
   }
 }
 
