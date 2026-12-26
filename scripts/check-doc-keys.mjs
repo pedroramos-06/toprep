@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Checks active docs against build config keys and the frozen identity gateway contract.
 // Usage: node scripts/check-doc-keys.mjs [--root <dir>]
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, join, relative, resolve } from 'node:path';
 
 const arg = (name) => {
   const i = process.argv.indexOf(name);
@@ -103,6 +103,139 @@ if (gatewaySource && spec) {
     }
     for (const token of ['GoogleTokenResult', 'GoogleIdToken', 'rawNonce']) {
       if (!spec.includes(token)) fail(`SPEC-identity.md is missing frozen gateway contract token ${token}`);
+    }
+  }
+}
+
+const walkMatching = (dir, predicate, out) => {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir)) {
+    if (entry === '.git' || entry === 'build' || entry === 'node_modules' || entry === '.gradle') continue;
+    const p = join(dir, entry);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) walkMatching(p, predicate, out);
+    else if (predicate(entry, p)) out.push(p);
+  }
+};
+const relPath = (file) => relative(root, file).replaceAll('\\', '/');
+const readOptional = (rel) => {
+  const p = join(root, rel);
+  return existsSync(p) ? readFileSync(p, 'utf8') : null;
+};
+
+// Every verify-toprep feature preconditions section that lists any auth config key must list
+// all required auth config keys, so partial key lists cannot drift from the other features.
+const requiredAuthKeys = [...buildKeys].filter((key) =>
+  /^(GOOGLE_SERVER_CLIENT_ID|PRIVACY_POLICY_URL|TERMS_URL|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY)$/.test(key),
+);
+const featureFiles = [];
+walkMatching(
+  join(root, '.agents', 'skills', 'verify-toprep', 'features'),
+  (entry) => entry.endsWith('.md') && entry !== 'README.md',
+  featureFiles,
+);
+for (const file of featureFiles.sort()) {
+  const content = readFileSync(file, 'utf8');
+  const preconditions = /^Preconditions:\s*$/m.exec(content);
+  if (!preconditions) continue;
+  const rest = content.slice(preconditions.index + preconditions[0].length);
+  const end = /\n- \*\*|\n##\s/.exec(rest);
+  const section = end ? rest.slice(0, end.index) : rest;
+  const mentioned = new Set(
+    [...section.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map((m) => m[1]).filter((key) => buildKeys.has(key)),
+  );
+  if (mentioned.size === 0) continue;
+  for (const key of requiredAuthKeys) {
+    if (!mentioned.has(key)) {
+      fail(`${relPath(file)} Preconditions lists auth config keys but omits ${key}`);
+    }
+  }
+}
+
+// Evidence READMEs must keep historical bypass artifacts labelled, must not repeat the same
+// review fix-round heading across task sections, and must not reference nonexistent repository
+// methods.
+const evidenceReadmes = [];
+walkMatching(join(root, 'verification', 'evidence'), (entry) => entry === 'README.md', evidenceReadmes);
+for (const file of evidenceReadmes.sort()) {
+  const content = readFileSync(file, 'utf8');
+  if (content.includes('--signed-in')) {
+    if (
+      !/(?:bypass[^.\n]*remov|remov[^.\n]*bypass)/i.test(content) ||
+      !/not\s+auth\s+proof/i.test(content)
+    ) {
+      fail(`${relPath(file)} mentions --signed-in without noting the bypass removal and "not auth proof"`);
+    }
+  }
+  const seenHeadings = new Set();
+  for (const match of content.matchAll(/^###\s+Review fix round\s+\d+\s*$/gm)) {
+    const heading = match[0].trim();
+    if (seenHeadings.has(heading)) {
+      fail(`${relPath(file)} repeats heading "${heading}" across task sections`);
+      break;
+    }
+    seenHeadings.add(heading);
+  }
+}
+
+const sourceMethods = new Map();
+const sourceFiles = [];
+walkMatching(join(root, 'app', 'src', 'main'), (entry) => entry.endsWith('.kt'), sourceFiles);
+walkMatching(join(root, 'domain', 'src', 'main'), (entry) => entry.endsWith('.kt'), sourceFiles);
+for (const file of sourceFiles) {
+  const className = basename(file).replace(/\.kt$/, '');
+  const source = readFileSync(file, 'utf8');
+  const entry = sourceMethods.get(className) ?? { file: relPath(file), methods: new Set() };
+  for (const match of source.matchAll(/\bfun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+    entry.methods.add(match[1]);
+  }
+  sourceMethods.set(className, entry);
+}
+const docFiles = [];
+walkMatching(join(root, 'docs'), (entry) => entry.endsWith('.md'), docFiles);
+walkMatching(join(root, 'spec'), (entry) => entry.endsWith('.md'), docFiles);
+walkMatching(join(root, 'verification'), (entry) => entry.endsWith('.md'), docFiles);
+walkMatching(join(root, '.agents', 'skills', 'verify-toprep'), (entry) => entry.endsWith('.md'), docFiles);
+for (const rel of ['README.md', 'AGENTS.md', 'PRODUCT.md', 'DESIGN.md', 'CONSTRAINTS.md']) {
+  if (existsSync(join(root, rel))) docFiles.push(join(root, rel));
+}
+const methodSuffixRe =
+  /(?:Repository|Store|Coordinator|Manager|Client|Dao|ViewModel|Screen|Cleaner|Applier|Provider|Monitor|Gateway|Scheduler)$/;
+const methodRefRe = /`([A-Z][A-Za-z0-9_]*)\.([a-z][A-Za-z0-9_]*)(?:\(\))?`/g;
+for (const file of [...new Set(docFiles)].sort()) {
+  const content = readFileSync(file, 'utf8');
+  for (const match of content.matchAll(methodRefRe)) {
+    const className = match[1];
+    const method = match[2];
+    if (!methodSuffixRe.test(className)) continue;
+    const source = sourceMethods.get(className);
+    if (!source || source.methods.has(method)) continue;
+    fail(`${relPath(file)} references ${className}.${method} but ${source.file} declares no fun ${method}`);
+  }
+}
+
+// A recorded hosted missing-JWT code that matches the delete-account function's own 401 body
+// must be attributed to the function handler rather than the Edge gateway.
+const deleteAccountSource = readOptional('supabase/functions/delete-account/index.ts');
+if (deleteAccountSource) {
+  const functionCodes = new Set(
+    [...deleteAccountSource.matchAll(/jsonResponse\(\s*401\s*,\s*\{\s*error:\s*"([^"]+)"/g)].map((m) => m[1]),
+  );
+  for (const file of [...new Set(docFiles)].sort()) {
+    const content = readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/missing JWT:\s*status=401[^\n]*?code=([A-Za-z0-9_]+)/g)) {
+      if (!functionCodes.has(match[1])) continue;
+      const window = content.slice(match.index, match.index + 700);
+      if (!/function(?:'s)?\s+(?:own\s+)?(?:401\s+handler|handler|body)/i.test(window)) {
+        fail(
+          `${relPath(file)} records missing-JWT code ${match[1]} from the function handler without stating it is the function's own 401 body`,
+        );
+      }
     }
   }
 }
