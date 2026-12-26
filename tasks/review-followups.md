@@ -352,16 +352,19 @@
 
   - **Applied:** 3748589
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 ## Task #37 (fa6f517)
 
 - **N1 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:62-64` — the Code Style snippet still declares `suspend fun getIdToken(serverClientId: String): Result<String>`, which cannot carry the per-attempt nonce and contradicts the frozen `GoogleTokenResult`/`GoogleIdToken` contract and `docs/plans/identity.md:15,82`. Suggested fix: update the spec snippet/note so #38/#39 do not implement against the stale signature.
   - **Decision:** Do — Fix stale SPEC-identity snippet; enforced by scripts/check-doc-keys.mjs doc/source contract check.
   - **Applied:** 5e4b466
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:231-238` — `authModuleProvidesCredentialManagerBackedGateway` only asserts `isInstanceOf(CredentialManagerGoogleTokenGateway::class.java)`; the real `credentialManagerRequester` (`CredentialManager.create`, `getCredential`, and the context passed to them) is never executed, so a context or wiring regression stays green. Suggested fix: inject a credential-manager/requester factory seam and assert the context passed to `getCredential`, or cover the real requester in an instrumented/live test.
   - **Decision:** Do — Exercise the requester seam and promote data branch coverage to a blocking ≥80% gate.
   - **Applied:** cc9835e
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Nit] [class: duplicated-logic]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:263-268` — `sha256Hex` is a verbatim copy of the production helper at `CredentialManagerGoogleTokenGateway.kt:110-115`; the fixed `TEST_RAW_NONCE_SHA256` vector already pins the digest, so the helper copy in the per-attempt test adds duplicate logic to maintain. Suggested fix: reuse a fixed nonce/digest fixture or compute expected values from a shared test helper.
   - **Class:** duplicated-logic — Verbatim helpers/mappers and per-kind dispatch copied across files instead of shared extraction.
   - **Decision:** Do — Reuse fixed digest fixture; add scripts/check-duplication.mjs for duplicate Kotlin helpers.
@@ -374,15 +377,18 @@
   - **Decision:** Do — Add real-backend sign-out/rejected-refresh test; enforced by blocking data branch coverage gate.
   - **Applied:** 5b4b1b0
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt` — several error/fallback branches added by this task are untested, consistent with the builder's reported 75.7% data branch coverage: gateway throwing an exception (`SupabaseAuthRepository.kt:87-89`), `GoogleTokenError.InvalidServerClientId` and `Unexpected` (`SupabaseAuthRepository.kt:195-200`), `AuthBackendSignInResult.NotConfigured` (`SupabaseAuthRepository.kt:107`), and `RefreshFailed(userId = null)` falling back to `lastKnownUserId` (`SupabaseAuthRepository.kt:154-156`, `182`). Suggested fix: add one test per branch.
   - **Decision:** Do — Add tests for untested branches; same blocking data branch coverage gate.
   - **Applied:** e68d42f
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Nit] [class: vacuous-test]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:377,385-386` — `val notice = AuthNotice.SessionExpired` and asserting its `toString()` is tautological (a data object cannot hold tokens). Suggested fix: collect the actual notice from `repository.notices` after the rejection emission (as in `noticesFlowYieldsBufferedRejectionNoticeToLaterSubscriber`) and assert its `toString()` there instead.
   - **Class:** vacuous-test — Tests assert tautologies or restated inputs instead of observable behavior, so regressions stay green.
   - **Decision:** Do — Assert the real collected notice; add scripts/check-test-quality.mjs tautological-assertion check.
   - **Applied:** 7677c47
   - **Structural:** scripts/check-test-quality.mjs — 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs — 14501bd
 - **N4 [Nit] [class: other: test-cleanup]** `app/src/test/java/app/toprep/data/remote/auth/AuthRepositoryTest.kt:397-411` — `releaseStop.complete(Unit)` runs only on the happy path; if `withTimeout(5_000) { signOutJob.join() }` (line 408) or `stopEntered.await()` times out, the repository collector thread remains blocked in `runBlocking { releaseStop.await() }` inside `FakeAuthSessionBackend.stopAutoRefresh`, and `scope.cancel()` in `finally` cannot unblock it. Suggested fix: complete `releaseStop` in a `finally` (or before rethrowing) so a regression in this test fails cleanly instead of leaking a blocked thread.
   - **Decision:** Do — Complete releaseStop in finally so timeout failures do not leak blocked threads.
 
@@ -402,18 +408,22 @@
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Update the lifecycle row to include the enforced data-branch coverage gate.
   - **Applied:** 64b961d
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 - **N5 [Optional] [class: doc-drift]** `docs/verification/foundation-rls.md:46-49` — completed human-prerequisite still says "anon key" with no historical-key note. Suggested fix: annotate like the other two notes.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Annotate the historical anon-key note consistently with the other two notes.
   - **Applied:** 6ac2daf
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 - **N6 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/remote/auth/GoogleTokenGatewayTest.kt:282-315` — requester seam test invokes requester once, so `createCalls == 1` doesn't distinguish lazy caching from re-creating per call. Suggested fix: invoke twice and assert `createCalls` stays 1.
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) — 7b44d17
   - **Decision:** Do — Invoke the requester twice and assert createCalls stays 1 so the test proves lazy caching.
   - **Applied:** 24a3143
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N7 [Optional] [class: doc-drift]** `spec/SPEC-identity.md:74-82` — snippet references `GoogleTokenError` without defining it despite frozen contract having the sealed interface. Suggested fix: add variants or link them.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Decision:** Do — Document the GoogleTokenError variants in the spec snippet/link so implementers do not invent error cases.
   - **Applied:** 800198f
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 - **N8 [Optional] [class: other: diagnostics]** `app/src/test/java/app/toprep/tooling/FloorGuardFixtureTest.kt:20-26` — when the fixture exits non-zero, assertions report only the exit code; attach the captured merged output (e.g. `assertWithMessage(output)`) so a failing fixture prints which case failed. On timeout `destroyForcibly()` is followed by reading the stream without reaping the process; calling `waitFor()` after `destroyForcibly()` would avoid a lingering process if the kill is delayed. Suggested fix: include output in failure message and reap the process after forced destroy.
   - **Decision:** Do — Include captured fixture output in failure messages and reap the process after forced destroy.
   - **Applied:** bee414b
@@ -424,6 +434,7 @@
   - **Decision:** Do — Narrow rejection matching to explicit disposition forms and add a regression fixture so resolved entries containing words like "invalid" are still validated.
   - **Applied:** 9c6bf7f
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 
 ## Task 39 (137ee67)
 
@@ -435,14 +446,17 @@
   - **Decision:** Do — Guard CustomTabs launch failures with runCatching plus a unit test so Privacy/Terms taps cannot crash; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Applied:** 69b9ca1
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/SignInScreen.kt:55` — `context.findActivity() ?: context` silently falls back to a non-Activity `Context`, although `AuthRepository.signInWithGoogle` documents that `activityContext` must be Activity-backed (`AuthRepository.kt:27`). Suggested fix: treat a missing Activity as a prevented/unavailable sign-in or an explicit error.
   - **Decision:** Do — Surface an explicit unavailable-sign-in error when no Activity context exists; small local fix covered by the same correctness regression-test enforcement.
   - **Applied:** 4c7ed0b
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N4 [Nit] [class: test-gap]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:296` — the hard-coded-copy guard only matches named `text = "..."`/`message = "..."` arguments and only scans `SignInScreen.kt`; a positional `Text("...")` or a hard-coded string in another new composable would slip through. Suggested fix: broaden the pattern (e.g. any `"..."` literal in non-import code) or lean on a lint rule.
   - **Decision:** Do — Broaden or replace the copy guard before #41/#49 add composables; test-gap class enforced by scripts/check-test-quality.mjs and check-coverage.mjs.
   - **Applied:** 60dc3aa
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 
 ## Task 40 (7f50e1f)
 
@@ -456,14 +470,17 @@
   - **Decision:** Do — Pair semantic resource assertions with the guard and harden the regex together with Task 39 N4; test-gap class enforced by scripts/check-test-quality.mjs/check-coverage.mjs.
   - **Applied:** be2e0dd
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/remote/auth/SupabaseAuthRepository.kt:169-176` — `resetUserSettingsSafely` swallows `IOException`, which is the right trade-off over crashing, but the failure is then forgotten: `ONBOARDING_COMPLETED` stays `true` on disk, so a single transient write failure makes the next sign-in skip onboarding (Option A not honoured until the next successful sign-out), and `AuthRepositoryTest.explicitSignOutCompletesWhenSettingsResetFails` (`:487-502`) now pins `isNewUser = false` for that path. Suggested fix: best-effort retry of the reset on a later signed-out initialization/next sign-out once writes succeed, or document the degraded state in the feature map (`features/onboarding.md` `onboarding-reset`).
   - **Decision:** Do — Record the degraded reset state in the onboarding feature map and add a best-effort retry when a signed-out init/next sign-out succeeds; covered by correctness regression-test enforcement.
   - **Applied:** c4c9958
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N3 [Optional] [class: correctness]** `app/src/main/java/app/toprep/feature/auth/OnboardingViewModel.kt:49-61` — `onRouteEntered` reloads only when `Content.isCompleted`, so an uncompleted selection survives a session expiry mid-onboarding (`SignedOut` → sign-in again in the same Activity, possibly as a different user): the retained ViewModel shows the previous session's unpersisted style preselected while DataStore holds the reset default (`HYPERTROPHY`). Suggested fix: also reload when the route is re-entered after a `SignedOut` transition or key the ViewModel per signed-in user/session.
   - **Decision:** Do — Reload or re-key onboarding state after a SignedOut transition so a previous session's unpersisted style is not carried to another user; covered by correctness regression-test enforcement.
   - **Applied:** f6a1b45
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 
 ## Checkpoint 32 follow-up (f6a1b45)
 
@@ -471,6 +488,7 @@
   - **Decision:** Do — Add sign_in_error_unavailable to the failure-message enumeration; test-gap class enforced by scripts/check-test-quality.mjs and check-coverage.mjs.
   - **Structural:** node scripts/check-coverage.mjs (blocking data-branch ≥80% gate) + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
   - **Applied:** 4326be2
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: other: guard-robustness]** `app/src/test/java/app/toprep/testing/AuthUiSourceGuard.kt:13,29` — comments are stripped with `//[^\n]*` before string-literal matching, so a hard-coded copy literal containing `//` (e.g. a URL or `"a // b"`) loses its closing quote; if that dangling quote is the last quote in the combined sanitized source, `HARD_CODED_TEXT_LITERAL` finds no pair and the guard passes. Suggested fix: strip comments with a string-aware scan (or run the literal regex before comment stripping).
   - **Decision:** Do — Make comment stripping string-aware (or match literals before comment stripping) so a `//` inside a literal cannot hide copy; small test-guard fix with a regression test.
   - **Applied:** 4ef3deb
@@ -478,6 +496,7 @@
   - **Decision:** Do — Gate the degraded-state reset retry so a transient storedUserId read failure or unconfigured cold start cannot wipe a stored-session user's onboarding/settings/watermarks; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** dd21209
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N4 [Optional] [class: duplicated-logic]** `app/src/test/java/app/toprep/feature/auth/SignInScreenTest.kt:192-202` and `OnboardingScreenTest.kt:306-316` — both test functions now run the identical `AuthUiSourceGuard.sanitizedAuthUiSource()` token/copy assertions twice. Suggested fix: extract one shared assertion helper (e.g. `AuthUiSourceGuard.assertNoHardCodedCopyOrTokens()`) so the shared guard remains single-sourced.
   - **Decision:** Do — Extract one shared AuthUiSourceGuard assertion helper used by both auth/onboarding tests; duplicated-logic class enforced by scripts/check-duplication.mjs.
   - **Structural:** scripts/check-duplication.mjs — 243fbbd
@@ -489,16 +508,19 @@
   - **Decision:** Do — Guard the pending-reset marker read with IOException handling and add a throwing-data fixture so the status collector cannot be cancelled; correctness class enforced by scripts/check-review-blocking.mjs requiring regression tests.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** 35ec436
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 
 ## Task 42 (a163b3f)
 
 - **N1 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/data/local/TopRepDatabaseProviderTest.kt:113-166` — the reset/reopen integration test uses an in-memory Room builder, where a new instance is automatically empty and does not exercise the production `Room.databaseBuilder(context, ..., "toprep.db")` file-backed reopen path. Suggested fix: add a file-backed reset/reopen test (populate, reset, verify reopened instance works) or cover the protected path in the Task #43 `LocalDataCleaner` test.
   - **Decision:** Skip — Superseded by Task #43's file-backed Robolectric test (`LocalDataCleanerTest.kt:91`, production `databaseBuilder(..., "toprep.db")`) proving reset/reopen/reuse; provider in-memory tests cover close/reopen/failure/race semantics. test-gap structural enforcement remains `check-coverage.mjs` + `check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 
 ## Task 43 (b42f88b)
 
 - **N1 [Optional] [class: correctness]** `app/src/main/java/app/toprep/data/local/LocalDataCleaner.kt:48` — `syncTriggers.onSignedOut()` → `SyncScheduler.cancelPendingSync()` discards the `Operation` returned by `WorkManager.cancelUniqueWork`, and cancellation is asynchronous; the KDoc claims "no worker writes into Room while it is being cleared", which is not guaranteed for an already-running `SyncWorker`. Suggested fix: await the cancel `Operation` before clearing or soften the KDoc to "cancellation is requested first"; a stricter epoch/user guard on sync writes belongs with #44.
   - **Decision:** Skip — Superseded by Task #44 fix `29d5752` (awaitable `cancelPendingSyncAndAwait`, `LocalDataCleaner.clear()` awaits cancellation, KDoc updated, regression tests added); correctness structural enforcement remains `scripts/check-review-blocking.mjs`.
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 
 ## Task 44 (2068e71)
 
@@ -506,10 +528,12 @@
   - **Decision:** Do — Catch clear/restore failures in the coordinator so the collector survives and the gate reaches a safe retriable state; add a regression test. correctness class enforced by scripts/check-review-blocking.mjs.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** aad05cd
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/core/auth/AuthSessionCoordinatorTest.kt:126-145,171` — `sameUserRestartKeepsLocalData` builds a fresh coordinator with no previous user so it cannot distinguish same-user restore from different-user cold start, and there is no cold-start different-user test; `differentUserAfterSignOutClearsLocalDataBeforeDeliveringSignedIn:171` asserts only `isNotInstanceOf(SignedIn)`. Suggested fix: assert `AuthState.Loading` while the cleaner is gated and add a cold-start different-user test (ties to F1).
   - **Decision:** Do — Tighten the gated assertion to `AuthState.Loading` while the cleaner blocks; cold-start different-user and same-user restart coverage already landed in `29d5752`. test-gap class enforced by `check-coverage.mjs` + `check-test-quality.mjs`.
   - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
   - **Applied:** eb1624a
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Optional] [class: other: hook-semantics]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:50-53,78-85` — which hook handles a restored session is timing-dependent (first emission `Loading` → `onSignedIn()`; first emission `SignedIn` → `onAppStart(true)`); behavior is identical today but `onAppStart(true)` is racy. Suggested fix: use one deterministic restored-session path or document this.
   - **Decision:** Do — Make the restored-session hook path deterministic (single `onSignedIn` path) and update tests, removing the timing-dependent `onAppStart(true)`/`onSignedIn()` branch.
   - **Applied:** 880fb2f
@@ -520,10 +544,12 @@
   - **Decision:** Do — Narrow failure handling so only clear/restore failures retry and mark `enqueuedUserId` only after `onSignedIn()` succeeds; add tests for the failure branches. correctness class enforced by scripts/check-review-blocking.mjs.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** 37b91f4
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N2 [Optional] [class: doc-drift]** `app/src/main/java/app/toprep/data/sync/SyncTriggers.kt:10-14,24-26` — after N3 the coordinator only calls `onAppStart(isSignedIn = false)`; the interface KDoc still describes the app-start hook as enqueueing when a restored session exists, and the `isSignedIn == true` branch is now unreachable from production (only a direct `SyncWorkerTest` call reaches it). Suggested fix: update the contract/simplify the hook, or document that `onSignedIn()` owns all signed-in enqueue paths.
   - **Decision:** Do — Align the `SyncTriggers` contract/KDoc so `onSignedIn()` owns all signed-in enqueue paths (and simplify or document the unreachable `onAppStart(true)` branch); small doc/contract fix. doc-drift class enforced by scripts/check-doc-keys.mjs.
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
   - **Applied:** b6fff5e
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 
 ## Checkpoint 33 follow-up 2 (37b91f4)
 
@@ -531,11 +557,13 @@
   - **Decision:** Do — Retry/handle a failed signed-in sync enqueue independently of a new distinct auth emission (invalidated on sign-out), with a regression test; correctness class enforced by scripts/check-review-blocking.mjs.
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
   - **Applied:** a1fc6be
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 
 ## Checkpoint 33 follow-up 3 (a1fc6be)
 
 - **N1 [Nit] [class: doc-drift]** `app/src/main/java/app/toprep/core/auth/AuthSessionCoordinator.kt:23` — the KDoc says "a failed enqueue retries with bounded backoff", but the implementation uses a constant delay (`ENQUEUE_RETRY_DELAY_MILLIS = 1_000L`), not an increasing backoff. Suggested fix: word it "with bounded retries" or implement actual backoff; no behavior change needed.
   - **Decision:** Skip — Cosmetic KDoc wording only (implementation uses bounded 3-attempt retry with a constant 1s delay; no behavior or correctness impact); not worth another follow-up pass.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 
 ## Task #45 (6186dd9)
 
@@ -546,6 +574,7 @@
   - **Decision:** Do — Recurring test-gap (scan); add AlertDialog/TextButton source assertions and back/scrim dismissal test; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Applied:** c37480f
   - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 
 ## Task #46 (fbe58e0)
 
@@ -553,14 +582,17 @@
   - **Decision:** Do — Recurring test-gap (scan); pin literal `USER_DATA_TABLES` and `USER_SCOPED_BUCKETS` lists so removing a required table/bucket fails tests; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Applied:** b2d6063
   - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: test-gap]** `supabase/functions/delete-account/index.ts:121-122,136-192,272-286` — storage pagination and batch-split paths are not exercised (fixtures contain at most 2 objects per bucket), so dropping the page loop, failing to advance `offset`, or processing only the first delete batch would stay green. Suggested fix: add a test with >100 objects in one user prefix (or parameterize page/batch size) to cover page advance and multiple DELETE batches.
   - **Decision:** Do — Recurring test-gap (scan); add a >100-object/parameterized test covering page advance and second DELETE batch; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Applied:** bfc2d48
   - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Optional] [class: doc-drift]** `supabase/functions/delete-account/README.md:41-46` — The deployment procedure lists only `supabase secrets set` and `supabase functions deploy`; after the new `20261225000001_service_role_aggregate_grants.sql` migration, a fresh deploy without pushed migrations would hit PostgREST 403/42501 on row deletion. Suggested fix: add `supabase db push` (or note migrations through `20261225000001` must be applied for the `service_role` SELECT/DELETE grants) to the deployment procedure.
   - **Decision:** Do — Recurring doc-drift (scan); document `supabase db push`/migration prerequisite so fresh deployments don't hit 403; enforcement `scripts/check-doc-keys.mjs`.
   - **Applied:** e3c5051
   - **Structural:** scripts/check-doc-keys.mjs — aa8f361
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
 
 ## Task #47 (a0d1d7d)
 
@@ -575,54 +607,88 @@
   - **Decision:** Do — Recurring test-gap (scan); add a real `LocalDataCleaner` + `SupabaseAuthRepository` deletion-success test; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Applied:** d211ad5
   - **Structural:** node scripts/check-coverage.mjs + scripts/check-test-quality.mjs — 7b44d17, 68ca15e
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 
 ## Task #48 (f4086bc)
 
 - **N1 [Optional] [class: vacuous-test]** `docs/verification/sql/identity_isolation.sql:380-395` — the 11th result row (`TRANSACTION: all probe rows/users rolled back`) is a hardcoded `'PASS'` emitted before `rollback;`; it cannot fail even if the script were changed to commit or if probe rows persisted. The actual cleanup proof is the separate post-run read-only query in `identity-rls.md:171-187`. Suggested fix: remove this static row or relabel it as script completion (e.g., `ROLLBACK: transaction closing; verify cleanup with post-run query`) so no green row is emitted for something the script does not assert.
   - **Decision:** Do — Recurring vacuous-test (scan); remove or relabel the hardcoded PASS row so no green row is emitted for an unasserted property; enforcement `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs — 14501bd
+  - **Applied:** fd5ad0e
 - **N2 [Optional] [class: vacuous-test]** `docs/verification/sql/identity_isolation.sql:30-33` (same pattern at `45-48`, `60-63`, `193-197`, `262-264`) — the `IF v_row.user_id <> … OR v_row.data <> …` checks silently pass when `SELECT INTO v_row` returns zero rows, because PL/pgSQL treats `NULL` in `IF` as false (`NULL <> x` is `NULL`). A mutation removing `return next` from `sync_apply` would leave A1/B3 green (the count checks still pass because the insert occurred). Suggested fix: guard with `if not found or …` or use `is distinct from` for the compared fields.
   - **Decision:** Do — Recurring vacuous-test (scan); guard with `if not found or …`/`is distinct from` so empty `SELECT INTO` cannot pass silently; enforcement `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs — 14501bd
+  - **Applied:** baa5b14
 - **N3 [Optional] [class: doc-drift]** `docs/verification/identity-rls.md:131,148-155` — the recorded missing-JWT response `code=unauthorized` is the function's own 401 body (`supabase/functions/delete-account/index.ts:71`), not the Edge gateway code `UNAUTHORIZED_NO_AUTH_HEADER` recorded for the same endpoint in Task #46 (`verification/evidence/identity/README.md:645`). The narrative says the gateway rejects both missing and invalid JWTs before invocation, which is inconsistent with that output for the missing-header case. Suggested fix: record the exact response body and correct the gateway-vs-function explanation so future readers know which layer is load-bearing.
   - **Decision:** Do — Recurring doc-drift (scan); record exact missing-JWT response body and correct the gateway-vs-function explanation; enforcement `scripts/check-doc-keys.mjs`.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
+  - **Applied:** 14468d9
 
 ## Task #49 (4a4552a)
 
 - **N1 [Optional] [class: correctness]** `.agents/skills/verify-toprep/verify.sh:430` — the token check scans the entire device logcat buffer (`logcat -d`) rather than the app's logs, while help text (`verify.sh:39`) and `SKILL.md:78` describe "app logcat". Log lines from other processes mentioning `access_token` or a JWT-like string will fail the journey spuriously. Suggested fix: filter to the `app.toprep` pid/uid or document the full-buffer scan.
   - **Decision:** Do — Recurring correctness (scan); filter logcat to `app.toprep` pid/uid or document the full-buffer scan so help text matches behavior; enforcement `scripts/check-review-blocking.mjs`.
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Applied:** d431651
 - **N2 [Optional] [class: security]** `.agents/skills/verify-toprep/verify.sh:371-374,419` — `capture_session_state` writes the raw token-bearing prefs XML to a host temp file before parsing; `rm -f "$raw"` only runs on the success path, so an interruption or Python failure leaves live tokens in `/tmp`. Suggested fix: pipe `adbs exec-out ... cat` directly into Python, or add a `trap` cleanup.
   - **Decision:** Do — Recurring security (scan); pipe session prefs directly into Python or add trap cleanup so raw tokens cannot linger in `/tmp`; enforcement `scripts/check-review-blocking.mjs`.
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
+  - **Applied:** ad3ec60
 - **N3 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/MainActivityTest.kt:134-142` — `signedInShowsRoutinesAndSettingsEntry` duplicates `signedInShowsFourDestinationShell` (`MainActivityTest.kt:76-88`) and does not guard the removed bypass. Suggested fix: replace it with a regression test that launches `MainActivity` with `Intent().putExtra("app.toprep.verification.SIGNED_IN", true)` while `FakeAuthState` is `SignedOut` and asserts the sign-in screen with no shell.
   - **Decision:** Do — Recurring test-gap (scan); replace duplicate test with regression guarding removed `SIGNED_IN` extra; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
+  - **Applied:** 2e3f544, d86081d
 - **N4 [Optional] [class: doc-drift]** `.agents/skills/verify-toprep/features/onboarding.md:41-42,89` — onboarding preconditions still list only `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, and `TERMS_URL`, omitting `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` that the other identity feature files now require for a real session. Suggested fix: add them for consistency.
   - **Decision:** Do — Recurring doc-drift (scan); add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to onboarding preconditions; enforcement `scripts/check-doc-keys.mjs`.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
+  - **Applied:** 811cf65
 - **N5 [Optional] [class: doc-drift]** `verification/evidence/foundation/README.md:21,90,120` — this historical record still presents `$V launch --signed-in` as a runnable command and `shell-routines.png` as shell proof without noting the bypass removal. Suggested fix: add a one-line "predates Task #49 bypass removal, not auth proof" note (like the identity/app-shell docs).
   - **Decision:** Do — Recurring doc-drift (scan); add one-line historical bypass-removal note to foundation README; enforcement `scripts/check-doc-keys.mjs`.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
+  - **Applied:** 403bfc6
 
 ## Task #49 (1942d30)
 
 - **N1 [Optional] [class: doc-drift]** `verification/evidence/identity/README.md:196-208,411-423,842-854` — the same "Review fix round 1" block is duplicated under the historical Task #41, Task #45, and Task #47 run sections (in addition to the appropriate Task #49 audit section at `1135-1147`), misattributing Task #49 harness changes to those earlier dated runs and duplicating the text four times. Suggested fix: keep one entry under the Task #49 audit section and drop the historical-section copies.
   - **Decision:** Do — Recurring doc-drift (scan); keep the fix-round block only under the Task #49 audit section; enforcement `scripts/check-doc-keys.mjs`.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
+  - **Applied:** 33482c2
 
 ## Task #49 (33259ae)
 
 - **N1 [Optional] [class: vacuous-test]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:39,62` — `assertThat(result.output).contains("Routines are coming soon")` / `contains("Continue with Google")` are always satisfied by verify.sh's own timeout message (`timed out after Ns waiting for text: <arg>`), regardless of what the fake UI displayed; tests remain meaningful via non-zero exit and absence of ready line. Suggested fix: assert on `waiting for text:`/specific missing-text behavior or a dump-derived signal instead.
   - **Decision:** Do — Recurring vacuous-test (scan); assert on missing-text/ready-line signal rather than timeout-message substring; enforcement `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs — 14501bd
+  - **Applied:** cc8b9b4
 - **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:97-98` — the journey sign-in test checks `sign-in-session-state.txt` contains `supabase session present: true` but never asserts `access_token: present (redacted)` or that fixture token values (`fake-access-value`, `fake-refresh-value`) are absent; a regression printing tokens would pass. Suggested fix: add `doesNotContain` assertions for the fixture token values.
   - **Decision:** Do — Recurring test-gap (scan); add assertion for redacted session-state flags and absence of fixture token values; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
+  - **Applied:** 9c62dcf
 - **N3 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:162-197` — F4 tests cover capture failure, empty capture, clean buffer, and key-name match, but not the exit-2 read/write-failure branch added at `verify.sh:491-493` or the JWT-like regex branch. Suggested fix: add fixture coverage for those paths if cheap.
   - **Decision:** Do — Recurring test-gap (scan); add fixture coverage for exit-2 branch and JWT regex branch; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
+  - **Applied:** cf7c4f4
 
 ## Task #50 (fc52cfa)
 
 - **N1 [Nit] [class: doc-drift]** `verification/evidence/identity/README.md:1417` — the run notes say sign-out matches `SettingsRepository.clearUserScopedData`, but no such method exists; the repository method is `resetUserSettings()` (`app/src/main/java/app/toprep/data/settings/SettingsRepository.kt:102`), and session storage is cleared separately. Suggested fix: name `SettingsRepository.resetUserSettings()` and note session clearing is handled by the auth store.
   - **Decision:** Do — Recurring doc-drift (scan); name `SettingsRepository.resetUserSettings()` and auth-store session clearing; enforcement `scripts/check-doc-keys.mjs`.
+  - **Structural:** scripts/check-doc-keys.mjs — 6eb8c51
+  - **Applied:** 2b1262d
 - **N2 [Optional] [class: test-gap]** `verification/evidence/identity/README.md:1480-1520` — two listed live checks are not reproducible from the recorded exact commands: the explicit logcat grep block leaves the logcat capture as a comment with an undefined `$raw` (`README.md:1484`), and the policy-link check is prose only (`README.md:1511`) with no captured command/output. Suggested fix: add the exact `adb logcat -d` capture line and the policy-link command sequence/outputs.
   - **Decision:** Do — Recurring test-gap (scan); record exact `adb logcat -d` capture line and policy-link command sequence/outputs; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
+  - **Applied:** cc33599
 
 ## Checkpoint 35 follow-up (2b9512f)
 
 - **N1 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:369-381` — the logcat branch guard only checks that the literals `jwt-like token` and `could not read captured logcat for token check` appear anywhere in test source, so a test name/comment could satisfy it without a `@Test` that drives the `jwt` mode or the directory-output branch. Suggested fix: scope the literal check to `@Test` blocks and add a fixture where the literal appears only in a comment.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N2 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:357-359` — the session-evidence guard requires only `access_token: present (redacted)` plus fixture-token absence; deleting the `refresh_token: present (redacted)` assertion from both journey tests would stay green despite the finding asking for redacted flags (plural). Suggested fix: derive required fields from both fixture token keys.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N3 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:332-343` — the bypass-regression guard checks the `SIGNED_IN` string and `AuthState.SignedOut` anywhere in any test file, not in the same `@Test` block or alongside `putExtra`/`ActivityScenario.launch`. Suggested fix: require both in one `@Test` block so a comment or unrelated `SignedOut` test cannot satisfy it.
+  - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 2b9512f
 - **N4 [Optional] [class: security]** `scripts/check-review-blocking.mjs:156-166` — the raw-prefs temp-file invariant matches only `temp_file` or `> "$raw"`; a regression using a different variable name (e.g. `tmp`/`prefs`) with `mktemp` and no trap would pass. Suggested fix: flag any `mktemp`/`temp_file` or redirected capture inside `capture_session_state` unless a `trap` or stdin pipe is present.
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
 - **N5 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:126-155` — the logcat scope check is skipped entirely if `capture_logcat_token_check` starts using `--pid`/`pidof`, so the docs saying "all processes" could drift in the reverse direction unnoticed. Suggested fix: assert the filtered case requires app-scoped docs.
+  - **Structural:** scripts/check-review-blocking.mjs — 039cacc
