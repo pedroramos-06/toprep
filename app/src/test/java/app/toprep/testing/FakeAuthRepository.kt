@@ -18,7 +18,9 @@ class FakeAuthRepository(
     private val noticeFlow = MutableSharedFlow<AuthNotice>(extraBufferCapacity = noticeBufferSize)
     override val notices: Flow<AuthNotice> = noticeFlow
     val signInContexts = mutableListOf<Context>()
+    var signOutCalls = 0
     var onSignIn: suspend (Context) -> SignInResult = { SignInResult.Success }
+    var onSignOut: suspend () -> Unit = {}
 
     fun setAuthState(state: AuthState) {
         authStateFlow.value = state
@@ -33,5 +35,8 @@ class FakeAuthRepository(
         return onSignIn(activityContext)
     }
 
-    override suspend fun signOut() = Unit
+    override suspend fun signOut() {
+        signOutCalls += 1
+        onSignOut()
+    }
 }

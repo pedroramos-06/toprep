@@ -10,6 +10,7 @@ import app.toprep.data.remote.SupabaseSyncRemoteDataSource
 import app.toprep.data.remote.SyncRemoteDataSource
 import app.toprep.data.settings.SettingsRepository
 import app.toprep.data.sync.AndroidConnectivityMonitor
+import app.toprep.data.sync.ConnectivityMonitor
 import app.toprep.data.sync.RoomSyncLocalStore
 import app.toprep.data.sync.SupabaseSyncUserProvider
 import app.toprep.data.sync.SyncEngine
@@ -85,11 +86,17 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun provideSyncStatusMonitor(
+    fun provideConnectivityMonitor(
         @ApplicationContext context: Context,
+    ): ConnectivityMonitor = AndroidConnectivityMonitor(context)
+
+    @Provides
+    @Singleton
+    fun provideSyncStatusMonitor(
+        connectivityMonitor: ConnectivityMonitor,
         databaseProvider: TopRepDatabaseProvider,
     ): SyncStatusMonitor = SyncStatusMonitor(
-        connectivityMonitor = AndroidConnectivityMonitor(context),
+        connectivityMonitor = connectivityMonitor,
         databaseProvider = databaseProvider,
     )
 }

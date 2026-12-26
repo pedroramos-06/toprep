@@ -3,6 +3,9 @@ package app.toprep.data.remote
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncRecord
+import app.toprep.testing.FakeHttpEngine
+import app.toprep.testing.RecordedRequest
+import app.toprep.testing.StubResponse
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import io.github.jan.supabase.SupabaseClient
@@ -11,25 +14,8 @@ import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.HttpClientEngineBase
-import io.ktor.client.engine.HttpClientEngineCapability
-import io.ktor.client.engine.HttpClientEngineConfig
-import io.ktor.client.plugins.HttpTimeoutCapability
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
-import io.ktor.http.HttpProtocolVersion
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.Url
-import io.ktor.http.content.OutgoingContent
-import io.ktor.util.date.GMTDate
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.InternalAPI
-import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -43,7 +29,6 @@ import kotlinx.serialization.json.put
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
-import kotlin.coroutines.CoroutineContext
 
 class SupabaseSyncRemoteDataSourceTest {
     @Test
@@ -643,75 +628,4 @@ class SupabaseSyncRemoteDataSourceTest {
         const val RECORD_ID = "11111111-1111-4111-8111-111111111111"
         const val COLUMNS = "id,user_id,data,schema_version,updated_at,deleted_at,updated_by"
     }
-}
-
-private data class RecordedRequest(
-    val method: HttpMethod,
-    val url: Url,
-    val headers: Headers,
-    val contentType: String?,
-    val body: String,
-)
-
-private data class StubResponse(
-    val statusCode: Int = 200,
-    val body: String = "[]",
-    val headers: List<Pair<String, String>> = emptyList(),
-)
-
-@OptIn(InternalAPI::class)
-private class FakeHttpEngine(
-    private val respond: (RecordedRequest) -> StubResponse,
-) : HttpClientEngineBase("fake") {
-    override val config: HttpClientEngineConfig = HttpClientEngineConfig()
-
-    override val supportedCapabilities: Set<HttpClientEngineCapability<*>> =
-        setOf(HttpTimeoutCapability)
-
-    val requests: MutableList<RecordedRequest> = mutableListOf()
-
-    override suspend fun execute(data: HttpRequestData): HttpResponseData {
-        val request =
-            RecordedRequest(
-                method = data.method,
-                url = data.url,
-                headers = data.headers,
-                contentType = data.body.contentType?.toString(),
-                body = data.body.readText(),
-            )
-        requests += request
-        val stub = respond(request)
-        val callContext = callContextFrom(currentCoroutineContext())
-        return HttpResponseData(
-            statusCode = HttpStatusCode.fromValue(stub.statusCode),
-            requestTime = GMTDate(),
-            headers =
-                Headers.build {
-                    append(HttpHeaders.ContentType, "application/json")
-                    stub.headers.forEach { (name, value) -> append(name, value) }
-                },
-            version = HttpProtocolVersion.HTTP_1_1,
-            body = ByteReadChannel(stub.body, Charsets.UTF_8),
-            callContext = callContext,
-        )
-    }
-}
-
-private suspend fun OutgoingContent.readText(): String = when (this) {
-    is OutgoingContent.ByteArrayContent -> bytes().decodeToString()
-    is OutgoingContent.ReadChannelContent -> readFrom().toByteArray().decodeToString()
-    else -> ""
-}
-
-// Reflection is pinned to Ktor 3.6.3: KtorCallContextElement and getCallContext are internal to
-// the Ktor engine API, so the call context is copied by name for the fake engine's responses.
-private fun callContextFrom(context: CoroutineContext): CoroutineContext {
-    var callContext: CoroutineContext? = null
-    context.fold(Unit) { _, element ->
-        if (element.javaClass.name == "io.ktor.client.engine.KtorCallContextElement") {
-            callContext =
-                element.javaClass.getMethod("getCallContext").invoke(element) as CoroutineContext
-        }
-    }
-    return callContext ?: context
 }

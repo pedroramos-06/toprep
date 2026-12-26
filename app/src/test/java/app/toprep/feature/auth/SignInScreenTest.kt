@@ -78,6 +78,14 @@ class SignInScreenTest {
     }
 
     @Test
+    fun signInScreenHasNoSignOutControl() {
+        showSignIn()
+
+        composeRule.onNodeWithText(string(R.string.settings_sign_out)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.settings_sign_out_title)).assertDoesNotExist()
+    }
+
+    @Test
     fun tappingContinueCallsRepositoryWithActivityContext() {
         showSignIn()
 

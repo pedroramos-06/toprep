@@ -5,6 +5,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.SupabaseSerializer
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.serializer.KotlinXSerializer
@@ -142,6 +143,9 @@ private fun createDefaultClient(
         autoLoadFromStorage = true
         autoSaveToStorage = true
         alwaysAutoRefresh = true
+    }
+    install(Functions) {
+        requireValidSession = true
     }
     install(Postgrest)
     install(Storage)

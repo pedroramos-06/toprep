@@ -10,6 +10,7 @@ import io.github.jan.supabase.auth.SettingsSessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
+import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.logging.LogLevel
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -141,6 +142,14 @@ class SupabaseClientProviderTest {
         assertThat(auth.config.autoLoadFromStorage).isTrue()
         assertThat(auth.config.autoSaveToStorage).isTrue()
         assertThat(auth.config.alwaysAutoRefresh).isTrue()
+        assertThat(client.config.loggingConfig.defaultLogLevel).isEqualTo(LogLevel.NONE)
+    }
+
+    @Test
+    fun functionsPluginRequiresAValidSession(): Unit = run {
+        val client = readyClient(url = "https://auth-config-test.supabase.co")
+
+        assertThat(client.functions.config.requireValidSession).isTrue()
         assertThat(client.config.loggingConfig.defaultLogLevel).isEqualTo(LogLevel.NONE)
     }
 

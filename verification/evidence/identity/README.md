@@ -374,3 +374,630 @@ Decisions:
   loading) and a source guard for string resources/design tokens; device
   screenshot could not be captured because the OAuth prerequisite is missing
   (gap above).
+
+## Task #45 sign-out run
+
+Recorded on 2026-12-25 for Task #45 (`Add Settings sign-out with confirmation
+dialog`) on branch `feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `1815d67d4113772970cd7d38573133aae31c5ebbe9db56155263717e7776964b` |
+
+The device was dozing on the secure keyguard for the first attempt
+(`launch --signed-in` timed out while the notification shade/keyguard held
+focus). After waking and dismissing the keyguard, the run below completed
+cleanly.
+
+### Commands and results
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+Settings entry and dialog/cancel path through the debug signed-in shell (dialog
+evidence only; not auth proof):
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity
+$V cleanup
+$V launch --signed-in
+$V wait-text "Routines are coming soon" "Settings"
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Weight unit" "Sign out"
+$V screenshot "$E/task45-settings-with-sign-out.png"
+$V dump "$E/task45-settings-with-sign-out.xml"
+$V tap-text "Default rep style"
+$V wait-text "Strength" "Endurance"
+$V tap-text "Strength"
+$V wait-text "Default rep style" "Strength"
+$V assert-no-text "Hypertrophy"
+$V datastore "$E/task45-datastore-before-dialog"
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "You'll return to the sign-in screen. Local data on this device will be cleared." "Cancel"
+$V screenshot "$E/task45-sign-out-dialog.png"
+$V dump "$E/task45-sign-out-dialog.xml"
+$V tap-text "Cancel"
+$V wait-text "Default rep style" "Strength" "Sign out"
+$V assert-no-text "Sign out?"
+$V datastore "$E/task45-datastore-after-cancel"
+$V screenshot "$E/task45-settings-after-cancel.png"
+$V dump "$E/task45-settings-after-cancel.xml"
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] visible: Routines are coming soon Settings
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Weight unit Sign out
+[verify-toprep] tapped 'Default rep style' at 211,329
+[verify-toprep] visible: Strength Endurance
+[verify-toprep] tapped 'Strength' at 119,603
+[verify-toprep] visible: Default rep style Strength
+[verify-toprep] absent as expected: Hypertrophy
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task45-datastore-before-dialog.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] tapped 'Sign out' at 540,844
+[verify-toprep] visible: Sign out? You'll return to the sign-in screen. Local data on this device will be cleared. Cancel
+[verify-toprep] tapped 'Cancel' at 580,1328
+[verify-toprep] visible: Default rep style Strength Sign out
+[verify-toprep] absent as expected: Sign out?
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task45-datastore-after-cancel.preferences_pb
+default_rep_style
+STRENGTH
+```
+
+Confirm path through the debug signed-in shell (clears local data; the debug
+override keeps the shell visible):
+
+```bash
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "Cancel"
+$V tap-text "Sign out"
+$V wait-text 10 "Default rep style" "Hypertrophy"
+$V assert-no-text "Strength"
+$V datastore "$E/task45-datastore-after-confirm"
+adb -s RX8X901H63M shell run-as app.toprep ls -l files/datastore
+$V screenshot "$E/task45-after-confirm-debug-shell.png"
+$V dump "$E/task45-after-confirm-debug-shell.xml"
+$V cleanup
+```
+
+```text
+[verify-toprep] tapped 'Sign out' at 540,844
+[verify-toprep] visible: Sign out? Cancel
+[verify-toprep] tapped 'Sign out' at 812,1328
+[verify-toprep] visible: Default rep style Hypertrophy
+[verify-toprep] absent as expected: Strength
+verify-toprep: settings DataStore is empty; open the Settings screen first
+total 0
+-rw------- 1 u0_a457 u0_a457 0 2026-12-25 17:45 toprep_settings.preferences_pb
+[verify-toprep] screenshot saved: verification/evidence/identity/task45-after-confirm-debug-shell.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task45-after-confirm-debug-shell.xml
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+```
+
+The dialog dump contains only `Sign out?`, the body copy, `Cancel`, and
+`Sign out` (separate dialog window). After confirming, the Settings rep style
+returned to `Hypertrophy`, `STRENGTH` disappeared, and the settings DataStore
+file was present at 0 bytes (all keys cleared); `verify.sh datastore` therefore
+exits with `settings DataStore is empty`, the expected cleared state.
+
+### Live sign-out gap
+
+Local `.env`/`local.properties` still lack `GOOGLE_SERVER_CLIENT_ID`,
+`PRIVACY_POLICY_URL`, and `TERMS_URL`, so no real signed-in session is available
+on the device. The debug `--signed-in` override forces the signed-in shell even
+after confirm, so the real return-to-sign-in transition and real offline sign-out
+confirmation were **not** verified live in this run. The live run verified the
+Settings Sign out entry, M3 dialog copy/buttons, Cancel leaving DataStore
+unchanged, and confirming clearing the local settings/rep style. The full flow
+(including `deviceId` preservation, sync cancellation, and offline session clear
+through `SupabaseAuthRepository`) is covered by Robolectric/Compose tests:
+
+```bash
+./gradlew test spotlessCheck
+./gradlew :app:testDebugUnitTest --tests 'app.toprep.feature.settings.*' --tests 'app.toprep.feature.auth.SignInScreenTest' --tests 'app.toprep.MainActivityTest'
+```
+
+```text
+BUILD SUCCESSFUL
+```
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map updated for sign-out; live coverage partially
+blocked by the OAuth prerequisite above).
+
+- Source pass: reviewed `SettingsScreen`, `SettingsViewModel`, `LocalDataCleaner`,
+  `SupabaseAuthRepository`, `AuthGate`, and `SignedInShell` against the map.
+- Map changes: added `features/sign-out.md`; indexed it in `features/README.md`;
+  updated `features/onboarding.md` to point Option A after sign-out at the new
+  dialog; updated `features/settings.md` to reference the Sign out feature.
+- Harness: no `verify.sh` change needed; the dialog/cancel/confirm steps use the
+  existing `tap-text`, `wait-text`, `assert-no-text`, `datastore`, screenshot, and
+  dump commands.
+- Live pass: Sign out entry, dialog render, and Cancel verified live; confirm
+  partially verified (local clear only; real return-to-sign-in and offline
+  real-session paths `verified-unreachable` due to missing OAuth config, recorded
+  above and owned by Task #50's real sign-in journey).
+
+## Task #46 delete-account Edge Function deployed verification
+
+Recorded on 2026-12-25 (run started `2026-12-25T21:28:08Z`) for Task #46
+(`Create delete-account Edge Function with JWT verification`) on branch
+`feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Project | `devleqglmwmucuyoomfj` (linked `TopRep`, production) |
+| Function | `delete-account`, version `1`, status `ACTIVE`, `verify_jwt = true` |
+| Deployment | `supabase functions deploy delete-account --use-api --yes` (Docker absent; server-side bundling) |
+| Secret | `SERVICE_ROLE_KEY` initially set to the legacy key, exposed once in local CLI tool output during discovery; rotated on 2026-12-25 (`fix(review)` iteration) to the project's new default secret key (`sb_secret_...`, value redacted); legacy `anon`/`service_role` API keys disabled and legacy HS256 JWT signing key revoked; old key now rejected with `401`; temp files removed (see Credential exposure and Key rotation completion below) |
+| Migration | `20261225000001_service_role_aggregate_grants.sql`; remote migration list matches local through `20261225000001` |
+| Code commits | `fbe58e0` (function), `753a6ca` (service-role grant), `1f06bdd` (initial evidence), `91e0275` (exposure correction), this rotation evidence commit |
+
+### Deployment and migration results
+
+The linked project and authenticated Supabase CLI were already present. The
+`supabase secrets set` command below did not print the key value (the key had
+been captured silently from CLI JSON into a mode-600 env file); however, the
+earlier discovery command exposed the legacy key once in local tool output, as
+disclosed below:
+
+```bash
+supabase secrets set --env-file /tmp/opencode/task46-verify/service.env --yes
+supabase secrets list --output json
+```
+
+```text
+Confirmed by --yes: Set 1 secret on project TopRep (devleqglmwmucuyoomfj) · production
+{"project_ref":"devleqglmwmucuyoomfj","count":1,"message":"Finished supabase secrets set.",...}
+secret names: ['SERVICE_ROLE_KEY']
+SERVICE_ROLE_KEY present: True
+```
+
+Function deployment (Docker is not installed locally, so server-side bundling
+was used):
+
+```bash
+supabase functions deploy delete-account --use-api --yes
+supabase functions list --output json
+```
+
+```text
+Uploading asset (delete-account): supabase/functions/delete-account/deno.json
+Uploading asset (delete-account): supabase/functions/delete-account/index.ts
+{"project_ref":"devleqglmwmucuyoomfj","functions":["delete-account"],"message":"Deployed Functions.",...}
+name: delete-account, status: ACTIVE, version: 1, verify_jwt: true
+```
+
+Forward migration approved for the missing service-role table grants:
+
+```bash
+supabase db push --remote --dry-run
+supabase db push --remote --yes
+supabase migration list --remote
+```
+
+```text
+Would push these migrations:
+ • 20261225000001_service_role_aggregate_grants.sql
+Applying migration 20261225000001_service_role_aggregate_grants.sql...
+Finished supabase db push.
+Local            | Remote           | Time (UTC)
+`20261225000001` | `20261225000001` | `2026-12-25 00:00:01`
+```
+
+Remote grant check after migration (read-only `supabase db query --remote
+--read-only`):
+
+```text
+table               relacl contains                 select  delete  insert  update  bypassrls
+custom_exercises    service_role=rdDxtm/postgres    true    true    false   false   true
+routines            service_role=rdDxtm/postgres    true    true    false   false   true
+sessions            service_role=rdDxtm/postgres    true    true    false   false   true
+```
+
+Before this migration, `service_role` had `Dxtm` only and PostgREST rejected
+row deletes with `403` / SQLSTATE `42501 permission denied for table
+custom_exercises`; after it, the least-privilege `SELECT, DELETE` grants are in
+place.
+
+### Hosted integration run
+
+Method: two ephemeral test users (target and control) were created through the
+Auth Admin API. Their rows were seeded through the authenticated `sync_apply`
+RPC using each user's own JWT (so seeding did not need extra table grants).
+Storage objects were uploaded under `<userId>/` in `exercise-media`: the target
+got 102 objects (101 nested under `pagination/` plus 1 root object, forcing
+storage listing page advance at 100 and a second delete batch) and the control
+got 1 object. The deployed function was invoked with no JWT, an invalid JWT,
+and the target's valid JWT. During this hosted run, the service-role key and
+user JWTs were loaded from a mode-600 temp env file/process memory and were not
+printed by the verification script; the earlier one-time discovery exposure of
+the service-role key is disclosed separately below.
+
+```text
+verification run started: 2026-12-25T21:28:08+00:00
+project: devleqglmwmucuyoomfj (linked TopRep)
+created test users: target=904835d4-80db-436c-ad02-5c08c5679aac control=ea5081ab-286f-424e-a843-beb8f502c765
+password grant sign-in apikey mode: publishable
+password grant sign-in apikey mode: publishable
+seeded rows: target=1 per table, control=1 per table
+uploaded storage objects: target=102 (101 nested + 1 root), control=1
+precheck: target rows=3 storage=102 auth=200; control rows=3 storage=1 auth=200
+missing JWT: status=401 body={"code":"UNAUTHORIZED_NO_AUTH_HEADER","message":"Missing authorization header"}
+missing JWT zero-deletion check: target intact, control intact
+invalid JWT: status=401 body={"code":"UNAUTHORIZED_INVALID_JWT_FORMAT","message":"Invalid JWT"}
+invalid JWT zero-deletion check: target intact, control intact
+valid target JWT: status=200 body={"status":"deleted"}
+postcheck: target rows=0 storage=0 auth=404 (present before); control rows=3 storage=1 auth=200
+hosted deletion verification: PASS
+cleanup complete: yes
+```
+
+- Valid target JWT returned `200 {"status":"deleted"}`. Target rows were gone
+  from `custom_exercises`, `routines`, and `sessions` (`0` each); all 102 target
+  storage objects were gone (`0`), exercising nested-folder recursion, the
+  second 100-item list page, and the second delete batch; the target auth user
+  returned `404` after deletion.
+- Control user data was untouched: `3` rows (`1` per table), `1` storage
+  object, auth status `200`.
+- Missing and invalid JWTs returned `401`; both target and control rows,
+  storage, and auth users remained intact (zero deletions). With
+  `verify_jwt = true`, the Supabase Edge gateway rejects these requests before
+  function invocation; the function's own 401 path is covered by the Deno unit
+  tests, and the successful valid-token run exercised its Supabase Auth
+  `/auth/v1/user` verification.
+- The hosted verification script did not print the service-role key or target
+  JWT, and neither appeared in function response bodies. The separate earlier
+  discovery exposure is disclosed below.
+
+### Cleanup
+
+The script removed storage objects, rows, and both auth users in a `finally`
+block and verified each test user returned `404` with `0` rows and `0` storage
+objects. A final read-only remote query confirmed:
+
+```text
+remaining_task46_users = 0
+```
+
+No real user data or pre-existing accounts were touched.
+
+### Credential exposure disclosure and temp-file cleanup
+
+During credential discovery for this task, `supabase projects api-keys --output
+json` (without `--reveal`) printed the full legacy `service_role` API key in
+local CLI/tool output once. That key was the live active legacy `service_role`
+credential for the linked production project, not a non-live or unused key:
+
+```text
+legacy service_role entries: 1
+type: legacy   description: Legacy service_role API key   key_length: 219
+jwt role claim: service_role   jwt ref claim: devleqglmwmucuyoomfj
+live REST probe status: 200
+```
+
+The same `service_role` entry from that command was captured silently into
+`/tmp/opencode/task46-verify/service.env` and set as the function's
+`SERVICE_ROLE_KEY` secret, so the value exposed once in local tool output is the
+live production admin credential configured on the function. The value is
+redacted from this evidence and was not committed to the repository.
+
+Resolution: on 2026-12-25 the user approved rotation. The exposed legacy key
+has been retired — legacy `anon`/`service_role` API keys were disabled, the
+legacy HS256 JWT signing key was revoked, and `SERVICE_ROLE_KEY` was updated to
+the project's existing new `default` secret key (`sb_secret_...`, value
+redacted). The retired key now returns `401` on REST and Admin probes; see
+[Key rotation completion](#key-rotation-completion-2026-12-25) below.
+
+Temp-file cleanup: temporary credential/output files
+`/tmp/opencode/task46-verify/service.env`, `api-keys.json`, and `api-keys.err`
+(plus `secrets-set.out` and `secrets-list.json`) were deleted immediately after
+use. The remaining non-secret verification script, result file, and
+`__pycache__` were later deleted along with the directory. The rotation step
+also used a mode-600 `/tmp/opencode/task46-rotate/service.env` (deleted
+immediately after `supabase secrets set`), a `secrets-set.out`/`secrets-list`
+JSON (deleted immediately), and a non-secret verification script/result under
+`/tmp/opencode/task46-rotate` (removed after the run). Final checks:
+
+```bash
+if [ -e /tmp/opencode/task46-verify ]; then echo present; else echo absent; fi
+if [ -e /tmp/opencode/task46-rotate ]; then echo present; else echo absent; fi
+find /tmp/opencode -maxdepth 2 -iname '*task46*' -print
+```
+
+```text
+absent
+absent
+```
+
+`find` printed no matching paths. `npm run check:secrets` reported no leaks
+after this evidence update.
+
+### Key rotation completion (2026-12-25)
+
+Rotation was performed with the authenticated Supabase CLI/Management API
+session; the CLI personal access token and key values were read in memory and
+never printed. Deployment stayed at `delete-account` version `1` (`ACTIVE`); no
+redeploy was needed because the function reads `SERVICE_ROLE_KEY` at runtime.
+
+Aggregate table migration and previous function evidence remain valid. The
+legacy key exposure is now remediated:
+
+1. **Updated the function secret** to the project's `default` new secret key
+   (`sb_secret_...`; value redacted). `supabase secrets set --env-file
+   /tmp/opencode/task46-rotate/service.env --yes` returned `Set 1 secret`, and
+   `supabase secrets list --output json` showed `SERVICE_ROLE_KEY` present. The
+   temp env file and command outputs were deleted immediately; no secret was
+   printed or committed.
+2. **Disabled legacy API keys** through the Management API:
+   - `GET /v1/projects/devleqglmwmucuyoomfj/api-keys/legacy` → `200`, `enabled=True`
+   - `PUT /v1/projects/devleqglmwmucuyoomfj/api-keys/legacy?enabled=false` → `200`, `enabled=False`
+   - `GET` after → `200`, `enabled=False`
+   - This deactivates both legacy `anon` and legacy `service_role` keys together
+     (Supabase couples them). The project's publishable key was unchanged and
+     remains active; the app already reads `SUPABASE_PUBLISHABLE_KEY` from local
+     `.env`/environment and `app/build.gradle.kts`, so no repo/config update was
+     required. Existing historical verification notes that mention the old anon
+     key are dated historical context, not active config.
+3. **Revoked the legacy HS256 JWT signing key** (so the leaked JWT is not
+   accepted even when paired with a publishable `apikey`):
+   - Signing keys before: HS256 status `previously_used`; ES256 status `in_use`
+   - `PATCH /v1/projects/devleqglmwmucuyoomfj/config/auth/signing-keys/a841492e-2eb4-4b7c-b412-4d579cd1ff2b`
+     with body `{"status":"revoked"}` → `200`; HS256 status `revoked`
+   - Signing keys after: HS256 status `revoked`; ES256 status `in_use`
+4. **Confirmed old key rejection** (REST/Admin probes, statuses only):
+   - old legacy `service_role` key as `apikey` + `Authorization` → REST `401`, Admin `401`
+   - old legacy `service_role` JWT with publishable `apikey` → REST `401`, Admin `401`
+   - old legacy `anon` key → REST `401`
+   - new default secret key sent on `apikey` only → REST `200`, Admin `404`
+     (authenticated; probe id does not exist), Storage `200`
+5. **Re-ran hosted verification with the new secret key and retired legacy
+   key** (same test design, new ephemeral users):
+
+```text
+verification run started: 2026-12-25T21:49:30+00:00
+project: devleqglmwmucuyoomfj (linked TopRep); service key source: new default secret key (apikey header)
+created test users: target=91d1e041-b2b2-4129-ac4c-0762b435c20f control=5b35f494-6763-41b4-88f8-735a223da600
+seeded rows: target=1 per table, control=1 per table
+uploaded storage objects: target=102 (101 nested + 1 root), control=1
+precheck: target rows=3 storage=102 auth=200; control rows=3 storage=1 auth=200
+missing JWT: status=401 body={"code":"UNAUTHORIZED_NO_AUTH_HEADER","message":"Missing authorization header"}
+missing JWT zero-deletion check: target intact, control intact
+invalid JWT: status=401 body={"code":"UNAUTHORIZED_INVALID_JWT_FORMAT","message":"Invalid JWT"}
+invalid JWT zero-deletion check: target intact, control intact
+valid target JWT: status=200 body={"status":"deleted"}
+postcheck: target rows=0 storage=0 auth=404 (present before); control rows=3 storage=1 auth=200
+hosted deletion verification: PASS
+cleanup complete: yes
+```
+
+The re-run confirmed the deployed function reads the updated secret: target
+rows (`0` across all three tables), storage (`0` from `102`, including
+pagination/batch split), and auth user (`404`) were deleted; control data
+remained (`3` rows, `1` storage object, auth `200`); missing/invalid JWTs
+returned `401` with zero deletions. Cleanup removed both test users and their
+data (`remaining_task46_users = 0`).
+
+## Task #47 account deletion client flow and Settings delete UI run
+
+Recorded on 2026-12-25 for Task #47 (`Add account deletion client flow and
+Settings delete UI`) on branch `feat/identity-sign-out-account-deletion`.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `75abde33903bd05271f8c3dcae3006c073df9bd295aaac5fe2fbdc67be2bac81` |
+
+### Commands and results
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+Settings entry, destructive dialog, and Cancel leaving DataStore untouched
+through the debug signed-in shell (dialog evidence only; not auth proof):
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity
+$V cleanup
+$V launch --signed-in
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Hypertrophy" "Weight unit" "kg" "Sign out" "Delete account"
+$V screenshot "$E/task47-settings-with-delete-account.png"
+$V dump "$E/task47-settings-with-delete-account.xml"
+$V tap-text "Default rep style"
+$V wait-text "Strength" "Endurance"
+$V tap-text "Strength"
+$V wait-text "Default rep style" "Strength"
+$V assert-no-text "Hypertrophy"
+$V datastore "$E/task47-datastore-before-dialog"
+$V tap-text "Delete account"
+$V wait-text "Delete account?" "This permanently deletes your account and all your workout data. This can't be undone." "Cancel"
+$V screenshot "$E/task47-delete-account-dialog.png"
+$V dump "$E/task47-delete-account-dialog.xml"
+$V tap-text "Cancel"
+$V assert-no-text "Delete account?"
+$V wait-text "Default rep style" "Strength" "Delete account"
+$V screenshot "$E/task47-settings-after-dialog-cancel.png"
+$V dump "$E/task47-settings-after-dialog-cancel.xml"
+$V datastore "$E/task47-datastore-after-cancel"
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Hypertrophy Weight unit kg Sign out Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-settings-with-delete-account.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-settings-with-delete-account.xml
+[verify-toprep] tapped 'Default rep style' at 211,329
+[verify-toprep] visible: Strength Endurance
+[verify-toprep] tapped 'Strength' at 119,603
+[verify-toprep] visible: Default rep style Strength
+[verify-toprep] absent as expected: Hypertrophy
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-before-dialog.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] tapped 'Delete account' at 540,1047
+[verify-toprep] visible: Delete account? This permanently deletes your account and all your workout data. This can't be undone. Cancel
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-dialog.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-dialog.xml
+[verify-toprep] tapped 'Cancel' at 456,1328
+[verify-toprep] absent as expected: Delete account?
+[verify-toprep] visible: Default rep style Strength Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-settings-after-dialog-cancel.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-settings-after-dialog-cancel.xml
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-after-cancel.preferences_pb
+default_rep_style
+STRENGTH
+```
+
+Offline-disabled control and clear message:
+
+```bash
+ADB=/home/pedro/Android/Sdk/platform-tools/adb
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode enable
+$V wait-text 20 "Connect to the internet to delete your account." "Delete account"
+$V screenshot "$E/task47-delete-account-offline.png"
+$V dump "$E/task47-delete-account-offline.xml"
+$V tap-text "Delete account"
+$V assert-no-text "Delete account?"
+```
+
+```text
+[verify-toprep] visible: Connect to the internet to delete your account. Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-offline.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-offline.xml
+[verify-toprep] tapped 'Delete account' at 540,1135
+[verify-toprep] absent as expected: Delete account?
+```
+
+The offline dump's clickable parent node for `Delete account` is
+`enabled="false"` (bounds `[45,1068][1035,1203]`), so the control is visibly
+disabled and tapping it opens no dialog.
+
+Confirm failure path (debug signed-in shell has no Supabase session, so the
+repository rejects as not signed in before network; local data remains):
+
+```bash
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode disable
+$ADB -s RX8X901H63M shell am force-stop app.toprep
+$V launch --signed-in
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Strength" "Delete account"
+$V tap-text "Delete account"
+$V wait-text "Delete account?" "Cancel"
+$V tap-text "Delete account"
+$V wait-text "Couldn't delete your account. Try again." "Delete account"
+$V screenshot "$E/task47-delete-account-failure.png"
+$V dump "$E/task47-delete-account-failure.xml"
+$V datastore "$E/task47-datastore-after-failure"
+$V cleanup
+```
+
+```text
+[verify-toprep] cold-launching app.toprep/.MainActivity (signed-in override: 1)
+[verify-toprep] ready: signed-in shell showing the Routines placeholder
+[verify-toprep] tapped 'Settings' at 953,2230
+[verify-toprep] visible: Default rep style Strength Delete account
+[verify-toprep] tapped 'Delete account' at 540,1047
+[verify-toprep] visible: Delete account? Cancel
+[verify-toprep] tapped 'Delete account' at 750,1328
+[verify-toprep] visible: Couldn't delete your account. Try again. Delete account
+[verify-toprep] screenshot saved: verification/evidence/identity/task47-delete-account-failure.png
+[verify-toprep] UI dump saved: verification/evidence/identity/task47-delete-account-failure.xml
+[verify-toprep] settings DataStore copied: verification/evidence/identity/task47-datastore-after-failure.preferences_pb
+default_rep_style
+STRENGTH
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+```
+
+Cancel and failure both kept `default_rep_style = STRENGTH`; the failure state
+shows the error copy and leaves the Settings rep style intact (the debug
+override has no real session, so no server deletion occurred).
+
+### Live account-deletion gap
+
+Local `.env`/`local.properties` still lack `GOOGLE_SERVER_CLIENT_ID`,
+`PRIVACY_POLICY_URL`, and `TERMS_URL`, so no real Google-signed-in session is
+available on the device. The real JWT-authenticated `delete-account` call,
+successful local clear, and return to the sign-in screen were **not** verified
+live in this run; the debug `--signed-in` override keeps the shell visible even
+after a session clear and has no Supabase session, so it cannot prove the real
+success path. The hosted Edge Function deletion contract itself was verified in
+Task #46. The client JWT/header, 401/403/network/500 mapping, no-token/offline
+rejection, success clear/session order, and Compose/ViewModel flows are covered
+by unit/Robolectric/Compose tests:
+
+```bash
+./gradlew test spotlessCheck
+./gradlew :app:testDebugUnitTest --tests 'app.toprep.data.remote.auth.AccountDeletionRepositoryTest' --tests 'app.toprep.feature.settings.*'
+npm run check:task
+```
+
+```text
+BUILD SUCCESSFUL
+check-coverage: changed lines 97.1% (304/313), domain/sync branches 97.7%, data branches 100.0%
+```
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map updated for delete account; live coverage
+partially blocked by the OAuth prerequisite above).
+
+- Source pass: reviewed `AccountDeletionRepository`,
+  `SupabaseAccountDeletionRepository`, `AccountDeletionCoordinator`,
+  `SettingsScreen`, `SettingsViewModel`, `SupabaseClientProvider`, and the
+  deployed `delete-account` README contract against the map.
+- Map changes: added `features/delete-account.md` with the four-section feature
+  contract; indexed it in `features/README.md`; updated `features/settings.md`
+  to list the destructive `Delete account` entry and cross-link the new file.
+- Harness: no `verify.sh` change needed; entry, dialog, cancel, offline-disabled,
+  failure, and real-success steps use the existing `tap-text`, `wait-text`,
+  `assert-no-text`, `datastore`, screenshot, dump, and cleanup commands plus
+  `adb shell cmd connectivity airplane-mode`.
+- Live pass: entry, dialog copy, Cancel, offline disabled state/message, and
+  confirm failure with intact DataStore verified live; real server deletion and
+  return-to-sign-in are `verified-unreachable` due to missing OAuth config and
+  owned by Task #50's live sign-in journey.

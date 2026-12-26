@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.core.auth.AuthState
@@ -67,6 +68,7 @@ class MainActivityTest {
             composeRule.onNodeWithText(string(R.string.sign_in_terms)).assertIsDisplayed()
             composeRule.onNodeWithTag(AUTH_GATE_SPLASH_TEST_TAG).assertDoesNotExist()
             composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertDoesNotExist()
+            composeRule.onNodeWithText(string(R.string.settings_sign_out)).assertDoesNotExist()
             assertNoBottomNavigation()
         }
     }
@@ -83,6 +85,21 @@ class MainActivityTest {
                     .assertIsDisplayed()
             }
             composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun settingsSignOutIsReachableOnlyInSignedInShell() {
+        FakeAuthState.reset(AuthState.SignedIn(userId = "user-1", isNewUser = false))
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitForText(string(R.string.routines_placeholder_title))
+            composeRule
+                .onNode(hasText(string(R.string.nav_settings)) and hasClickAction())
+                .performClick()
+            waitForText(string(R.string.settings_sign_out))
+
+            composeRule.onNodeWithText(string(R.string.settings_sign_out)).assertIsDisplayed()
         }
     }
 

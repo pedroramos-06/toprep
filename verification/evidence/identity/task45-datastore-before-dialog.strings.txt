@@ -1,0 +1,2 @@
+default_rep_style
+STRENGTH

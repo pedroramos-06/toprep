@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "check": "deno check index.ts index.test.ts",
+    "test": "deno test index.test.ts"
+  },
+  "compilerOptions": {
+    "strict": true
+  }
+}

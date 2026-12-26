@@ -61,3 +61,24 @@
   - **Disposition:** fixed in `29d5752` — `SyncScheduler.cancelPendingSyncAndAwait()` awaits the cancel `Operation`, `SyncTrigger.onSignedOut()` returns an awaitable `SyncCancellation`, and cleaner/coordinator await cancellation before clearing or delivering signed-out state.
   - **Regression test:** `app/src/test/java/app/toprep/data/local/LocalDataCleanerTest.kt::clearAwaitsSyncCancellationBeforeClearingLocalData`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #45 (6186dd9)
+
+- **F1 [Required] [class: correctness]** `app/src/main/java/app/toprep/feature/settings/SettingsViewModel.kt:62-76` — The sign-out orchestration ran in the Settings screen's `viewModelScope`, so leaving Settings while sign-out was in flight cancelled it mid-way and could lose user data while leaving the session signed in.
+  - **Disposition:** fixed in `86077b18153941616cec53339ea1e8970826c300` — application-scoped `AuthSignOutCoordinator` owns the flow; regression test clears `ViewModelStore` during suspended `clear()` and asserts clear + session clear complete.
+  - **Regression test:** `app/src/test/java/app/toprep/feature/settings/SettingsViewModelTest.kt::leavingSettingsDuringSignOutStillCompletesLocalClearAndSessionClear`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #46 (fbe58e0)
+
+- **F1 [Required] [class: security]** `verification/evidence/identity/README.md:551,561,628-629,666-676,684-708` — Evidence inaccurately claimed the service-role key was never printed/logged and held only in memory, while the live production legacy `service_role` key had been exposed once in local CLI output and remained active as the function's `SERVICE_ROLE_KEY`; temp env-file cleanup was also unrecorded.
+  - **Disposition:** fixed in `411e17a9da322b9bf665cb7f0435119c6cac4b3a` — evidence corrected and temp files removed in `91e0275`, then exposed legacy `service_role`/`anon` keys disabled and HS256 signing key revoked (old key returns 401), `SERVICE_ROLE_KEY` rotated to the new secret key, hosted integration re-verified PASS with cleanup, all recorded redacted in evidence.
+  - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseClientProviderTest.kt::serviceRolePrefixKeyIsRejected`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #47 (a0d1d7d)
+
+- **F1 [Required] [class: dead-code]** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt:17-49` — extracting `FakeHttpEngine` left 18 unused imports in the test file, violating "no unused code" and ktlint's no-unused-imports rule.
+  - **Disposition:** fixed in `47065a60b63087f924f98bb2c5c65316cac45f50` — removed the 18 unused import lines, kept the four used imports; `./gradlew test spotlessCheck` and `npm run check:task` pass.
+  - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt::pushCallsSyncApplyWithExactParametersAndDecodesCanonicalRow`
+  - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9

@@ -1,8 +1,10 @@
 # Settings
 
 Settings lets a user choose the default rep style (Strength, Hypertrophy, or
-Endurance), shows the fixed kg weight unit as read-only, and persists the
-chosen default rep style across process death and cold restart.
+Endurance), shows the fixed kg weight unit as read-only, persists the chosen
+default rep style across process death and cold restart, and hosts the `Sign out`
+and `Delete account` actions covered in [sign-out](./sign-out.md) and
+[delete-account](./delete-account.md).
 
 ## Sub-features
 
@@ -15,6 +17,10 @@ chosen default rep style across process death and cold restart.
 - `settings-weight-unit` shows Weight unit as `kg` with no click action.
 - `settings-persistence` restores the chosen style after force-stop and cold
   relaunch, with the stored DataStore value still holding it.
+- `settings-destructive-actions` shows `Sign out` and destructive
+  `Delete account` actions at the bottom of the signed-in Settings screen; their
+  dialogs are covered in [sign-out](./sign-out.md) and
+  [delete-account](./delete-account.md).
 
 ## How to get to it (user POV)
 
@@ -33,8 +39,9 @@ Preconditions:
 - Launch the signed-in shell with `$V launch --signed-in`.
 
 - **Open Settings.** Run `$V tap-nav "Settings"` then
-  `$V wait-text "Default rep style" "Hypertrophy" "Weight unit" "kg"`. The
-  Settings screen shows Default rep style = `Hypertrophy` and Weight unit = `kg`.
+  `$V wait-text "Default rep style" "Hypertrophy" "Weight unit" "kg" "Sign out" "Delete account"`.
+  The Settings screen shows Default rep style = `Hypertrophy`, Weight unit =
+  `kg`, and the destructive-action entries.
 - **Capture defaults.** Run `$V screenshot <dir>/settings-01-default-hypertrophy.png`
   and `$V dump <dir>/settings-01-default-hypertrophy.xml`.
 - **Select Strength.** Run `$V tap-text "Default rep style"` then
