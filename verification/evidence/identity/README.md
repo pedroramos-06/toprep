@@ -1373,10 +1373,11 @@ last_signed_in_user_id
 Sign-out cleared `default_rep_style` (`STRENGTH`), `onboarding_completed`, all
 other user-scoped keys, and the stored Supabase session (`supabase session
 present: false`); only `last_signed_in_user_id` remained in the settings
-DataStore, matching `SettingsRepository.clearUserScopedData`. The `Sign out`
-confirmation returned to the signed-out sign-in screen with all shell
-destinations absent. `sign-out-datastore-after` is not empty because of the
-retained last-user id; the cleared user keys are the proof.
+DataStore, matching `SettingsRepository.resetUserSettings()`, while session
+storage is cleared separately by the auth store. The `Sign out` confirmation
+returned to the signed-out sign-in screen with all shell destinations absent.
+`sign-out-datastore-after` is not empty because of the retained last-user id;
+the cleared user keys are the proof.
 
 Option A reset after sign-out: signed in again with real Google (fresh logcat),
 saw onboarding again, selected `Strength`, continued to the shell, then
