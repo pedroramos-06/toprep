@@ -244,6 +244,29 @@ runFixture(
   },
 );
 runFixture(
+  'harness raw session prefs mktemp redirect with or-fallback fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    raw="$(mktemp)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$raw" || die "read failed"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs line-continued redirect without helper fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml \\
+        > "$prefs"`,
+    }),
+  },
+);
+runFixture(
   'harness raw session prefs temp file with trap passes',
   validEntry,
   true,

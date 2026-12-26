@@ -178,13 +178,15 @@ if (existsSync(verifyPath)) {
   }
   const sessionBody = functionBody(verify, 'capture_session_state() {');
   if (sessionBody && /shared_prefs/.test(sessionBody)) {
-    const withoutHarmlessRedirects = sessionBody
+    const normalizedSessionBody = sessionBody.replace(/\\\r?\n/g, ' ');
+    const withoutHarmlessRedirects = normalizedSessionBody
       .replace(/\d?>>?\s*\/dev\/null\b/g, '')
       .replace(/\d?>&\d/g, '');
     const usesTempFile = /\b(?:mktemp|temp_file)\b/.test(sessionBody);
     const redirectsPrefsCapture = /shared_prefs[^\n]*?>\s*[^\s;&|]+/.test(withoutHarmlessRedirects);
     const hasTrap = /\btrap\s+/.test(sessionBody);
-    const pipesPrefsToStdin = /shared_prefs[^\n]*\|/.test(sessionBody);
+    const pipesPrefsToStdin =
+      !redirectsPrefsCapture && /shared_prefs[^\n]*(?<!\|)\|(?!\|)/.test(normalizedSessionBody);
     if ((usesTempFile || redirectsPrefsCapture) && !hasTrap && !pipesPrefsToStdin) {
       failures.push(
         '.agents/skills/verify-toprep/verify.sh: capture_session_state writes raw token-bearing session prefs to a host temp file or redirect without trap cleanup or stdin pipe',
