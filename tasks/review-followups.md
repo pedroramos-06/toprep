@@ -593,3 +593,9 @@
 ## Task #49 (1942d30)
 
 - **N1 [Optional] [class: doc-drift]** `verification/evidence/identity/README.md:196-208,411-423,842-854` — the same "Review fix round 1" block is duplicated under the historical Task #41, Task #45, and Task #47 run sections (in addition to the appropriate Task #49 audit section at `1135-1147`), misattributing Task #49 harness changes to those earlier dated runs and duplicating the text four times. Suggested fix: keep one entry under the Task #49 audit section and drop the historical-section copies.
+
+## Task #49 (33259ae)
+
+- **N1 [Optional] [class: vacuous-test]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:39,62` — `assertThat(result.output).contains("Routines are coming soon")` / `contains("Continue with Google")` are always satisfied by verify.sh's own timeout message (`timed out after Ns waiting for text: <arg>`), regardless of what the fake UI displayed; tests remain meaningful via non-zero exit and absence of ready line. Suggested fix: assert on `waiting for text:`/specific missing-text behavior or a dump-derived signal instead.
+- **N2 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:97-98` — the journey sign-in test checks `sign-in-session-state.txt` contains `supabase session present: true` but never asserts `access_token: present (redacted)` or that fixture token values (`fake-access-value`, `fake-refresh-value`) are absent; a regression printing tokens would pass. Suggested fix: add `doesNotContain` assertions for the fixture token values.
+- **N3 [Optional] [class: test-gap]** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt:162-197` — F4 tests cover capture failure, empty capture, clean buffer, and key-name match, but not the exit-2 read/write-failure branch added at `verify.sh:491-493` or the JWT-like regex branch. Suggested fix: add fixture coverage for those paths if cheap.
