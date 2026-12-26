@@ -798,4 +798,5 @@
 ## Checkpoint 35 follow-up 3 (9e86113)
 
 - **N1 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:546-567` — `checkerFixtureExpectations` guards three of the new `/dev/null` fixtures but omits `harness raw session prefs bash &>>/dev/null redirect passes` (added in 9e86113) and the three logcat-wording fixtures from 70488d2 (`application logcat` / `TopRep logs` / all-processes fail); deleting those fixtures would leave the structural guard green. Suggested fix: add the `&>>/dev/null` fixture and logcat-wording fixture names to the expectations list.
+  - **Decision:** Do — Recurring test-gap (scan); add `&>>/dev/null` and logcat-wording fixture names to `checkerFixtureExpectations`; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-test-quality-fixture.mjs — 0b3cc4b
