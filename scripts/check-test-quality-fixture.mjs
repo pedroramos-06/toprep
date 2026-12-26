@@ -274,10 +274,13 @@ class MainActivityTest {
   true,
 );
 
-const sessionEvidenceTest = (assertions) => `package app.toprep
+const sessionEvidenceTest = (
+  assertions,
+  fixture = '{"access_token":"fake-access-value","refresh_token":"fake-refresh-value"}',
+) => `package app.toprep
 
 class HarnessTest {
-    private val prefs = """{"access_token":"fake-access-value","refresh_token":"fake-refresh-value"}"""
+    private val prefs = """${fixture}"""
 
     @Test
     fun journey() {
@@ -302,6 +305,17 @@ runFilesFixture(
     [testPath]: sessionEvidenceTest(`        assertThat(sessionState).contains("access_token: present (redacted)")
         assertThat(sessionState).doesNotContain("fake-access-value")
         assertThat(sessionState).doesNotContain("fake-refresh-value")`),
+  },
+  false,
+);
+runFilesFixture(
+  'session-evidence test omitting refresh_token redaction fails even when fixture omits refresh_token',
+  {
+    [testPath]: sessionEvidenceTest(
+      `        assertThat(sessionState).contains("access_token: present (redacted)")
+        assertThat(sessionState).doesNotContain("fake-access-value")`,
+      '{"access_token":"fake-access-value"}',
+    ),
   },
   false,
 );

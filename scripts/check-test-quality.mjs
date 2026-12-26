@@ -498,8 +498,9 @@ for (const file of files.sort()) {
   const fixtureEntries = [
     ...content.matchAll(/"((?:access_token|refresh_token))"\s*:\s*"([^"]+)"/g),
   ].map((match) => ({ field: match[1], token: match[2] }));
-  const fixtureFields = [...new Set(fixtureEntries.map((entry) => entry.field))];
-  if (fixtureFields.length === 0) fixtureFields.push('access_token', 'refresh_token');
+  const fixtureFields = [
+    ...new Set(['access_token', 'refresh_token', ...fixtureEntries.map((entry) => entry.field)]),
+  ];
   const fixtureTokens = [...new Set(fixtureEntries.map((entry) => entry.token))];
   if (!content.includes('supabase session present: true')) continue;
   for (const block of testBlocksOf(content)) {
