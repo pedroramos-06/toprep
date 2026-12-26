@@ -299,6 +299,16 @@ runFixture(
   },
 );
 runFixture(
+  'harness raw session prefs bash &>>/dev/null redirect passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml &>>/dev/null`,
+    }),
+  },
+);
+runFixture(
   'harness raw session prefs bash &>/dev/null redirect passes',
   validEntry,
   true,
