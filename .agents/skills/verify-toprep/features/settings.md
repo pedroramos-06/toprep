@@ -58,7 +58,7 @@ Preconditions:
 - **Capture selection.** Run `$V screenshot <dir>/settings-02-selected-strength.png`
   and `$V dump <dir>/settings-02-selected-strength.xml`.
 - **Restart.** Run `adb shell am force-stop app.toprep`, then
-  `$V launch`, `$V tap-nav "Settings"`,
+  `$V launch --restored`, `$V tap-nav "Settings"`,
   `$V wait-text "Default rep style" "Strength"`, and
   `$V assert-no-text "Hypertrophy"`. The stored session restores the signed-in
   shell and the row still shows `Strength` after the cold relaunch; optionally
@@ -68,7 +68,9 @@ Preconditions:
 - **Full journey.** Run `$V journey settings` (optionally with an evidence
   directory) to execute all steps above through real Google sign-in and write
   screenshots, XML dumps, DataStore copies, session state, and `journey.txt`
-  under `verification/evidence/foundation/`. Complete the Google account
+  into a fresh timestamped
+  `verification/evidence/foundation/settings-run-<UTC timestamp>/` directory by
+  default, leaving historical evidence untouched. Complete the Google account
   chooser on the phone when it opens.
 
 ## Gotchas
@@ -79,7 +81,8 @@ Preconditions:
   contains only the menu items (`Strength`, `Hypertrophy`, `Endurance`), so wait
   for `Default rep style` again after choosing an option.
 - Default rep style is `Hypertrophy` on fresh data. `verify.sh cleanup` clears
-  DataStore; `verify.sh launch` alone preserves it.
+  DataStore; `verify.sh launch` and `verify.sh launch --restored` alone preserve
+  it.
 - Weight unit is fixed to `kg` and has no click action; there is no unit picker
   in V1.
 - Settings loading is asynchronous; wait for the rows with `wait-text` rather

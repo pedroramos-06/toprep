@@ -71,13 +71,13 @@ Preconditions:
   The strings view lists `default_rep_style` followed by the chosen style name
   (`STRENGTH`) and the `onboarding_completed` key.
 - **Skip for returning users.** Force-stop with
-  `adb shell am force-stop app.toprep`, run `$V launch`, and wait for
-  `Continue with Google` only if the session is gone; with the session intact the
-  app opens the signed-in shell with `Routines are coming soon` and bottom
-  navigation. Run `$V assert-no-text "Choose your rep style"`; onboarding does
-  not return. See [session](./session.md) for the session-state evidence that
-  accompanies this skip. This is the skip path; it requires a real signed-in
-  session.
+  `adb shell am force-stop app.toprep`, run `$V launch --restored`, and wait for
+  the signed-in shell with `Routines are coming soon` and bottom navigation
+  (`$V launch --restored` already confirms the shell and absent sign-in screen;
+  plain `$V launch` only expects the signed-out entry). Run
+  `$V assert-no-text "Choose your rep style"`; onboarding does not return. See
+  [session](./session.md) for the session-state evidence that accompanies this
+  skip. This is the skip path; it requires a real signed-in session.
 - **Option A after sign-out.** In the signed-in shell open Settings, tap
   `Sign out`, and confirm the dialog (see [sign-out](./sign-out.md)); then sign in
   again with Google. Onboarding shows again because the flag and style were

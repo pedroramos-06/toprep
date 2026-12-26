@@ -40,14 +40,17 @@ Preconditions:
   `app.toprep` build matching the local debug APK.
 - Commands run from the repo root with `V=.agents/skills/verify-toprep/verify.sh`.
 
-- **Launch signed-out.** Run `$V install` once for a fresh build, then
-  `$V launch`. It prints `ready: signed-out entry showing the sign-in screen`.
-- **Capture signed-out proof.** Run
-  `$V screenshot verification/evidence/identity/sign-in-01-launch.png` and
-  `$V dump verification/evidence/identity/sign-in-01-launch.xml`. The artifacts
-  show `TopRep`, the sign-in purpose line, `Continue with Google`, `Privacy
-  Policy`, and `Terms`, with no `Routines`/`History`/`Exercises`/`Settings`
-  bottom labels.
+- **Launch signed-out.** Run `$V cleanup` if a session may exist, `$V install`
+  once for a fresh build, then `$V launch`. It prints
+  `ready: signed-out entry showing the sign-in screen`.
+- **Capture signed-out proof.** Capture into a fresh per-run directory, for
+  example `$V screenshot verification/evidence/identity/manual-run/sign-in-01-launch.png`
+  and `$V dump verification/evidence/identity/manual-run/sign-in-01-launch.xml`.
+  The artifacts show `TopRep`, the sign-in purpose line,
+  `Continue with Google`, `Privacy Policy`, and `Terms`, with no
+  `Routines`/`History`/`Exercises`/`Settings` bottom labels. Never overwrite
+  the tracked historical `verification/evidence/identity/sign-in-01-launch.*`
+  files.
 - **Confirm signed-out gate blocks data destinations.** Run
   `$V wait-text "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."`,
   then `$V assert-no-text "Routines are coming soon"` and
@@ -56,8 +59,8 @@ Preconditions:
 - **Reach the signed-in shell through real auth.** Complete real Google sign-in
   from the sign-in screen (or run `$V journey sign-in`, which drives sign-in,
   onboarding when shown, and captures the shell). With a returning stored
-  session, `$V launch` opens the shell directly; otherwise complete the Google
-  account chooser and onboarding if shown.
+  session, `$V launch --restored` opens the shell directly and waits for it;
+  otherwise complete the Google account chooser and onboarding if shown.
 - **Confirm shell chrome.** Run
   `$V wait-text "Routines are coming soon" "Routines" "History" "Exercises" "Settings"`.
   The Routines placeholder and all four bottom-bar labels are visible, and the
@@ -71,8 +74,10 @@ Preconditions:
   succeeds; real sign-in needs local OAuth config, Play services, and a Google
   account, and the shell cannot be opened by any launch extra.
 - `verify.sh launch` cold-launches (`am start -S`) and preserves app data,
-  including the stored session. Run `verify.sh cleanup` first when signed-out
-  defaults are required; cleanup also clears the session.
+  including the stored session, but waits for the signed-out sign-in screen; use
+  `verify.sh launch --restored` to wait for the signed-in shell from a stored
+  session. Run `verify.sh cleanup` first when signed-out defaults are required;
+  cleanup also clears the session.
 - Splash is the system `SplashScreen` plus the gate's Compose splash while auth
   state is `Loading`; `wait-text` waits for the entry content instead of
   screenshotting early frames.

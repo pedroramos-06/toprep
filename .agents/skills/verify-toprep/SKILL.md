@@ -17,19 +17,29 @@ From the repo root:
 
 ```bash
 .agents/skills/verify-toprep/verify.sh install   # ./gradlew :app:assembleDebug + adb install -r
-.agents/skills/verify-toprep/verify.sh launch
+.agents/skills/verify-toprep/verify.sh launch              # signed-out entry
+.agents/skills/verify-toprep/verify.sh launch --restored   # restored stored session -> shell
 ```
 
-`launch` cold-starts `app.toprep/.MainActivity` with `am start -S -W` and waits
-until the stable signed-out sign-in screen is visible (`Continue with Google`
-and the purpose line `Sign in with Google to keep your lifts and progress in
-sync across devices.`), then prints
+`launch` is for the signed-out entry. It cold-starts `app.toprep/.MainActivity`
+with `am start -S -W` and waits until the stable signed-out sign-in screen is
+visible (`Continue with Google` and the purpose line `Sign in with Google to
+keep your lifts and progress in sync across devices.`), then prints
 `ready: signed-out entry showing the sign-in screen`. A screenshot or UI dump
-taken before that line is not a usable launch.
+taken before that line is not a usable launch. If a stored session is active,
+the app opens the shell instead and plain `launch` times out; use
+`launch --restored`.
 
-`verify.sh launch` does not clear app data; settings and the Supabase session
-persist across launches. Use `verify.sh cleanup` (or a journey's `pm clear`
-step) when a fresh data dir is required. It needs one authorized device (`adb
+`launch --restored` cold-launches without clearing data and waits for the
+signed-in shell (`Routines are coming soon` plus `Routines`, `History`,
+`Exercises`, `Settings`) with the sign-in screen absent, then prints
+`ready: signed-in shell restored from the stored session`. It is for verifying
+session restore; an unauthenticated device keeps showing the sign-in screen and
+timed out, so sign in first or run `journey sign-in`.
+
+Neither launch form clears app data; settings and the Supabase session persist
+across launches. Use `verify.sh cleanup` (or a journey's `pm clear` step) when
+a fresh signed-out data dir is required. It needs one authorized device (`adb
 devices` shows `device`); when more than one is attached, set
 `ANDROID_SERIAL=<serial>`. `ADB` overrides the adb binary; otherwise the script
 uses `adb` on `PATH`, `ANDROID_HOME` / `ANDROID_SDK_ROOT`, or `sdk.dir` in
@@ -87,7 +97,7 @@ coordinates. Run them from the repo root:
 
 ```bash
 V=.agents/skills/verify-toprep/verify.sh
-$V launch
+$V launch [--restored]
 $V dump <output.xml>
 $V screenshot <output.png>
 $V tap-text "<exact text>"
@@ -116,8 +126,10 @@ id`, `access_token: present (redacted)`, `refresh_token: present (redacted)`,
 JWT-like strings and token key names, writes counts/categories without matched
 text, and exits non-zero on a match.
 
-**Sign in and reach the app.** Run `$V journey sign-in` (default evidence dir
-`verification/evidence/identity/`). It clears app data and logcat, cold-launches
+**Sign in and reach the app.** Run `$V journey sign-in` (default evidence dir is
+a fresh timestamped subdirectory such as
+`verification/evidence/identity/sign-in-run-<UTC timestamp>/`, so tracked
+historical artifacts are never overwritten). It clears app data and logcat, cold-launches
 to the signed-out sign-in screen, captures it, taps `Continue with Google`,
 and waits up to `VERIFY_SIGNIN_TIMEOUT` seconds (default 120) for you to
 complete the Google account chooser on the phone. A first-time user sees
@@ -131,7 +143,9 @@ key screen.
 
 `journey settings` runs the same real sign-in flow before checking Settings
 defaults, selecting Strength, reading DataStore, force-stopping, and proving
-session restore plus settings persistence after relaunch.
+session restore plus settings persistence after relaunch. Its default evidence
+dir is a fresh timestamped `verification/evidence/foundation/settings-run-<UTC
+timestamp>/`.
 
 See the feature recipes for exact per-feature commands:
 [app shell](features/app-shell.md), [sign-in](features/sign-in.md),
@@ -208,6 +222,9 @@ starts with preconditions where needed.
 - The offline banner appears only when a local pending aggregate exists and
   connectivity is lost. The foundation seed has no user write path, so the
   banner is not mapped or verified here yet.
+- Plain `launch` verifies the signed-out entry only; after a successful sign-in
+  or restored session use `launch --restored` (or run cleanup first to return
+  to the signed-out entry).
 - UI copy is English resources; selectors are exact strings. A string rename
   requires updating the feature map and journey.
 - `uiautomator dump` can fail during transitions; wait commands retry, so prefer

@@ -38,16 +38,20 @@ then use the matching feature file as the recipe. The harness is
   coordinates. Use `tap-text` for content and `tap-nav` for bottom-bar labels.
 - Treat every command as literal. Keep quoted names unchanged.
 - Wait for UI with `wait-text` / `assert-no-text`; do not rely on fixed sleeps.
-- `verify.sh launch` cold-starts the app without clearing data. `verify.sh
-  cleanup` force-stops the app, clears app data, and removes the device scratch
-  dump.
+- `verify.sh launch` cold-starts the signed-out entry without clearing data and
+  waits for the sign-in screen; `verify.sh launch --restored` cold-launches a
+  stored signed-in session without clearing data and waits for the shell.
+  `verify.sh cleanup` force-stops the app, clears app data and the stored
+  session, and removes the device scratch dump.
 - Run one verification run at a time on the attached device; the harness
   deliberately refuses to pick between multiple authorized devices.
 - Drive real sign-in with `verify.sh journey sign-in` or manually from the
   signed-out sign-in screen (`tap-text "Continue with Google"` and complete the
   Google account chooser on the phone). `verify.sh journey sign-in` captures
   the sign-in screen, onboarding (when shown), the signed-in shell, session
-  state, session restore across relaunch, and a logcat token check.
+  state, session restore across relaunch, and a logcat token check into a fresh
+  timestamped run directory (`identity/sign-in-run-<UTC timestamp>/` by
+  default), leaving tracked historical artifacts untouched.
 - Sample auth and session side effects without exposing secrets:
   `verify.sh session-state <file>` writes token-free metadata (session present,
   user id, redacted access/refresh flags, expires_at); `verify.sh

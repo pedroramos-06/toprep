@@ -39,15 +39,19 @@ Preconditions:
   chooser. Missing client config still shows the screen and maps the button to
   the configuration error.
 - Use `V=.agents/skills/verify-toprep/verify.sh` from the repo root. Start from
-  `$V cleanup` for a fresh signed-out state.
+  `$V cleanup` for a fresh signed-out state; plain `$V launch` verifies the
+  signed-out entry, while a restored session needs `$V launch --restored`.
 
 - **Render.** Run `$V launch` then
   `$V wait-text "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"`.
   The screen shows the brand mark, purpose line, one primary button, and both
   policy links. Run `$V assert-no-text "Email"`, `$V assert-no-text "Password"`,
   and `$V assert-no-text "Guest"`; none appears.
-- **Proof.** Capture `$V screenshot verification/evidence/identity/sign-in-01-launch.png`
-  and `$V dump verification/evidence/identity/sign-in-01-launch.xml`.
+- **Proof.** Capture into a fresh per-run directory, for example
+  `$V screenshot verification/evidence/identity/manual-run/sign-in-01-launch.png`
+  and `$V dump verification/evidence/identity/manual-run/sign-in-01-launch.xml`.
+  Never overwrite the tracked historical
+  `verification/evidence/identity/sign-in-01-launch.*` artifacts.
 - **Start Google sign-in.** Run `$V tap-text "Continue with Google"`. With valid
   local config the Google account chooser opens (Play services required).
   Dismissing it shows `Sign-in was cancelled. Try again to continue.` with
@@ -67,10 +71,13 @@ Preconditions:
   `$V assert-no-text "Routines"` (and the other bottom-bar labels); no data
   destination is visible.
 - **Sign in and reach the app.** Run `$V journey sign-in [evidence-dir]` and
-  complete the Google account chooser on the phone while it waits. It captures
-  `sign-in-01-launch`, onboarding and shell screens (when shown), writes redacted
-  session metadata with `$V session-state`, verifies the session survives a cold
-  relaunch, and runs `$V assert-no-token-logs`.
+  complete the Google account chooser on the phone while it waits. With no
+  argument it writes to a fresh timestamped
+  `verification/evidence/identity/sign-in-run-<UTC timestamp>/` directory so
+  historical artifacts stay untouched. It captures `sign-in-01-launch`,
+  onboarding and shell screens (when shown), writes redacted session metadata
+  with `$V session-state`, verifies the session survives a cold relaunch using
+  `$V launch --restored`, and runs `$V assert-no-token-logs`.
 
 ## Gotchas
 

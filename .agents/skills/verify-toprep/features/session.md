@@ -49,11 +49,11 @@ Preconditions:
   onboarding if shown), captures the shell, writes
   `<dir>/sign-in-session-state.txt` with `supabase session present: true` and
   `access_token: present (redacted)`, and runs the logcat token check. Or sign
-  in manually from `$V launch` and capture the same artifacts with `$V
-  session-state <dir>/session-state.txt` and `$V assert-no-token-logs
-  <dir>/logcat-token-check.txt`.
+  in manually from the signed-out `$V launch` screen and capture the same
+  artifacts with `$V session-state <dir>/session-state.txt` and `$V
+  assert-no-token-logs <dir>/logcat-token-check.txt`.
 - **Restore across restart.** Run
-  `adb shell am force-stop app.toprep`, then `$V launch`. Confirm
+  `adb shell am force-stop app.toprep`, then `$V launch --restored`. Confirm
   `$V wait-text "Routines are coming soon" "Routines" "History" "Exercises"
   "Settings"` and `$V assert-no-text "Continue with Google"`; capture
   `$V screenshot <dir>/session-restored.png` and
@@ -63,7 +63,7 @@ Preconditions:
 - **Restore offline.** Enable airplane mode with
   `adb shell cmd connectivity airplane-mode enable` (USB debugging stays
   connected). Force-stop with `adb shell am force-stop app.toprep` and run
-  `$V launch`. Confirm `$V wait-text "Routines are coming soon" "Routines"
+  `$V launch --restored`. Confirm `$V wait-text "Routines are coming soon" "Routines"
   "History" "Exercises" "Settings"` and `$V assert-no-text "Continue with
   Google"`; capture `$V screenshot <dir>/session-offline-restored.png` and
   `$V dump <dir>/session-offline-restored.xml`. Run `$V session-state
@@ -86,8 +86,10 @@ Preconditions:
   metadata such as presence, user id, and redacted token flags) and
   `$V assert-no-token-logs` (counts/categories only) for evidence.
 - `verify.sh cleanup` and `pm clear` clear app data, including the stored
-  session and settings; `$V launch` alone preserves them. Run cleanup after the
-  whole verification run, not between signed-in steps.
+  session and settings; `$V launch` and `$V launch --restored` preserve them.
+  Plain `$V launch` waits for the signed-out entry and times out with an active
+  session; use `$V launch --restored` for stored sessions. Run cleanup after
+  the whole verification run, not between signed-in steps.
 - An offline token refresh failure keeps the user signed in; only a server
   rejection of refresh clears the session. This is covered by repository and
   ViewModel tests; the offline live path proves the stored session stays usable.
