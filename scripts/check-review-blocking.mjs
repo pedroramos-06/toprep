@@ -2,7 +2,7 @@
 // Verifies resolved blocking review findings cite a real fix commit and an existing regression test.
 // Usage: node scripts/check-review-blocking.mjs [--file <path>]
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const git = (args, { cwd } = {}) => {
@@ -110,13 +110,69 @@ for (const entry of entries) {
   }
 }
 
+// Correctness/security invariants for the live-app harness: logcat scope must match the docs
+// and raw session prefs must never be written to a host temp file without cleanup.
+const verifyPath = join(top, '.agents', 'skills', 'verify-toprep', 'verify.sh');
+const functionBody = (source, header) => {
+  const start = source.indexOf(header);
+  if (start === -1) return null;
+  const rest = source.slice(start + header.length);
+  const end = rest.indexOf('\n}\n');
+  return end === -1 ? rest : rest.slice(0, end);
+};
+if (existsSync(verifyPath)) {
+  const verify = readFileSync(verifyPath, 'utf8');
+  const logcatBody = functionBody(verify, 'capture_logcat_token_check() {');
+  if (logcatBody && /\blogcat\s+-d\b/.test(logcatBody)) {
+    const filtered = /--pid|pidof/.test(logcatBody);
+    if (!filtered) {
+      if (!/assert-no-token-logs \[file\][\s\S]{0,220}device logcat buffer[\s\S]{0,140}all processes/.test(verify)) {
+        failures.push(
+          '.agents/skills/verify-toprep/verify.sh: assert-no-token-logs scans the full device logcat buffer without --pid filtering; usage must document "device logcat buffer (all processes ...)"',
+        );
+      }
+      const docs = [
+        verifyPath,
+        join(top, '.agents', 'skills', 'verify-toprep', 'SKILL.md'),
+        join(top, '.agents', 'skills', 'verify-toprep', 'features', 'README.md'),
+      ];
+      const featuresDir = join(top, '.agents', 'skills', 'verify-toprep', 'features');
+      if (existsSync(featuresDir)) {
+        for (const entry of readdirSync(featuresDir)) {
+          if (entry.endsWith('.md')) docs.push(join(featuresDir, entry));
+        }
+      }
+      for (const doc of docs) {
+        if (!existsSync(doc)) continue;
+        const content = readFileSync(doc, 'utf8');
+        if (/app\s+logcat|app\s+logs/i.test(content)) {
+          failures.push(
+            `${doc.slice(top.length + 1)}: claims the logcat token check scans app-only logs while verify.sh scans the full device buffer`,
+          );
+        }
+      }
+    }
+  }
+  const sessionBody = functionBody(verify, 'capture_session_state() {');
+  if (
+    sessionBody &&
+    /shared_prefs/.test(sessionBody) &&
+    /(?:temp_file|>\s*"\$raw")/.test(sessionBody) &&
+    !/\btrap\s+/.test(sessionBody)
+  ) {
+    failures.push(
+      '.agents/skills/verify-toprep/verify.sh: capture_session_state writes raw token-bearing session prefs to a host temp file without trap cleanup',
+    );
+  }
+}
+
 if (failures.length > 0) {
-  console.error(`check-review-blocking: FAILED — ${failures.length} unresolved reference issue(s) in tasks/review-blocking.md`);
+  console.error(`check-review-blocking: FAILED — ${failures.length} review/verification issue(s)`);
   console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
-  console.error('Why: a resolved blocking finding is only trustworthy when it cites the real fix commit and an existing regression test.');
-  console.error('Fix: correct the ledger entry to cite an existing fix commit and an existing regression test in a test source path, using the exact test function name.');
-  console.error('Do not: invent SHAs, test files, or test names; fake a rejection disposition; or edit ledger entries dishonestly.');
+  console.error('Why: resolved blocking findings and harness correctness/security invariants are only trustworthy when their references and behavior match the repository.');
+  console.error('Fix: correct the ledger entry to cite an existing fix commit and regression test, document logcat scope honestly, and avoid raw-token temp files.');
+  console.error('Do not: invent SHAs, test files, or test names; fake a rejection disposition; weaken harness checks; or edit ledger entries dishonestly.');
   console.error('Report to orchestrator instead when: the finding is not actually fixed, should be reopened or rejected, or the ledger entry conflicts with the task record.');
   process.exit(1);
 }

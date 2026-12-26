@@ -19,13 +19,18 @@ class SampleTest {
 `;
 const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
 
-const runFixture = (name, buildEntry, expectPass) => {
+const runFixture = (name, buildEntry, expectPass, extraFiles = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'toprep-blocking-'));
   try {
     spawnSync('git', ['init', '-q', '--initial-branch=main'], { cwd: dir, encoding: 'utf8' });
     const target = join(dir, testPath);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, testSource);
+    for (const [rel, content] of Object.entries(extraFiles)) {
+      const extra = join(dir, rel);
+      mkdirSync(dirname(extra), { recursive: true });
+      writeFileSync(extra, content);
+    }
     mkdirSync(join(dir, 'tasks'), { recursive: true });
     writeFileSync(join(dir, 'tasks', 'review-blocking.md'), '# Review Blocking Findings\n\n');
     git(dir, ['add', '-A']);
@@ -120,4 +125,54 @@ runFixture(
   false,
 );
 
-console.log('check-review-blocking-fixture: reference validation catches missing/invalid entries');
+const verifyPath = '.agents/skills/verify-toprep/verify.sh';
+const validEntry = (sha, path) =>
+  `  - **Disposition:** fixed in \`${sha}\`\n  - **Regression test:** \`${path}::regressionTest\``;
+const verifyScript = ({
+  usage = 'assert-no-token-logs [file] Fail if the device logcat buffer (all processes since the last clear) contains token-like data.',
+  logcatBody = '    adbs logcat -d > "$raw"',
+  sessionBody = '    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml | python3 -c "print(1)"',
+}) => `#!/usr/bin/env bash
+usage() {
+    cat <<'EOF'
+${usage}
+EOF
+}
+
+capture_logcat_token_check() {
+${logcatBody}
+}
+
+capture_session_state() {
+${sessionBody}
+}
+`;
+runFixture(
+  'harness logcat scope documented and session prefs piped passes',
+  validEntry,
+  true,
+  { [verifyPath]: verifyScript({}) },
+);
+runFixture(
+  'harness full-buffer logcat check documented as app-only fails',
+  validEntry,
+  false,
+  { [verifyPath]: verifyScript({ usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.' }) },
+);
+runFixture(
+  'harness raw session prefs temp file without trap fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    raw="$(temp_file)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$raw"
+    python3 - "$raw" > "$out" <<'PY'
+print(1)
+PY
+    rm -f "$raw"`,
+    }),
+  },
+);
+
+console.log('check-review-blocking-fixture: reference and harness invariants validated');
