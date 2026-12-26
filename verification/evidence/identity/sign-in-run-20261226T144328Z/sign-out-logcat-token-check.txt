@@ -1,0 +1,2 @@
+logcat lines scanned: 102581
+token matches: 0

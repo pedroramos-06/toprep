@@ -219,6 +219,9 @@ starts with preconditions where needed.
   phone while `journey sign-in`/`journey settings` waits. If it is cancelled,
   the sign-in error with `Retry` appears and the journey times out; rerun after
   dismissing or retrying.
+- Policy links open in a browser Custom Tab; its page text is outside the app's
+  `uiautomator` hierarchy, so verify the focused `CustomTabActivity` plus a
+  screenshot rather than `wait-text` on the policy copy.
 - The offline banner appears only when a local pending aggregate exists and
   connectivity is lost. The foundation seed has no user write path, so the
   banner is not mapped or verified here yet.

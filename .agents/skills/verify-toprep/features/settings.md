@@ -89,6 +89,10 @@ Preconditions:
   than dumping once at launch.
 - DataStore is protobuf; inspect it with `verify.sh datastore` (`strings` view)
   rather than reading the binary by eye.
-- Current evidence: `verification/evidence/foundation/settings-*` from the
-  2026-12-24 SM-A155M (Android 16/API 36) run recorded in
-  `verification/evidence/foundation/README.md`.
+- Historical foundation evidence: `verification/evidence/foundation/settings-*`
+  from the 2026-12-24 SM-A155M (Android 16/API 36) run recorded in
+  `verification/evidence/foundation/README.md` predates real-auth-only entry and
+  is not auth proof. Task #50's live real-account run verified Settings open,
+  Strength selection, DataStore `STRENGTH`, weight unit `kg`, and sign-out
+  clearing in `verification/evidence/identity/sign-in-run-20261226T144328Z/`
+  and the Task #50 section of the identity README.

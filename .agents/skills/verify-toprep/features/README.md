@@ -29,6 +29,10 @@ then use the matching feature file as the recipe. The harness is
   [`verification/evidence/foundation/`](../../../../verification/evidence/foundation/README.md);
   identity evidence and the maintained verification audit are in
   [`verification/evidence/identity/`](../../../../verification/evidence/identity/README.md).
+  The latest live real-account run (Task #50: Google sign-in, onboarding,
+  session restore/offline, sign-out, logcat token check) is recorded under
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/` and in the
+  Task #50 section of that README.
 
 ## Driving conventions
 

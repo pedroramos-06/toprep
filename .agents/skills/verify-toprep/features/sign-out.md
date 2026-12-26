@@ -67,17 +67,25 @@ Preconditions:
 ## Gotchas
 
 - Missing local OAuth config or a cancelled account chooser blocks real sign-in
-  on the verification device; the real signed-in confirm and return-to-sign-in
-  path stays a recorded gap until Task #50 runs with OAuth prerequisites. There
-  is no auth bypass.
+  on the verification device; there is no auth bypass. Task #50's live
+  real-account run verified the signed-in confirm and return-to-sign-in path
+  online and offline, cancel leaving DataStore unchanged, local user keys
+  clearing (while `last_signed_in_user_id` remains), and Option A re-showing
+  onboarding after sign-out; evidence is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/` and the Task
+  #50 section of the identity README.
 - Never print or copy the raw Supabase session file; use `$V session-state` for
   redacted before/after evidence.
 - The confirmation dialog is a separate window: `uiautomator dump` while it is
   open contains only the dialog title, body, `Cancel`, and `Sign out`, not the
   underlying Settings rows.
-- After a successful sign-out the settings DataStore is empty (0 bytes), so
-  `$V datastore` reports `settings DataStore is empty`; that is the expected
-  cleared state, not a failure to read a populated store.
+- After a successful sign-out, user-scoped settings keys (`default_rep_style`,
+  `onboarding_completed`, watermarks) are cleared and the stored session is
+  gone; the settings DataStore may still contain only `last_signed_in_user_id`
+  (about 66 bytes), so `$V datastore` can succeed showing only that key. On a
+  seed-only state the store can be 0 bytes and `$V datastore` reports
+  `settings DataStore is empty`; both are cleared user-scoped states, not a
+  failure to read a populated store.
 - On the dialog, `Sign out` names both the confirm action and the Settings entry;
   dump-while-dialog-open avoids the ambiguity, and Cancel/Back leave state
   untouched.
@@ -86,6 +94,9 @@ Preconditions:
   asserts `deviceId` survives clearing.
 - Exact copy comes from `app/src/main/res/values/strings.xml`; update this map
   and the commands above together when sign-out strings change.
-- Task #45 live evidence is in
+- Historical Task #45 live evidence is in
   `verification/evidence/identity/task45-*.{png,xml}` and the
-  `verification/evidence/identity/README.md` Task #45 run notes.
+  `verification/evidence/identity/README.md` Task #45 run notes (debug-bypass
+  shell; not auth proof). Task #50 live real-account evidence is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/` and the Task
+  #50 section of that README.

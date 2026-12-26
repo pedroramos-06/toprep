@@ -88,8 +88,8 @@ Preconditions:
 
 - Missing `GOOGLE_SERVER_CLIENT_ID` / `PRIVACY_POLICY_URL` / `TERMS_URL` blocks
   real sign-in and therefore blocks the live onboarding path; record the gap and
-  leave the device-backed acceptance box unchecked. Task #50 owns final live
-  sign-in journey evidence.
+  leave the device-backed acceptance box unchecked. Task #41 hit this; Task #50
+  ran the real-account path once local OAuth config existed.
 - There is no auth bypass; the only entry to onboarding is a real first Google
   sign-in or sign-in again after Option A sign-out clears the local onboarding
   flag.
@@ -108,7 +108,12 @@ Preconditions:
   the commands above together.
 - The Task #41 live run was blocked by missing local OAuth config; see
   [`verification/evidence/identity/README.md`](../../../../verification/evidence/identity/README.md).
-  Task #50 owns the live onboarding evidence with real OAuth prerequisites;
-  #49 removed the test-only sign-in bypass.
+  Task #50's live real-account run verified first-sign-in onboarding,
+  `Continue` to the shell, returning-user skip, and Option A re-onboarding after
+  sign-out; evidence is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/`
+  (`sign-in-02-onboarding.*`, `sign-in-03-shell.*`,
+  `reauth-01-onboarding-after-signout.*`). #49 removed the test-only sign-in
+  bypass.
 - Impeccable Operate-mode screen pass notes and DESIGN.md token decisions for
   Task #41 are recorded in the same evidence README.

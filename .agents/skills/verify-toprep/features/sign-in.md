@@ -63,9 +63,10 @@ Preconditions:
   configured for this build. Check the app setup.` with `Retry`; record that
   configuration error and the unmet OAuth prerequisite.
 - **Policy links.** Run `$V tap-text "Privacy Policy"` and check that a Custom
-  Tab opens the configured privacy URL; press Back and repeat with
-  `$V tap-text "Terms"` for the terms URL. With blank config the links do
-  nothing; record the unmet config prerequisite.
+  Tab opens the configured privacy URL (focused `CustomTabActivity` plus a
+  screenshot; browser page text is not in the app's `uiautomator` hierarchy);
+  press Back and repeat with `$V tap-text "Terms"` for the terms URL. With
+  blank config the links do nothing; record the unmet config prerequisite.
 - **Gate checks.** From the signed-out screen run
   `$V assert-no-text "Routines are coming soon"` and
   `$V assert-no-text "Routines"` (and the other bottom-bar labels); no data
@@ -94,11 +95,19 @@ Preconditions:
   not. All error copy and mapping are covered by unit and Compose tests.
 - Exact copy comes from `app/src/main/res/values/strings.xml`; update this map
   when the sign-in strings change.
+- Policy links open in a browser Custom Tab
+  (`com.*browser/...CustomTabActivity`), whose page text is outside the app's
+  `uiautomator` hierarchy; verify with a screenshot and focused activity
+  instead of `wait-text`.
 - Historical identity gate evidence:
   `verification/evidence/identity/sign-in-01-launch.{png,xml}` and
   `sign-in-02-config-error.{png,xml}` from the 2026-12-25 SM-A155M
   (Android 16/API 36) run recorded in
-  `verification/evidence/identity/README.md`. Task #50 owns the live real-account
-  sign-in journey evidence; #49 removed the test-only bypass and updated this map.
+  `verification/evidence/identity/README.md`; #49 removed the test-only bypass
+  and updated this map. Task #50 live real-account evidence (journey sign-in,
+  onboarding, shell, policy links, offline restore, sign-out, and explicit
+  logcat token/service-role grep with zero matches) is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/` and the Task
+  #50 section of that README.
 - Never copy or print the raw Supabase session file; use `$V session-state` and
   `$V assert-no-token-logs` for token-free evidence.

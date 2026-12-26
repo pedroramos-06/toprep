@@ -103,3 +103,8 @@ Preconditions:
 - Exact copy and screen handles come from
   `app/src/main/res/values/strings.xml`; update this map and the commands above
   together when sign-in or session strings change.
+- Task #50 live real-account evidence for session restore across force-stop,
+  offline restore (`Active default network: none`), redacted `session-state`,
+  logcat token check, and cleared session after sign-out is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/` and the Task
+  #50 section of the identity README.

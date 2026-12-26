@@ -1,0 +1,5 @@
+supabase session present: true
+user id: 833a0a12-ba82-4000-aaf3-405135153734
+access_token: present (redacted)
+refresh_token: present (redacted)
+expires_at: absent

@@ -125,6 +125,9 @@ Preconditions:
 - Historical Task #47 live evidence is in
   `verification/evidence/identity/task47-*.{png,xml}` and the
   `verification/evidence/identity/README.md` Task #47 run notes; those earlier
-  runs predate the real-auth harness and are not auth proof. The real
-  server-success/return-to-sign-in path remains a recorded gap until real OAuth
-  sign-in is available (Task #50 owns the live sign-in journey).
+  runs predate the real-auth harness and are not auth proof. Task #50 now
+  provides real Google sign-in session evidence in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/`; the device UI
+  Delete account success/return-to-sign-in path has not been driven against a
+  real account in the recorded evidence (destructive; use a dedicated test
+  account). Task #48 records the hosted/backend deletion verification.

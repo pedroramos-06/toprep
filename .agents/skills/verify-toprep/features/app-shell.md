@@ -88,5 +88,7 @@ Preconditions:
   `sign-in-02-config-error.{png,xml}` from the 2026-12-25 SM-A155M
   (Android 16/API 36) run recorded in
   `verification/evidence/identity/README.md`. Earlier shell artifacts predate
-  the real-auth harness and are not auth proof; Task #50 owns the live sign-in
-  journey evidence with real OAuth prerequisites.
+  the real-auth harness and are not auth proof. Task #50 live real-account
+  evidence (signed-out sign-in, onboarding, signed-in shell, restored/offline
+  session) is in `verification/evidence/identity/sign-in-run-20261226T144328Z/`
+  and the Task #50 section of that README.
