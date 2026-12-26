@@ -741,12 +741,16 @@
 ## Checkpoint 35 follow-up 2 (3b3714b)
 
 - **N1 [Optional] [class: test-gap]** `scripts/check-review-blocking-fixture.mjs:246-258` — no fixture pins the required `/dev/null` exemption (e.g. a passing `capture_session_state` body containing `shared_prefs ... >/dev/null 2>&1` with no trap/pipe); a regression in `/dev/null` normalization would be masked by `pipesPrefsToStdin`. Suggested fix: add a passing fixture with only `>/dev/null 2>&1` and a failing fixture with a real redirect plus `2>&1`.
+  - **Decision:** Do — Recurring test-gap (scan); pin `/dev/null` exemption with passing/failing fixtures; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 27c1279, 176213c, 09f1f1e, f9d2c97
 - **N2 [Optional] [class: test-gap]** `scripts/check-test-quality.mjs:501-502` — `fixtureFields` is derived only from keys present in the fixture; if the fixture JSON drops `refresh_token`, refresh redaction is no longer required even though production prints both fields. Suggested fix: always seed the required set with both `access_token` and `refresh_token` (or flag a fixture that omits either), keeping key-derived tokens for `doesNotContain`.
+  - **Decision:** Do — Recurring test-gap (scan); always require both `access_token` and `refresh_token` redaction fields regardless of fixture keys; enforcement `node scripts/check-coverage.mjs` + `scripts/check-test-quality.mjs`.
   - **Structural:** scripts/check-test-quality.mjs + scripts/check-coverage.mjs — 27c1279, 176213c, 09f1f1e, f9d2c97
 - **N3 [Nit] [class: other: regex-breadth]** `scripts/check-review-blocking.mjs:158` — `documentsAppScope` accepts only `app`/`app.toprep` immediately before `log*`, so accurate wording like "application logcat" or "TopRep logs" would be reported as missing app scope in the filtered branch. Suggested fix: narrow/expand accepted app-scoped wording; optional.
+  - **Decision:** Do — Small local check robustness; accept common app-scoped wording (`application logcat`, `TopRep logs`) in filtered branch.
 
 ## Checkpoint 35 follow-up 2 (437a180)
 
 - **N1 [Optional] [class: correctness]** `scripts/check-review-blocking.mjs:183` — the harmless-redirect normalizer strips `>/dev/null`, `>>/dev/null`, `N>/dev/null`, and `N>&M`, but not bash `&>/dev/null`, so `shared_prefs ... &>/dev/null` would be treated as a prefs redirect. Suggested fix: add `&>/dev/null` to the harmless-redirect regex.
+  - **Decision:** Do — Recurring correctness (scan); include `&>/dev/null` in harmless-redirect normalizer and add fixture; enforcement `scripts/check-review-blocking.mjs`.
   - **Structural:** scripts/check-review-blocking.mjs — 189d770, 35f91c5, 3b3714b, 437a180
