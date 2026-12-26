@@ -26,10 +26,10 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a1'::uuid
-        or v_row.data <> '{"name":"A exercise"}'::jsonb
-        or v_row.schema_version <> 1
-        or v_row.updated_at <> '2026-12-23T10:00:00.000Z'::timestamptz
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a1'::uuid
+        or v_row.data is distinct from '{"name":"A exercise"}'::jsonb
+        or v_row.schema_version is distinct from 1
+        or v_row.updated_at is distinct from '2026-12-23T10:00:00.000Z'::timestamptz
         or v_row.deleted_at is not null then
         raise exception 'A1 custom_exercises push returned unexpected row: %', row_to_json(v_row);
     end if;
@@ -45,7 +45,7 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a1'::uuid then
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a1'::uuid then
         raise exception 'A1 routines push returned unexpected user_id: %', v_row.user_id;
     end if;
 
@@ -59,7 +59,7 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000a1'::uuid then
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000a1'::uuid then
         raise exception 'A1 sessions push returned unexpected user_id: %', v_row.user_id;
     end if;
     raise notice 'A1 routines/sessions push: ok';
@@ -175,8 +175,8 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000b1'::uuid
-        or v_row.data <> '{"name":"B exercise"}'::jsonb then
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000b1'::uuid
+        or v_row.data is distinct from '{"name":"B exercise"}'::jsonb then
         raise exception 'B3 custom_exercises ownership failed: %', row_to_json(v_row);
     end if;
 
@@ -190,7 +190,7 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000b1'::uuid then
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000b1'::uuid then
         raise exception 'B3 routines ownership failed: %', row_to_json(v_row);
     end if;
 
@@ -204,7 +204,7 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d1'::uuid
     );
-    if v_row.user_id <> '00000000-0000-4000-8000-0000000000b1'::uuid then
+    if not found or v_row.user_id is distinct from '00000000-0000-4000-8000-0000000000b1'::uuid then
         raise exception 'B3 sessions ownership failed: %', row_to_json(v_row);
     end if;
     raise notice 'B3 ownership separation: ok';

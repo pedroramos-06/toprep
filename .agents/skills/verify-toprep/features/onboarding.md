@@ -38,16 +38,20 @@ Preconditions:
 
 - `verify.sh doctor` passes on one authorized physical device with a debuggable
   `app.toprep` build matching the local debug APK.
-- Local configuration has valid `GOOGLE_SERVER_CLIENT_ID`,
-  `PRIVACY_POLICY_URL`, and `TERMS_URL` values, the device has Google Play
-  services, and a real Google account is available for the chooser; the signed-in
-  session must be for a user whose local onboarding flag is not set.
+- Local configuration has valid `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`,
+  `TERMS_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` values, the device
+  has Google Play services, and a real Google account is available for the
+  chooser; the signed-in session must be for a user whose local onboarding flag
+  is not set.
 - Fresh local data: run `$V cleanup` before the run, with
   `V=.agents/skills/verify-toprep/verify.sh`.
 - With blank local OAuth config, onboarding is unreachable: tapping
-  `Continue with Google` shows the configuration error, and the debug
-  `--signed-in` override renders the returning-user shell (`isNewUser = false`),
-  not onboarding. Record that gap instead of claiming onboarding was verified.
+  `Continue with Google` shows the configuration error. There is no auth bypass
+  to reach onboarding; record that gap instead of claiming onboarding was
+  verified.
+- Complete the Google account chooser on the phone when it opens; `$V journey
+  sign-in` handles the real path and captures onboarding when a new user is
+  shown it.
 
 - **Render.** Run `$V cleanup`, `$V launch`, and
   `$V tap-text "Continue with Google"`, then finish the Google account chooser.
@@ -68,12 +72,13 @@ Preconditions:
   The strings view lists `default_rep_style` followed by the chosen style name
   (`STRENGTH`) and the `onboarding_completed` key.
 - **Skip for returning users.** Force-stop with
-  `adb shell am force-stop app.toprep`, run `$V launch`, and wait for
-  `Continue with Google` only if the session is gone; with the session intact the
-  app opens the signed-in shell with `Routines are coming soon` and bottom
-  navigation. Run `$V assert-no-text "Choose your rep style"`; onboarding does
-  not return. This is the skip path; do not substitute the debug `--signed-in`
-  shell for it when real sign-in is available.
+  `adb shell am force-stop app.toprep`, run `$V launch --restored`, and wait for
+  the signed-in shell with `Routines are coming soon` and bottom navigation
+  (`$V launch --restored` already confirms the shell and absent sign-in screen;
+  plain `$V launch` only expects the signed-out entry). Run
+  `$V assert-no-text "Choose your rep style"`; onboarding does not return. See
+  [session](./session.md) for the session-state evidence that accompanies this
+  skip. This is the skip path; it requires a real signed-in session.
 - **Option A after sign-out.** In the signed-in shell open Settings, tap
   `Sign out`, and confirm the dialog (see [sign-out](./sign-out.md)); then sign in
   again with Google. Onboarding shows again because the flag and style were
@@ -82,13 +87,14 @@ Preconditions:
 
 ## Gotchas
 
-- Missing `GOOGLE_SERVER_CLIENT_ID` / `PRIVACY_POLICY_URL` / `TERMS_URL` blocks
-  real sign-in and therefore blocks the live onboarding path; record the gap and
-  leave the device-backed acceptance box unchecked. Task #50 owns final live
-  sign-in journey evidence.
-- `verify.sh launch --signed-in` injects the debug-only returning-user shell
-  (`isNewUser = false`); it cannot reach onboarding and is not auth proof. #49
-  removes that bypass.
+- Missing `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`, `TERMS_URL`,
+  `SUPABASE_URL`, or `SUPABASE_PUBLISHABLE_KEY` blocks real sign-in and therefore
+  blocks the live onboarding path; record the gap and leave the device-backed
+  acceptance box unchecked. Task #41 hit this; Task #50 ran the real-account path
+  once local OAuth and Supabase config existed.
+- There is no auth bypass; the only entry to onboarding is a real first Google
+  sign-in or sign-in again after Option A sign-out clears the local onboarding
+  flag.
 - Onboarding is local DataStore state. `cleanup` clears the flag and resets the
   style to Hypertrophy; a plain force-stop preserves them.
 - Selecting a style does not persist until `Continue`; `Continue` writes the
@@ -104,5 +110,12 @@ Preconditions:
   the commands above together.
 - The Task #41 live run was blocked by missing local OAuth config; see
   [`verification/evidence/identity/README.md`](../../../../verification/evidence/identity/README.md).
+  Task #50's live real-account run verified first-sign-in onboarding,
+  `Continue` to the shell, returning-user skip, and Option A re-onboarding after
+  sign-out; evidence is in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/`
+  (`sign-in-02-onboarding.*`, `sign-in-03-shell.*`,
+  `reauth-01-onboarding-after-signout.*`). #49 removed the test-only sign-in
+  bypass.
 - Impeccable Operate-mode screen pass notes and DESIGN.md token decisions for
   Task #41 are recorded in the same evidence README.

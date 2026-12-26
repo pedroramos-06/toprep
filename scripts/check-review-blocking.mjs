@@ -2,7 +2,7 @@
 // Verifies resolved blocking review findings cite a real fix commit and an existing regression test.
 // Usage: node scripts/check-review-blocking.mjs [--file <path>]
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const git = (args, { cwd } = {}) => {
@@ -110,13 +110,100 @@ for (const entry of entries) {
   }
 }
 
+// Correctness/security invariants for the live-app harness: logcat scope must match the docs
+// and raw session prefs must never be written to a host temp file without cleanup.
+const verifyPath = join(top, '.agents', 'skills', 'verify-toprep', 'verify.sh');
+const functionBody = (source, header) => {
+  const start = source.indexOf(header);
+  if (start === -1) return null;
+  const rest = source.slice(start + header.length);
+  const end = rest.indexOf('\n}\n');
+  return end === -1 ? rest : rest.slice(0, end);
+};
+if (existsSync(verifyPath)) {
+  const verify = readFileSync(verifyPath, 'utf8');
+  const docs = [
+    verifyPath,
+    join(top, '.agents', 'skills', 'verify-toprep', 'SKILL.md'),
+    join(top, '.agents', 'skills', 'verify-toprep', 'features', 'README.md'),
+  ];
+  const featuresDir = join(top, '.agents', 'skills', 'verify-toprep', 'features');
+  if (existsSync(featuresDir)) {
+    for (const entry of readdirSync(featuresDir)) {
+      if (entry.endsWith('.md')) docs.push(join(featuresDir, entry));
+    }
+  }
+  const logcatBody = functionBody(verify, 'capture_logcat_token_check() {');
+  if (logcatBody && /\blogcat\s+-d\b/.test(logcatBody)) {
+    const filtered = /--pid|pidof/.test(logcatBody);
+    const usageIndex = verify.indexOf('assert-no-token-logs [file]');
+    const usageText = usageIndex === -1 ? '' : verify.slice(usageIndex, usageIndex + 260);
+    if (!filtered) {
+      if (!/assert-no-token-logs \[file\][\s\S]{0,220}device logcat buffer[\s\S]{0,140}all processes/.test(verify)) {
+        failures.push(
+          '.agents/skills/verify-toprep/verify.sh: assert-no-token-logs scans the full device logcat buffer without --pid filtering; usage must document "device logcat buffer (all processes ...)"',
+        );
+      }
+      for (const doc of docs) {
+        if (!existsSync(doc)) continue;
+        const content = readFileSync(doc, 'utf8');
+        if (/app\s+logcat|app\s+logs/i.test(content)) {
+          failures.push(
+            `${doc.slice(top.length + 1)}: claims the logcat token check scans app-only logs while verify.sh scans the full device buffer`,
+          );
+        }
+      }
+    } else {
+      const documentsAppScope =
+        /\b(?:app(?:\.toprep)?|application|toprep)\b[^\n]{0,40}\blog(?:cat|s)?\b|\bapp[- ]scoped\b/i.test(
+          usageText,
+        );
+      const claimsFullBuffer =
+        /all\s+processes|full\s+device\s+(?:logcat\s+)?buffer|device\s+logcat\s+buffer/i.test(
+          usageText,
+        );
+      if (!documentsAppScope || claimsFullBuffer) {
+        failures.push(
+          '.agents/skills/verify-toprep/verify.sh: capture_logcat_token_check filters logcat to the app with --pid/pidof; usage must document app-scoped logs instead of the full device buffer',
+        );
+      }
+      for (const doc of docs) {
+        if (!existsSync(doc)) continue;
+        const content = readFileSync(doc, 'utf8');
+        if (/device\s+logcat\s+buffer|all\s+processes/i.test(content)) {
+          failures.push(
+            `${doc.slice(top.length + 1)}: claims the logcat token check scans the full device buffer while verify.sh filters logcat to the app`,
+          );
+        }
+      }
+    }
+  }
+  const sessionBody = functionBody(verify, 'capture_session_state() {');
+  if (sessionBody && /shared_prefs/.test(sessionBody)) {
+    const normalizedSessionBody = sessionBody.replace(/\\\r?\n/g, ' ');
+    const withoutHarmlessRedirects = normalizedSessionBody
+      .replace(/(?:&|\d)?>>?\s*\/dev\/null\b/g, '')
+      .replace(/\d?>&\d/g, '');
+    const usesTempFile = /\b(?:mktemp|temp_file)\b/.test(sessionBody);
+    const redirectsPrefsCapture = /shared_prefs[^\n]*?>\s*[^\s;&|]+/.test(withoutHarmlessRedirects);
+    const hasTrap = /\btrap\s+/.test(sessionBody);
+    const pipesPrefsToStdin =
+      !redirectsPrefsCapture && /shared_prefs[^\n]*(?<!\|)\|(?!\|)/.test(normalizedSessionBody);
+    if ((usesTempFile || redirectsPrefsCapture) && !hasTrap && !pipesPrefsToStdin) {
+      failures.push(
+        '.agents/skills/verify-toprep/verify.sh: capture_session_state writes raw token-bearing session prefs to a host temp file or redirect without trap cleanup or stdin pipe',
+      );
+    }
+  }
+}
+
 if (failures.length > 0) {
-  console.error(`check-review-blocking: FAILED — ${failures.length} unresolved reference issue(s) in tasks/review-blocking.md`);
+  console.error(`check-review-blocking: FAILED — ${failures.length} review/verification issue(s)`);
   console.error('Where:');
   for (const failure of failures) console.error(`  - ${failure}`);
-  console.error('Why: a resolved blocking finding is only trustworthy when it cites the real fix commit and an existing regression test.');
-  console.error('Fix: correct the ledger entry to cite an existing fix commit and an existing regression test in a test source path, using the exact test function name.');
-  console.error('Do not: invent SHAs, test files, or test names; fake a rejection disposition; or edit ledger entries dishonestly.');
+  console.error('Why: resolved blocking findings and harness correctness/security invariants are only trustworthy when their references and behavior match the repository.');
+  console.error('Fix: correct the ledger entry to cite an existing fix commit and regression test, document logcat scope honestly, and avoid raw-token temp files.');
+  console.error('Do not: invent SHAs, test files, or test names; fake a rejection disposition; weaken harness checks; or edit ledger entries dishonestly.');
   console.error('Report to orchestrator instead when: the finding is not actually fixed, should be reopened or rejected, or the ledger entry conflicts with the task record.');
   process.exit(1);
 }

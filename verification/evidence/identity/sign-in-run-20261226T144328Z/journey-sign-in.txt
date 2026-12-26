@@ -1,0 +1,50 @@
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+[verify-toprep] journey: sign in and reach the app
+[verify-toprep] device: SM-A155M, Android 16 (API 36), serial RX8X901H63M
+[verify-toprep] evidence: verification/evidence/identity/sign-in-run-20261226T144328Z
+[verify-toprep] prerequisite: complete the Google account chooser on the device when it opens
+[verify-toprep] step 1/8: clear app data so the journey starts signed out
+[verify-toprep] app data cleared on RX8X901H63M and logcat cleared
+[verify-toprep] step 2/8: cold launch -> signed-out sign-in screen
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-01-launch.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-01-launch.xml
+[verify-toprep] PASS signed-out entry: sign-in screen visible with no signed-in destinations
+[verify-toprep] step 3/8: tap Continue with Google and complete the Google account chooser on the device
+[verify-toprep] tapped 'Continue with Google' at 540,606
+[verify-toprep] first sign-in onboarding rendered
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-02-onboarding.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-02-onboarding.xml
+[verify-toprep] tapped 'Continue' at 540,1456
+[verify-toprep] PASS onboarding complete: signed-in shell reached
+[verify-toprep] step 5/8: capture signed-in shell
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-03-shell.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-03-shell.xml
+[verify-toprep] PASS signed-in shell: Routines placeholder and four bottom-navigation labels visible
+[verify-toprep] step 6/8: capture session-state evidence (no tokens printed)
+[verify-toprep] session state saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-session-state.txt
+supabase session present: true
+user id: 833a0a12-ba82-4000-aaf3-405135153734
+access_token: present (redacted)
+refresh_token: present (redacted)
+expires_at: absent
+[verify-toprep] PASS session state: stored Supabase session present with redacted token flags
+[verify-toprep] step 7/8: cold relaunch restores the signed-in session
+[verify-toprep] screenshot saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-04-restored-session.png
+[verify-toprep] UI dump saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-04-restored-session.xml
+[verify-toprep] PASS session restore: cold relaunch opened the signed-in shell without the sign-in screen
+[verify-toprep] step 8/8: check app logcat for token leaks (values redacted)
+[verify-toprep] logcat token check saved: verification/evidence/identity/sign-in-run-20261226T144328Z/sign-in-logcat-token-check.txt
+logcat lines scanned: 28021
+token matches: 0
+[verify-toprep] PASS logcat token check: no token-like data in app logs
+[verify-toprep] journey complete: evidence written to verification/evidence/identity/sign-in-run-20261226T144328Z

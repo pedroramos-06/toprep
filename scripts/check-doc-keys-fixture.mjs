@@ -13,6 +13,11 @@ const paths = {
   spec: 'spec/SPEC-identity.md',
   identityConfig: 'app/src/main/java/app/toprep/data/remote/auth/IdentityConfig.kt',
   gateway: 'app/src/main/java/app/toprep/data/remote/auth/GoogleTokenGateway.kt',
+  features: '.agents/skills/verify-toprep/features/onboarding.md',
+  evidenceReadme: 'verification/evidence/identity/README.md',
+  settingsRepository: 'app/src/main/java/app/toprep/data/settings/SettingsRepository.kt',
+  deleteAccount: 'supabase/functions/delete-account/index.ts',
+  identityRls: 'docs/verification/identity-rls.md',
 };
 const baseFiles = {
   [paths.gradle]: `
@@ -78,6 +83,44 @@ interface GoogleTokenGateway {
         activityContext: Context,
     ): GoogleTokenResult
 }
+`,
+  [paths.features]: `# Onboarding
+
+## Driving it with verify-toprep
+
+Preconditions:
+
+- Local config has valid \`GOOGLE_SERVER_CLIENT_ID\`, \`PRIVACY_POLICY_URL\`,
+  \`TERMS_URL\`, \`SUPABASE_URL\`, and \`SUPABASE_PUBLISHABLE_KEY\` values.
+- There is no auth bypass.
+
+- **Render.** Run the flow.
+`,
+  [paths.evidenceReadme]: `# Identity evidence
+
+Historical \`--signed-in\` artifacts predate the bypass removal and are not auth proof.
+
+Sign-out matches \`SettingsRepository.resetUserSettings()\`.
+
+### Review fix round 1
+
+- one entry
+`,
+  [paths.settingsRepository]: `package app.toprep.data.settings
+
+class SettingsRepository {
+    suspend fun resetUserSettings() {}
+}
+`,
+  [paths.deleteAccount]: `export async function handleDeleteAccount(request: Request) {
+  if (token === null) {
+    return jsonResponse(401, { error: "unauthorized" });
+  }
+}
+`,
+  [paths.identityRls]: `# Identity RLS
+
+missing JWT: status=401 code=unauthorized body={"error":"unauthorized"} (function's own 401 handler)
 `,
 };
 
@@ -163,5 +206,52 @@ runFixture(
   },
   false,
 );
+runFixture(
+  'feature preconditions missing auth config key fails',
+  (files) => {
+    files[paths.features] = files[paths.features].replace(
+      '`TERMS_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` values.',
+      '`TERMS_URL`, and `SUPABASE_PUBLISHABLE_KEY` values.',
+    );
+  },
+  false,
+);
+runFixture(
+  'historical signed-in evidence without bypass-removal note fails',
+  (files) => {
+    files[paths.evidenceReadme] = files[paths.evidenceReadme].replace(
+      'Historical `--signed-in` artifacts predate the bypass removal and are not auth proof.',
+      'Historical `--signed-in` artifacts.',
+    );
+  },
+  false,
+);
+runFixture(
+  'duplicate review fix-round heading in evidence README fails',
+  (files) => {
+    files[paths.evidenceReadme] += '\n### Review fix round 1\n\n- duplicated\n';
+  },
+  false,
+);
+runFixture(
+  'doc referencing nonexistent repository method fails',
+  (files) => {
+    files[paths.evidenceReadme] = files[paths.evidenceReadme].replace(
+      'SettingsRepository.resetUserSettings()',
+      'SettingsRepository.clearUserScopedData',
+    );
+  },
+  false,
+);
+runFixture(
+  'missing-JWT function code without function attribution fails',
+  (files) => {
+    files[paths.identityRls] = files[paths.identityRls].replace(
+      "(function's own 401 handler)",
+      '(Edge gateway rejection)',
+    );
+  },
+  false,
+);
 
-console.log('check-doc-keys-fixture: config key and gateway contract drift detected');
+console.log('check-doc-keys-fixture: config, precondition, evidence, method, and gateway drift detected');

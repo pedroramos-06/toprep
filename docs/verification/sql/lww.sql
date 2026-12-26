@@ -30,7 +30,7 @@ begin
             '2026-12-23T10:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d1'::uuid
         );
-        if v_row.updated_by <> '00000000-0000-4000-8000-0000000000d1'::uuid then
+        if not found or v_row.updated_by is distinct from '00000000-0000-4000-8000-0000000000d1'::uuid then
             raise exception '% init failed: %', v_kind, row_to_json(v_row);
         end if;
 
@@ -41,8 +41,8 @@ begin
             '2026-12-23T12:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d2'::uuid
         );
-        if v_row.data <> '{"name":"A v2"}'::jsonb
-            or v_row.updated_by <> '00000000-0000-4000-8000-0000000000d2'::uuid then
+        if not found or v_row.data is distinct from '{"name":"A v2"}'::jsonb
+            or v_row.updated_by is distinct from '00000000-0000-4000-8000-0000000000d2'::uuid then
             raise exception '% L1 newer write failed: %', v_kind, row_to_json(v_row);
         end if;
 
@@ -53,8 +53,8 @@ begin
             '2026-12-23T10:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d1'::uuid
         );
-        if v_row.data <> '{"name":"A v2"}'::jsonb
-            or v_row.updated_by <> '00000000-0000-4000-8000-0000000000d2'::uuid then
+        if not found or v_row.data is distinct from '{"name":"A v2"}'::jsonb
+            or v_row.updated_by is distinct from '00000000-0000-4000-8000-0000000000d2'::uuid then
             raise exception '% L2 older write was not rejected: %', v_kind, row_to_json(v_row);
         end if;
 
@@ -65,7 +65,7 @@ begin
             '2026-12-23T12:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d2'::uuid
         );
-        if v_row.data <> '{"name":"A v2"}'::jsonb then
+        if not found or v_row.data is distinct from '{"name":"A v2"}'::jsonb then
             raise exception '% L3 tie changed canonical row: %', v_kind, row_to_json(v_row);
         end if;
 
@@ -76,7 +76,7 @@ begin
             '2026-12-23T12:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d3'::uuid
         );
-        if v_row.data <> '{"name":"A d3"}'::jsonb then
+        if not found or v_row.data is distinct from '{"name":"A d3"}'::jsonb then
             raise exception '% L4 device tie-break d3 failed: %', v_kind, row_to_json(v_row);
         end if;
 
@@ -87,7 +87,7 @@ begin
             '2026-12-23T12:00:00.000Z'::timestamptz, null,
             '00000000-0000-4000-8000-0000000000d1'::uuid
         );
-        if v_row.data <> '{"name":"A d3"}'::jsonb then
+        if not found or v_row.data is distinct from '{"name":"A d3"}'::jsonb then
             raise exception '% L4 device tie-break d1 failed: %', v_kind, row_to_json(v_row);
         end if;
     end loop;
@@ -103,7 +103,7 @@ begin
         '2026-12-23T13:00:00.000Z'::timestamptz,
         '00000000-0000-4000-8000-0000000000d3'::uuid
     );
-    if v_row.deleted_at <> '2026-12-23T13:00:00.000Z'::timestamptz then
+    if not found or v_row.deleted_at is distinct from '2026-12-23T13:00:00.000Z'::timestamptz then
         raise exception 'L5 tombstone did not win: %', row_to_json(v_row);
     end if;
     select * into v_row
@@ -116,8 +116,8 @@ begin
         null,
         '00000000-0000-4000-8000-0000000000d3'::uuid
     );
-    if v_row.deleted_at <> '2026-12-23T13:00:00.000Z'::timestamptz
-        or v_row.data <> '{"name":"A d3"}'::jsonb then
+    if not found or v_row.deleted_at is distinct from '2026-12-23T13:00:00.000Z'::timestamptz
+        or v_row.data is distinct from '{"name":"A d3"}'::jsonb then
         raise exception 'L5 older live update resurrected tombstone: %', row_to_json(v_row);
     end if;
     raise notice 'LWW checks: ok';

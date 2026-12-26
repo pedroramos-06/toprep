@@ -19,13 +19,18 @@ class SampleTest {
 `;
 const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
 
-const runFixture = (name, buildEntry, expectPass) => {
+const runFixture = (name, buildEntry, expectPass, extraFiles = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'toprep-blocking-'));
   try {
     spawnSync('git', ['init', '-q', '--initial-branch=main'], { cwd: dir, encoding: 'utf8' });
     const target = join(dir, testPath);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, testSource);
+    for (const [rel, content] of Object.entries(extraFiles)) {
+      const extra = join(dir, rel);
+      mkdirSync(dirname(extra), { recursive: true });
+      writeFileSync(extra, content);
+    }
     mkdirSync(join(dir, 'tasks'), { recursive: true });
     writeFileSync(join(dir, 'tasks', 'review-blocking.md'), '# Review Blocking Findings\n\n');
     git(dir, ['add', '-A']);
@@ -120,4 +125,234 @@ runFixture(
   false,
 );
 
-console.log('check-review-blocking-fixture: reference validation catches missing/invalid entries');
+const verifyPath = '.agents/skills/verify-toprep/verify.sh';
+const validEntry = (sha, path) =>
+  `  - **Disposition:** fixed in \`${sha}\`\n  - **Regression test:** \`${path}::regressionTest\``;
+const verifyScript = ({
+  usage = 'assert-no-token-logs [file] Fail if the device logcat buffer (all processes since the last clear) contains token-like data.',
+  logcatBody = '    adbs logcat -d > "$raw"',
+  sessionBody = '    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml | python3 -c "print(1)"',
+}) => `#!/usr/bin/env bash
+usage() {
+    cat <<'EOF'
+${usage}
+EOF
+}
+
+capture_logcat_token_check() {
+${logcatBody}
+}
+
+capture_session_state() {
+${sessionBody}
+}
+`;
+runFixture(
+  'harness logcat scope documented and session prefs piped passes',
+  validEntry,
+  true,
+  { [verifyPath]: verifyScript({}) },
+);
+runFixture(
+  'harness full-buffer logcat check documented as app-only fails',
+  validEntry,
+  false,
+  { [verifyPath]: verifyScript({ usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.' }) },
+);
+const filteredLogcatBody = `    pid="$(adbs shell pidof app.toprep)"
+    adbs logcat -d --pid "$pid" > "$raw"`;
+runFixture(
+  'harness filtered logcat check with application logcat wording passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if application logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check with TopRep logs wording passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if TopRep logs contain token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check with app wording and all-processes claim fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      usage:
+        'assert-no-token-logs [file] Fail if app logcat across all processes contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check with app-scoped docs passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+  },
+);
+runFixture(
+  'harness filtered logcat check documented as all processes fails',
+  validEntry,
+  false,
+  { [verifyPath]: verifyScript({ logcatBody: filteredLogcatBody }) },
+);
+runFixture(
+  'harness filtered logcat check with full-buffer SKILL doc fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+    '.agents/skills/verify-toprep/SKILL.md':
+      'assert-no-token-logs scans the device logcat buffer (all processes since the last clear) for token-like data.\n',
+  },
+);
+runFixture(
+  'harness filtered logcat check with app-scoped SKILL doc passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      usage: 'assert-no-token-logs [file] Fail if app logcat contains token-like data.',
+      logcatBody: filteredLogcatBody,
+    }),
+    '.agents/skills/verify-toprep/SKILL.md':
+      'assert-no-token-logs scans app logcat for token-like data.\n',
+  },
+);
+runFixture(
+  'harness raw session prefs temp file without trap fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    raw="$(temp_file)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$raw"
+    python3 - "$raw" > "$out" <<'PY'
+print(1)
+PY
+    rm -f "$raw"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs renamed mktemp without trap fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    tmp="$(mktemp)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$tmp"
+    python3 -c "print(open('$tmp').read())"
+    rm -f "$tmp"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs redirect without temp helper fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$prefs"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs dev-null redirect with 2>&1 passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml >/dev/null 2>&1`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs real redirect with 2>&1 fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$prefs" 2>&1`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs bash &>>/dev/null redirect passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml &>>/dev/null`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs bash &>/dev/null redirect passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml &>/dev/null`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs mktemp redirect with or-fallback fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    raw="$(mktemp)"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$raw" || die "read failed"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs line-continued redirect without helper fails',
+  validEntry,
+  false,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    prefs="$HOME/prefs.xml"
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml \\
+        > "$prefs"`,
+    }),
+  },
+);
+runFixture(
+  'harness raw session prefs temp file with trap passes',
+  validEntry,
+  true,
+  {
+    [verifyPath]: verifyScript({
+      sessionBody: `    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT
+    adbs exec-out run-as app.toprep cat shared_prefs/app.toprep_preferences.xml > "$tmp"
+    python3 -c "print(1)"`,
+    }),
+  },
+);
+
+console.log('check-review-blocking-fixture: reference and harness invariants validated');

@@ -1001,3 +1001,557 @@ partially blocked by the OAuth prerequisite above).
   confirm failure with intact DataStore verified live; real server deletion and
   return-to-sign-in are `verified-unreachable` due to missing OAuth config and
   owned by Task #50's live sign-in journey.
+
+## Task #49 verification skill audit and real-auth harness update
+
+Recorded on 2026-12-26 for Task #49 (`Update verify-toprep for real auth and
+remove debug signed-in bypass`) on branch `feat/identity-verification-evidence`
+(base `dd310d4`).
+
+### Debug bypass removal
+
+- Removed the debug intent extra `app.toprep.verification.SIGNED_IN` and the
+  `SIGNED_IN` override path from `MainActivity`; the activity now renders only
+  the application `authState` observed from `AuthSessionCoordinator`.
+- Removed `verify.sh launch --signed-in` and all `--signed-in`/debug-extra
+  references from the harness, `SKILL.md`, `features/README.md`, and every
+  feature file. `verify.sh launch` waits for the stable signed-out sign-in
+  screen (`Continue with Google` plus the purpose line).
+- Repurposed `MainActivityTest`'s duplicate shell test as
+  `signedInVerificationExtraDoesNotBypassAuthGate`, which launches
+  `MainActivity` with the removed `app.toprep.verification.SIGNED_IN` extra
+  while `SignedOut` and asserts the sign-in screen with no shell. All app tests
+  still pass.
+
+### `maintain-verification-skill` audit
+
+Outcome: **changed** (skill, harness, and feature map updated for real auth,
+session evidence, and removal of the debug bypass; full interactive real-account
+sign-in live pass remains owned by Task #50).
+
+- **Index hygiene:** `features/README.md` now indexes 8 feature files matching
+  the directory: `app-shell`, `sign-in`, `onboarding`, `session`, `navigation`,
+  `settings`, `sign-out`, `delete-account`. Every file keeps the four H2
+  sections (`Sub-features`, `How to get to it (user POV)`, `Driving it with
+  verify-toprep`, `Gotchas`).
+- **Source pass:** reviewed `MainActivity`, `TopRepApplication`, `AuthGate`,
+  `TopRepApp`, `SignInScreen`/`AuthViewModel`, `OnboardingScreen`/ViewModel,
+  `SupabaseAuthRepository`, `SupabaseAuthSessionBackend`,
+  `SupabaseClientProvider`, `CredentialManagerGoogleTokenGateway`,
+  `AuthSessionCoordinator`, `LocalDataCleaner`, `SettingsScreen`/ViewModel,
+  `SettingsRepository`, `AccountDeletionCoordinator`,
+  `SupabaseAccountDeletionRepository`, and the resettable database provider
+  against the map. Confirmed the auth gate branches (`Loading`/`SignedOut`/
+  `SignedIn(isNewUser)`), sign-in error copy, session persistence/offline
+  semantics, sign-out clearing, and delete-account offline gating match the
+  feature files; no product gaps found.
+- **Map changes:** added `features/session.md` for session restore, offline
+  use, server-rejected refresh notice, cleared-session behavior, and token-free
+  session evidence; updated `app-shell`, `sign-in`, `onboarding`, `navigation`,
+  `settings`, `sign-out`, and `delete-account` for real-auth-only entry points,
+  token-free session evidence, logcat token checks, and removal of stale
+  debug-bypass instructions.
+- **Harness changes:** added `session-state`, `assert-no-token-logs`,
+  `wait-any-text`, and `journey sign-in`; `journey settings` now signs in
+  through the real Google flow instead of a debug override; removed the
+  `--signed-in` option and debug extra; plain `launch` waits for both stable
+  signed-out sign-in texts, and `launch --restored` cold-launches a stored
+  session and waits for the signed-in shell. Both journeys share the
+  `sign_in_to_shell` and `force_stop_and_confirm_dead` helpers, and default to
+  fresh timestamped run subdirectories (`identity/sign-in-run-<UTC>` and
+  `foundation/settings-run-<UTC>`) so tracked historical artifacts are never
+  overwritten. `session-state` reads the SDK shared-preferences session file
+  and emits only presence, user id, redacted token flags, and expires_at;
+  `assert-no-token-logs` scans logcat for JWT-like strings and token key names,
+  emits only counts/categories, and fails closed when logcat capture fails,
+  reads nothing, or is empty instead of reporting a false clean pass.
+- **Live pass (smoke):** on the connected Samsung SM-A155M (serial
+  `RX8X901H63M`, Android 16/API 36), updated debug APK installed and doctor
+  passed 9/9; `launch --signed-in` is rejected with `usage: verify.sh launch`;
+  cleanup + launch reached the signed-out sign-in screen with the new stable
+  wait; bottom-navigation labels were absent; `session-state` reported
+  `supabase session present: false`; `assert-no-token-logs` scanned the logcat
+  buffer and reported 0 matches; screenshot/dump saved to host scratch; cleanup
+  left host evidence untouched.
+- **Harness helper checks:** a synthetic non-secret shared-preferences session
+  fixture produced
+  `supabase session present: true` / `user id` / `access_token: present
+  (redacted)` / `refresh_token: present (redacted)` / `expires_at: present`
+  with no token text in the output; injecting a non-secret token key marker
+  into logcat made `assert-no-token-logs` exit non-zero with counts/categories
+  only, and a clean buffer returned 0 matches. Both device scratch fixtures
+  were removed by cleanup.
+- **Live gap:** the full interactive `journey sign-in`/`journey settings`
+  real-account flow (completing the Google account chooser, onboarding, session
+  restore, and logcat check end to end) was not run in this task because it
+  requires interactive Google account selection on the device; local config now
+  has the OAuth keys, and Task #50 owns the final live sign-in journey evidence.
+  The signed-out launch, sign-in screen render, and harness helpers above were
+  verified live. Historical `shell-routines-debug`, `task41-signed-in-shell-debug`,
+  and debug-shell-backed Task #45/#47 artifacts predate the bypass removal and
+  are not auth proof.
+
+### Review fix round 1
+
+- Added `verify.sh launch --restored` for stored-session relaunch and pointed
+  the session/onboarding/settings/app-shell recipes at it; plain `launch`
+  remains the signed-out entry check and the docs state that distinction.
+- Journey defaults now use per-run timestamped subdirectories and manual proof
+  paths in the feature files avoid the tracked historical
+  `sign-in-01-launch.*` artifacts.
+- Extracted `sign_in_to_shell` and `force_stop_and_confirm_dead` shared helpers
+  for both journeys.
+- Made `assert-no-token-logs` fail closed on logcat capture failure, missing or
+  empty capture, or unreadable capture file; a fake-ADB failure and empty
+  capture now exit non-zero instead of reporting `token matches: 0`.
+
+### Commands and results
+
+```bash
+./gradlew test spotlessCheck --console=plain
+```
+
+```text
+BUILD SUCCESSFUL in 1m 25s
+```
+
+```bash
+npm run check:task
+```
+
+```text
+floor-guard: clean
+check-coverage: changed lines 100.0% (1/1), domain/sync branches 97.7%
+```
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+$V help
+$V install
+$V doctor
+$V cleanup
+$V launch
+$V wait-text "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
+$V assert-no-text "Routines are coming soon"
+$V assert-no-text "Settings"
+$V session-state /tmp/opencode/task49-smoke/session-state.txt
+$V assert-no-token-logs /tmp/opencode/task49-smoke/logcat-token-check.txt
+$V screenshot /tmp/opencode/task49-smoke/launch.png
+$V dump /tmp/opencode/task49-smoke/launch.xml
+$V cleanup
+```
+
+```text
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+[verify-toprep] cold-launching app.toprep/.MainActivity
+[verify-toprep] ready: signed-out entry showing the sign-in screen
+[verify-toprep] visible: TopRep Sign in with Google to keep your lifts and progress in sync across devices. Continue with Google Privacy Policy Terms
+[verify-toprep] absent as expected: Routines are coming soon
+[verify-toprep] absent as expected: Settings
+[verify-toprep] session state saved: /tmp/opencode/task49-smoke/session-state.txt
+supabase session present: false
+[verify-toprep] logcat token check saved: /tmp/opencode/task49-smoke/logcat-token-check.txt
+logcat lines scanned: 8753
+token matches: 0
+[verify-toprep] screenshot saved: /tmp/opencode/task49-smoke/launch.png
+[verify-toprep] UI dump saved: /tmp/opencode/task49-smoke/launch.xml
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+```
+
+## Task #50 live real-Google sign-in journey run
+
+Captured on 2026-12-26 for Task #50 (`Run verify-toprep sign-in journey with
+live device evidence`) on branch `feat/identity-verification-evidence` at base
+commit `533d509`, using the local `.env` OAuth/Supabase configuration and a real
+Google account on the physical phone. All device-backed acceptance checks for
+this task ran live; no device prerequisite was missing.
+
+| Field | Value |
+|---|---|
+| Device | Samsung SM-A155M (physical phone, serial `RX8X901H63M`) |
+| Android / API | Android 16 / API 36 |
+| Package | `app.toprep` (debug, debuggable) |
+| Version | `0.1.0` (`versionCode` 1) |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
+| APK SHA-256 | `f08eb45e32445b75322e6088f0da31fae44f6c8ec92463f3ae37e3ee2d4c6270` |
+| Evidence directory | `verification/evidence/identity/sign-in-run-20261226T144328Z/` |
+
+Features exercised live: `shell-signed-out`, `shell-onboarding`,
+`shell-signed-in`, `sign-in-render`, `sign-in-google`,
+`sign-in-policy-links`, `onboarding-render`, `onboarding-continue`,
+`onboarding-skip`, `onboarding-reset`, `session-restore`, `session-offline`,
+`session-cleared`, `session-evidence`, `settings-open`,
+`settings-select-rep-style`, `settings-weight-unit`,
+`settings-destructive-actions`, `sign-out-entry`, `sign-out-cancel`,
+`sign-out-confirm`.
+
+### Commands and results
+
+Run from the repo root on the connected device:
+
+```bash
+.agents/skills/verify-toprep/verify.sh install
+.agents/skills/verify-toprep/verify.sh doctor
+```
+
+```text
+BUILD SUCCESSFUL in 3s
+[verify-toprep] installed debug APK on RX8X901H63M
+PASS  python3 available for UI hierarchy parsing
+PASS  strings available for DataStore inspection
+[verify-toprep] device RX8X901H63M: SM-A155M, Android 16 (API 36)
+PASS  device API 36 meets minSdk 26
+PASS  debug APK built: app/build/outputs/apk/debug/app-debug.apk
+PASS  app.toprep is installed
+PASS  installed build is debuggable
+PASS  run-as app.toprep works
+PASS  installed version 0.1.0 (1) matches the built APK
+PASS  launcher activity resolves to app.toprep/.MainActivity
+doctor: 9 checks passed; device RX8X901H63M is ready to drive
+```
+
+Real sign-in journey (`journey sign-in`) cleared app data and logcat, launched
+the signed-out entry, tapped `Continue with Google`, opened the Credential
+Manager Google account chooser, and waited for the saved Google account to be
+selected on the phone. The chooser (`com.android.credentialmanager`) is outside
+the app UI, so it was completed with a device tap on the first saved account
+(`adb -s RX8X901H63M shell input tap 540 1687`) while the journey waited; the
+account email was never copied into evidence. The full captured output is in
+`sign-in-run-20261226T144328Z/journey-sign-in.txt`.
+
+```bash
+DIR=verification/evidence/identity/sign-in-run-$(date -u +%Y%m%dT%H%M%SZ)
+VERIFY_SIGNIN_TIMEOUT=180 .agents/skills/verify-toprep/verify.sh journey sign-in "$DIR"
+```
+
+Resolved `DIR`: `verification/evidence/identity/sign-in-run-20261226T144328Z`.
+Key output:
+
+```text
+[verify-toprep] journey: sign in and reach the app
+[verify-toprep] device: SM-A155M, Android 16 (API 36), serial RX8X901H63M
+[verify-toprep] app data cleared on RX8X901H63M and logcat cleared
+[verify-toprep] PASS signed-out entry: sign-in screen visible with no signed-in destinations
+[verify-toprep] tapped 'Continue with Google' at 540,606
+[verify-toprep] first sign-in onboarding rendered
+[verify-toprep] tapped 'Continue' at 540,1456
+[verify-toprep] PASS onboarding complete: signed-in shell reached
+[verify-toprep] PASS signed-in shell: Routines placeholder and four bottom-navigation labels visible
+supabase session present: true
+access_token: present (redacted)
+refresh_token: present (redacted)
+[verify-toprep] PASS session state: stored Supabase session present with redacted token flags
+[verify-toprep] PASS session restore: cold relaunch opened the signed-in shell without the sign-in screen
+logcat lines scanned: 28021
+token matches: 0
+[verify-toprep] PASS logcat token check: no token-like data in app logs
+[verify-toprep] journey complete: evidence written to verification/evidence/identity/sign-in-run-20261226T144328Z
+```
+
+Session metadata (`sign-in-session-state.txt`) contained the stored user id,
+`access_token: present (redacted)`, and `refresh_token: present (redacted)`; it
+also printed `expires_at: absent` (see gaps). No token values were printed or
+written to host evidence.
+
+Offline existing-session restore (force-stop, network confirmed gone, cold
+restart, same session):
+
+```bash
+V=.agents/skills/verify-toprep/verify.sh
+E=verification/evidence/identity/sign-in-run-20261226T144328Z
+ADB=/home/pedro/Android/Sdk/platform-tools/adb
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode enable
+# repeated until: Active default network: none
+$ADB -s RX8X901H63M shell 'ping -c 1 -W 2 8.8.8.8'
+$ADB -s RX8X901H63M shell am force-stop app.toprep
+$V launch --restored
+$V wait-text "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+$V assert-no-text "Continue with Google"
+$V assert-no-text "Choose your rep style"
+$V screenshot "$E/session-offline-restored.png"
+$V dump "$E/session-offline-restored.xml"
+$V session-state "$E/session-offline-state.txt"
+$V assert-no-token-logs "$E/session-offline-logcat-token-check.txt"
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode disable
+```
+
+```text
+Active default network: none
+airplane_mode_on=1
+connect: Network is unreachable
+[verify-toprep] ready: signed-in shell restored from the stored session
+[verify-toprep] visible: Routines are coming soon Routines History Exercises Settings
+[verify-toprep] absent as expected: Continue with Google
+[verify-toprep] absent as expected: Choose your rep style
+supabase session present: true
+access_token: present (redacted)
+refresh_token: present (redacted)
+logcat lines scanned: 67580
+token matches: 0
+airplane_mode_on=0
+```
+
+Online sign-out confirmation with a real signed-in session: selected
+non-default `Strength`, captured the Settings screen and confirmation dialog,
+cancelled once (DataStore unchanged with `default_rep_style` `STRENGTH`), then
+confirmed `Sign out`.
+
+```bash
+$V session-state "$E/sign-out-session-before.txt"
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Weight unit" "Sign out" "Delete account"
+$V screenshot "$E/sign-out-01-settings.png"
+$V dump "$E/sign-out-01-settings.xml"
+$V tap-text "Default rep style"
+$V wait-text "Strength" "Endurance"
+$V tap-text "Strength"
+$V wait-text "Default rep style" "Strength"
+$V assert-no-text "Hypertrophy"
+$V datastore "$E/sign-out-datastore-before-dialog"
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "You'll return to the sign-in screen. Local data on this device will be cleared." "Cancel"
+$V screenshot "$E/sign-out-02-dialog.png"
+$V dump "$E/sign-out-02-dialog.xml"
+$V tap-text "Cancel"
+$V wait-text "Default rep style" "Strength" "Sign out"
+$V assert-no-text "Sign out?"
+$V datastore "$E/sign-out-datastore-after-cancel"
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "Cancel"
+$V screenshot "$E/sign-out-03-dialog-confirm.png"
+$V dump "$E/sign-out-03-dialog-confirm.xml"
+$V tap-text "Sign out"
+$V wait-text 15 "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
+# assert-no-text for Routines are coming soon, Routines, History, Exercises,
+# Settings, and Choose your rep style
+$V screenshot "$E/sign-out-04-returned-to-sign-in.png"
+$V dump "$E/sign-out-04-returned-to-sign-in.xml"
+$V session-state "$E/sign-out-session-after.txt"
+$V assert-no-token-logs "$E/sign-out-logcat-token-check.txt"
+$V datastore "$E/sign-out-datastore-after"
+$ADB -s RX8X901H63M shell run-as app.toprep ls -l files/datastore
+```
+
+```text
+supabase session present: true
+[verify-toprep] visible: Default rep style Weight unit Sign out Delete account
+default_rep_style
+STRENGTH
+onboarding_completed
+[verify-toprep] visible: Sign out? You'll return to the sign-in screen. Local data on this device will be cleared. Cancel
+[verify-toprep] visible: Default rep style Strength Sign out
+[verify-toprep] absent as expected: Sign out?
+[verify-toprep] visible: Continue with Google Sign in with Google to keep your lifts and progress in sync across devices.
+[verify-toprep] absent as expected: Routines are coming soon
+[verify-toprep] absent as expected: Routines
+[verify-toprep] absent as expected: History
+[verify-toprep] absent as expected: Exercises
+[verify-toprep] absent as expected: Settings
+[verify-toprep] absent as expected: Choose your rep style
+supabase session present: false
+logcat lines scanned: 102581
+token matches: 0
+last_signed_in_user_id
+&*$833a0a12-ba82-4000-aaf3-405135153734
+-rw------- 1 u0_a457 u0_a457 66 2026-12-26 11:47 toprep_settings.preferences_pb
+```
+
+Sign-out cleared `default_rep_style` (`STRENGTH`), `onboarding_completed`, all
+other user-scoped keys, and the stored Supabase session (`supabase session
+present: false`); only `last_signed_in_user_id` remained in the settings
+DataStore, matching `SettingsRepository.resetUserSettings()`, while session
+storage is cleared separately by the auth store. The `Sign out` confirmation
+returned to the signed-out sign-in screen with all shell destinations absent.
+`sign-out-datastore-after` is not empty because of the retained last-user id;
+the cleared user keys are the proof.
+
+Option A reset after sign-out: signed in again with real Google (fresh logcat),
+saw onboarding again, selected `Strength`, continued to the shell, then
+confirmed sign-out while offline:
+
+```bash
+$ADB -s RX8X901H63M logcat -c
+$V tap-text "Continue with Google"
+# complete Credential Manager chooser on the device
+$V wait-text 60 "Choose your rep style" "Strength" "Hypertrophy" "Endurance" "Continue"
+$V assert-no-text "Routines are coming soon"
+$V screenshot "$E/reauth-01-onboarding-after-signout.png"
+$V dump "$E/reauth-01-onboarding-after-signout.xml"
+$V assert-no-token-logs "$E/reauth-sign-in-logcat-token-check.txt"
+$V tap-text "Strength"
+$V wait-text "Choose your rep style" "Strength"
+$V tap-text "Continue"
+$V wait-text 20 "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+$V screenshot "$E/reauth-02-shell.png"
+$V dump "$E/reauth-02-shell.xml"
+$V session-state "$E/reauth-session-state.txt"
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode enable
+# repeated until: Active default network: none; ping: Network is unreachable
+$V tap-nav "Settings"
+$V wait-text "Default rep style" "Strength" "Weight unit" "kg" "Sign out"
+$V screenshot "$E/offline-sign-out-01-settings.png"
+$V dump "$E/offline-sign-out-01-settings.xml"
+$V datastore "$E/offline-sign-out-datastore-before"
+$V tap-text "Sign out"
+$V wait-text "Sign out?" "Cancel"
+$V tap-text "Sign out"
+$V wait-text 15 "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
+$V screenshot "$E/offline-sign-out-02-sign-in.png"
+$V dump "$E/offline-sign-out-02-sign-in.xml"
+$V session-state "$E/offline-sign-out-session-after.txt"
+$V datastore "$E/offline-sign-out-datastore-after"
+$V assert-no-token-logs "$E/offline-sign-out-logcat-token-check.txt"
+$ADB -s RX8X901H63M shell cmd connectivity airplane-mode disable
+```
+
+```text
+[verify-toprep] visible: Choose your rep style Strength Hypertrophy Endurance Continue
+[verify-toprep] absent as expected: Routines are coming soon
+logcat lines scanned: 6920
+token matches: 0
+[verify-toprep] visible: Routines are coming soon Routines History Exercises Settings
+supabase session present: true
+Active default network: none
+connect: Network is unreachable
+[verify-toprep] visible: Default rep style Strength Weight unit kg Sign out
+[verify-toprep] visible: Continue with Google Sign in with Google to keep your lifts and progress in sync across devices.
+supabase session present: false
+last_signed_in_user_id
+&*$833a0a12-ba82-4000-aaf3-405135153734
+logcat lines scanned: 24376
+token matches: 0
+airplane_mode_on=0
+```
+
+Explicit logcat grep check (values never printed; counts only) on the sign-in
+logcat buffers:
+
+```bash
+raw="$(mktemp)"
+$ADB -s RX8X901H63M logcat -d > "$raw"
+out="$E/sign-in-logcat-explicit-grep-check.txt"
+{
+  printf 'logcat lines scanned: %s\n' "$(wc -l < "$raw" | tr -d ' ')"
+  printf 'explicit grep check (values never printed):\n'
+  printf 'jwt-like token lines: %s\n' "$(grep -Eic 'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}' "$raw" || true)"
+  printf 'token key name lines: %s\n' "$(grep -Eic '\b(access_token|refresh_token|id_token|provider_token|provider_refresh_token)\b' "$raw" || true)"
+  printf 'service-role key marker lines: %s\n' "$(grep -Eic 'service_role|service-role|SERVICE_ROLE_KEY|sb_secret_' "$raw" || true)"
+  printf 'google oauth access token marker lines: %s\n' "$(grep -Eic 'ya29\.' "$raw" || true)"
+} > "$out"
+rm -f "$raw"
+# After the fresh post-sign-out re-auth buffer, the same capture/count block
+# wrote reauth-sign-in-logcat-explicit-grep-check.txt.
+```
+
+```text
+sign-in-logcat-explicit-grep-check.txt (post-journey buffer):
+logcat lines scanned: 105006
+jwt-like token lines: 0
+token key name lines: 0
+service-role key marker lines: 0
+google oauth access token marker lines: 0
+
+reauth-sign-in-logcat-explicit-grep-check.txt (fresh post-sign-out sign-in):
+logcat lines scanned: 6945
+jwt-like token lines: 0
+token key name lines: 0
+service-role key marker lines: 0
+google oauth access token marker lines: 0
+```
+
+Host evidence scan for raw JWT/OAuth/secret strings (values never printed)
+reported zero matches across the evidence directory. The raw session
+shared-preferences file was never copied or printed.
+
+Policy links were also checked while signed out:
+
+```bash
+$V cleanup
+$V launch
+$V tap-text "Privacy Policy"
+$ADB -s RX8X901H63M shell dumpsys activity activities | grep -E 'ResumedActivity' | head -3
+$V screenshot "$E/policy-01-privacy.png"
+$V back
+$V wait-text "Continue with Google"
+$V tap-text "Terms"
+$ADB -s RX8X901H63M shell dumpsys activity activities | grep -E 'ResumedActivity' | head -3
+$V screenshot "$E/policy-02-terms.png"
+$V back
+$V wait-text "Continue with Google"
+```
+
+```text
+Privacy Policy: Custom Tab focused (com.brave.browser/...CustomTabActivity); screenshot policy-01-privacy.png; Back returned to signed-out sign-in screen
+Terms: Custom Tab focused (com.brave.browser/...CustomTabActivity); screenshot policy-02-terms.png; Back returned to signed-out sign-in screen
+```
+
+The Custom Tabs showed the configured TopRep Privacy Policy and TopRep Terms
+of Service pages. `wait-text` cannot see browser page text inside the Custom
+Tab hierarchy, so the screenshots plus focused Custom Tab activity are the
+proof.
+
+Cleanup after the run:
+
+```bash
+.agents/skills/verify-toprep/verify.sh cleanup
+$ADB -s RX8X901H63M shell run-as app.toprep ls files/datastore
+$ADB -s RX8X901H63M shell run-as app.toprep ls shared_prefs
+```
+
+```text
+[verify-toprep] cleanup: force-stopped app.toprep and cleared its data on RX8X901H63M
+[verify-toprep] cleanup leaves host evidence under verification/evidence/ untouched
+ls: files/datastore: No such file or directory
+ls: shared_prefs: No such file or directory
+```
+
+Evidence files in `sign-in-run-20261226T144328Z/` remained intact after
+cleanup (52 files, 2.1 MB). Device airplane mode was restored to off.
+
+### Gaps and observations
+
+- No device, Play services, local OAuth config, or Supabase/delete-account
+  deploy prerequisite was missing in this run; the real Google sign-in and
+  onboarding journey completed.
+- Error-state branches not induced in this run: cancelled chooser, missing Play
+  services, network failure, token-exchange rejection (`sign-in-error`), and a
+  server-rejected refresh notice (`session-expired`). These remain covered by
+  the repository/UI tests, and the missing-config error path was recorded in the
+  Task #40 evidence above.
+- `session-state` printed `expires_at: absent` for the stored Supabase session
+  metadata while still reporting the session, user id, and redacted
+  access/refresh flags; session restore across cold/offline relaunch was proven
+  by the shell state and redacted metadata.
+- Delete-account success was not driven in this task (destructive; dedicated
+  test account); the hosted/backend verification remains the Task #48 record.
+- Policy-link content is a browser Custom Tab: verify it by screenshot and
+  focused `CustomTabActivity` rather than `wait-text` against the app hierarchy.
+
+### Verification skill maintenance (`maintain-verification-skill`)
+
+Outcome: **changed** (feature map evidence pointers/current-evidence notes
+updated for the live real-account run; no harness or product-code changes were
+needed because all acceptance paths were drivable with the existing harness and
+the recorded commands).
+
+- Updated evidence pointers/current-evidence notes in
+  `features/README.md`, `features/sign-in.md`, `features/onboarding.md`,
+  `features/session.md`, `features/app-shell.md`, `features/settings.md`,
+  `features/sign-out.md`, and `features/delete-account.md`.
+- Recorded the Custom Tab `wait-text` limitation in `features/sign-in.md` and
+  `SKILL.md` for future policy-link runs.
+- No product behavior defects were found during the live run.

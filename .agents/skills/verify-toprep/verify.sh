@@ -8,7 +8,6 @@ APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
 APK_META="$ROOT/app/build/outputs/apk/debug/output-metadata.json"
 PACKAGE="app.toprep"
 MAIN_ACTIVITY="$PACKAGE/.MainActivity"
-SIGNED_IN_EXTRA="app.toprep.verification.SIGNED_IN"
 DEVICE_DUMP="/data/local/tmp/toprep-verify-ui.xml"
 EVIDENCE_ROOT="$ROOT/verification/evidence"
 WAIT_TIMEOUT="${VERIFY_WAIT_TIMEOUT:-20}"
@@ -32,24 +31,32 @@ Usage: verify.sh <command> [args]
 Commands:
   install                     Build the debug APK and install it on the device.
   doctor                      Read-only check that the device and debug app are worth driving.
-  launch [--signed-in]        Cold-launch the app and wait for its entry screen to be visible (debug-only signed-in override).
+  launch [--restored]         Cold-launch the app; wait for the sign-in screen, or with
+                              --restored wait for the signed-in shell from a stored session.
   dump <output.xml>           Save the current UI hierarchy XML to a host file.
   screenshot <output.png>     Save a PNG screenshot to a host file.
   datastore <path-prefix>     Copy the settings DataStore and its strings to host files.
+  session-state <output.txt>  Write token-free Supabase session metadata to a host file.
+  assert-no-token-logs [file] Fail if the device logcat buffer (all processes since the
+                              last clear) contains token-like data (values redacted).
   tap-text <exact text>       Tap the last visible node with that exact text.
   tap-nav <exact label>       Tap the bottom-navigation node with that exact label.
   back                        Press the Android Back key.
   wait-text [seconds] <text> [<text> ...]
                               Wait until every given text is visible.
+  wait-any-text [seconds] <text> [<text> ...]
+                              Wait until at least one given text is visible.
   assert-no-text <text>       Fail if the text is visible.
-  journey settings [dir]      Run the settings persistence journey and capture evidence.
-  cleanup                     Force-stop the app, clear its data, and remove device scratch.
+  journey sign-in [dir]       Run real Google sign-in through onboarding to the shell.
+  journey settings [dir]      Run the settings persistence journey through real sign-in.
+  cleanup                     Force-stop the app, clear its data and session, remove device scratch.
   help                        Show this usage text.
 
 Environment:
   ADB             Path to adb (defaults to PATH or sdk.dir/platform-tools/adb).
   ANDROID_SERIAL  Device serial when more than one authorized device is attached.
   VERIFY_WAIT_TIMEOUT  Default wait timeout in seconds (default 20).
+  VERIFY_SIGNIN_TIMEOUT  Seconds to wait for manual Google sign-in (default 120).
 EOF
 }
 
@@ -201,6 +208,47 @@ wait_text() {
     done
 }
 
+wait_any_text() {
+    local timeout="$1"
+    shift
+    local -a wanted=("$@")
+    local deadline=$((SECONDS + timeout))
+    local tmp
+    tmp="$(temp_file)"
+    while true; do
+        if dump_ui "$tmp"; then
+            local text
+            for text in "${wanted[@]}"; do
+                if text_center "$tmp" "$text" any >/dev/null 2>&1; then
+                    rm -f "$tmp"
+                    return 0
+                fi
+            done
+        fi
+        if (( SECONDS >= deadline )); then
+            rm -f "$tmp"
+            return 1
+        fi
+        sleep 0.4
+    done
+}
+
+text_is_visible() {
+    local wanted="$1"
+    local tmp
+    tmp="$(temp_file)"
+    if ! dump_ui "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    if text_center "$tmp" "$wanted" any >/dev/null 2>&1; then
+        rm -f "$tmp"
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 wait_process_gone() {
     local timeout="$1"
     local deadline=$((SECONDS + timeout))
@@ -314,6 +362,144 @@ copy_datastore() {
     strings "$pb" > "$strings_file"
     note "settings DataStore copied: ${pb#"$ROOT"/}"
     cat "$strings_file"
+}
+
+# Writes token-free Supabase session metadata from the app's shared preferences.
+# The raw session XML is streamed directly into Python; it is never written to a
+# host file, printed, or copied to host evidence.
+capture_session_state() {
+    local out="$1"
+    mkdir -p "$(dirname "$out")"
+    local script
+    script="$(cat <<'PY'
+import json
+import sys
+import xml.etree.ElementTree as ET
+
+raw = sys.stdin.read()
+if not raw.strip():
+    print("supabase session present: false")
+    sys.exit(0)
+try:
+    root = ET.fromstring(raw)
+except Exception:
+    print("session preferences parse: failed")
+    print("supabase session present: false")
+    sys.exit(0)
+
+sessions = []
+for node in root.findall("string"):
+    name = node.get("name") or ""
+    if name == "session" or name.endswith("-session"):
+        sessions.append(node.text or "")
+
+if not sessions:
+    print("supabase session present: false")
+    sys.exit(0)
+
+for value in sessions:
+    print("supabase session present: true")
+    try:
+        data = json.loads(value)
+    except Exception:
+        print("session JSON parse: failed")
+        continue
+    if not isinstance(data, dict):
+        print("session JSON parse: failed")
+        continue
+    user = data.get("user")
+    user_id = user.get("id") if isinstance(user, dict) else None
+    print(f"user id: {user_id if isinstance(user_id, str) and user_id else '(absent)'}")
+    for field in ("access_token", "refresh_token"):
+        token = data.get(field)
+        print(f"{field}: {'present (redacted)' if isinstance(token, str) and token else 'absent'}")
+    print(f"expires_at: {'present' if data.get('expires_at') is not None else 'absent'}")
+PY
+)"
+    if adbs shell run-as "$PACKAGE" test -f shared_prefs/app.toprep_preferences.xml >/dev/null 2>&1 &&
+        adbs exec-out run-as "$PACKAGE" cat shared_prefs/app.toprep_preferences.xml 2>/dev/null |
+            python3 -c "$script" > "$out"; then
+        :
+    else
+        printf 'supabase session present: false\n' > "$out"
+    fi
+    note "session state saved: ${out#"$ROOT"/}"
+    cat "$out"
+}
+
+# Scans the device logcat buffer (all processes since the last clear) for token-like data and
+# prints only counts/categories, never the matched text.
+capture_logcat_token_check() {
+    local out="$1"
+    mkdir -p "$(dirname "$out")"
+    local raw
+    raw="$(temp_file)"
+    if ! adbs logcat -d > "$raw"; then
+        printf 'logcat capture failed: token check did not run\n' > "$out"
+        rm -f "$raw"
+        note "logcat token check failed: ${out#"$ROOT"/}"
+        die "could not capture logcat for token check"
+    fi
+    if [[ ! -r "$raw" || ! -s "$raw" ]]; then
+        printf 'logcat capture empty: cannot verify token-free logs\n' > "$out"
+        rm -f "$raw"
+        note "logcat token check failed: ${out#"$ROOT"/}"
+        die "logcat capture is missing or empty; cannot verify token-free logs"
+    fi
+    local token_status=0
+    if python3 - "$raw" "$out" <<'PY'
+import re
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+try:
+    with open(src, encoding="utf-8", errors="replace") as handle:
+        lines = handle.read().splitlines()
+except OSError as exc:
+    with open(dst, "w", encoding="utf-8") as out_handle:
+        out_handle.write(f"logcat capture read failed: {exc}\n")
+        out_handle.write("token matches: unknown\n")
+    sys.exit(2)
+
+jwt_re = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+key_re = re.compile(r"\b(access_token|refresh_token|id_token|provider_token|provider_refresh_token)\b", re.I)
+matches = []
+for number, line in enumerate(lines, 1):
+    categories = []
+    if jwt_re.search(line):
+        categories.append("jwt-like token")
+    if key_re.search(line):
+        categories.append("token key name")
+    if categories:
+        matches.append((number, categories))
+
+try:
+    with open(dst, "w", encoding="utf-8") as out_handle:
+        out_handle.write(f"logcat lines scanned: {len(lines)}\n")
+        out_handle.write(f"token matches: {len(matches)}\n")
+        for number, categories in matches[:20]:
+            out_handle.write(f"line {number}: {', '.join(categories)}\n")
+except OSError as exc:
+    print(f"logcat check output write failed: {exc}", file=sys.stderr)
+    sys.exit(2)
+sys.exit(1 if matches else 0)
+PY
+    then
+        token_status=0
+    else
+        token_status=$?
+    fi
+    rm -f "$raw"
+    note "logcat token check saved: ${out#"$ROOT"/}"
+    if [[ -f "$out" ]]; then
+        cat "$out"
+    fi
+    if [[ $token_status -eq 2 ]]; then
+        die "could not read captured logcat for token check (see ${out#"$ROOT"/})"
+    fi
+    if [[ $token_status -ne 0 ]]; then
+        die "token-like data found in logcat (values redacted; see ${out#"$ROOT"/})"
+    fi
 }
 
 read_installed_field() {
@@ -430,26 +616,23 @@ cmd_doctor() {
 }
 
 cmd_launch() {
-    local signed_in=0
+    local mode="signed-out"
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --signed-in) signed_in=1 ;;
-            *) die "unknown launch option: $1" ;;
+            --restored) mode="restored" ;;
+            *) die "usage: verify.sh launch [--restored]" ;;
         esac
         shift
     done
     resolve_serial
-    local args=(-S -W -n "$MAIN_ACTIVITY")
-    if [[ $signed_in -eq 1 ]]; then
-        args+=(--ez "$SIGNED_IN_EXTRA" true)
-    fi
-    note "cold-launching $MAIN_ACTIVITY (signed-in override: $signed_in)"
-    adbs shell am start "${args[@]}" >/dev/null
-    if [[ $signed_in -eq 1 ]]; then
-        require_text "$WAIT_TIMEOUT" "Routines are coming soon"
-        note "ready: signed-in shell showing the Routines placeholder"
+    note "cold-launching $MAIN_ACTIVITY"
+    adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
+    if [[ "$mode" == "restored" ]]; then
+        require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+        assert_no_text_visible "Continue with Google"
+        note "ready: signed-in shell restored from the stored session"
     else
-        require_text "$WAIT_TIMEOUT" "Continue with Google"
+        require_text "$WAIT_TIMEOUT" "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
         note "ready: signed-out entry showing the sign-in screen"
     fi
 }
@@ -510,32 +693,177 @@ cmd_assert_no_text() {
     note "absent as expected: $1"
 }
 
+cmd_session_state() {
+    [[ $# -eq 1 ]] || die "usage: verify.sh session-state <output.txt>"
+    resolve_serial
+    capture_session_state "$1"
+}
+
+cmd_assert_no_token_logs() {
+    [[ $# -le 1 ]] || die "usage: verify.sh assert-no-token-logs [output.txt]"
+    resolve_serial
+    if [[ $# -eq 1 ]]; then
+        capture_logcat_token_check "$1"
+    else
+        local tmp
+        tmp="$(temp_file)"
+        capture_logcat_token_check "$tmp"
+        rm -f "$tmp"
+    fi
+}
+
+cmd_wait_any_text() {
+    local timeout="$WAIT_TIMEOUT"
+    if [[ $# -ge 1 && "$1" =~ ^[0-9]+$ ]]; then
+        timeout="$1"
+        shift
+    fi
+    [[ $# -ge 1 ]] || die "usage: verify.sh wait-any-text [seconds] <text> [<text> ...]"
+    resolve_serial
+    if ! wait_any_text "$timeout" "$@"; then
+        die "timed out after ${timeout}s waiting for any of: $*"
+    fi
+    note "visible (any): $*"
+}
+
 cmd_journey() {
-    [[ "${1:-}" == "settings" ]] || die "usage: verify.sh journey settings [evidence-dir]"
+    local journey="${1:-}"
+    case "$journey" in
+        sign-in | settings) ;;
+        *) die "usage: verify.sh journey <sign-in|settings> [evidence-dir]" ;;
+    esac
     shift
-    local evidence_dir="${1:-$EVIDENCE_ROOT/foundation}"
+    local stamp default_dir
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    default_dir="$EVIDENCE_ROOT/foundation/settings-run-$stamp"
+    if [[ "$journey" == "sign-in" ]]; then
+        default_dir="$EVIDENCE_ROOT/identity/sign-in-run-$stamp"
+    fi
+    local evidence_dir="${1:-$default_dir}"
     resolve_serial
     mkdir -p "$evidence_dir"
     # Pipeline through tee so the shell waits for tee to reach EOF and flush
     # journey.txt before the script exits (pipefail preserves the journey status).
-    run_settings_journey "$evidence_dir" 2>&1 | tee "$evidence_dir/journey.txt"
+    if [[ "$journey" == "sign-in" ]]; then
+        run_sign_in_journey "$evidence_dir" 2>&1 | tee "$evidence_dir/journey-sign-in.txt"
+    else
+        run_settings_journey "$evidence_dir" 2>&1 | tee "$evidence_dir/journey.txt"
+    fi
+}
+
+sign_in_to_shell() {
+    local onboarding_capture_prefix="${1:-}"
+    local signin_timeout="${VERIFY_SIGNIN_TIMEOUT:-120}"
+    tap_text_with_mode "Continue with Google" any
+    if ! wait_any_text "$signin_timeout" "Choose your rep style" "Routines are coming soon"; then
+        die "timed out after ${signin_timeout}s waiting for onboarding or the signed-in shell; complete Google sign-in on the device"
+    fi
+    if text_is_visible "Choose your rep style"; then
+        note "first sign-in onboarding rendered"
+        require_text "$WAIT_TIMEOUT" "Choose your rep style" "Strength" "Hypertrophy" "Endurance" "Continue"
+        assert_no_text_visible "Routines are coming soon"
+        if [[ -n "$onboarding_capture_prefix" ]]; then
+            capture_screenshot "${onboarding_capture_prefix}.png"
+            capture_dump "${onboarding_capture_prefix}.xml"
+        fi
+        tap_text_with_mode "Continue" any
+        require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+        note "PASS onboarding complete: signed-in shell reached"
+    else
+        note "returning signed-in user skipped onboarding"
+    fi
+    require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+}
+
+force_stop_and_confirm_dead() {
+    adbs shell am force-stop "$PACKAGE" >/dev/null
+    local pid
+    if ! pid="$(wait_process_gone 10)"; then
+        if [[ -z "$pid" ]]; then
+            die "could not confirm app process death after force-stop"
+        fi
+        die "app process still running after force-stop: $pid"
+    fi
+}
+
+run_sign_in_journey() {
+    local evidence_dir="$1"
+
+    cmd_doctor
+    note "journey: sign in and reach the app"
+    note "device: $(device_model), Android $(device_release) (API $(device_sdk)), serial $SERIAL"
+    note "evidence: ${evidence_dir#"$ROOT"/}"
+    note "prerequisite: complete the Google account chooser on the device when it opens"
+
+    note "step 1/8: clear app data so the journey starts signed out"
+    local clear_output
+    clear_output="$(adbs shell pm clear "$PACKAGE" 2>&1 || true)"
+    [[ "$clear_output" == *Success* ]] || die "pm clear failed: $clear_output"
+    adbs logcat -c >/dev/null 2>&1 || true
+    note "app data cleared on $SERIAL and logcat cleared"
+
+    note "step 2/8: cold launch -> signed-out sign-in screen"
+    adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
+    require_text "$WAIT_TIMEOUT" "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
+    assert_no_text_visible "Routines are coming soon"
+    local label
+    for label in "Routines" "History" "Exercises" "Settings"; do
+        assert_no_text_visible "$label"
+    done
+    capture_screenshot "$evidence_dir/sign-in-01-launch.png"
+    capture_dump "$evidence_dir/sign-in-01-launch.xml"
+    note "PASS signed-out entry: sign-in screen visible with no signed-in destinations"
+
+    note "step 3/8: tap Continue with Google and complete the Google account chooser on the device"
+    sign_in_to_shell "$evidence_dir/sign-in-02-onboarding"
+
+    note "step 5/8: capture signed-in shell"
+    require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+    capture_screenshot "$evidence_dir/sign-in-03-shell.png"
+    capture_dump "$evidence_dir/sign-in-03-shell.xml"
+    note "PASS signed-in shell: Routines placeholder and four bottom-navigation labels visible"
+
+    note "step 6/8: capture session-state evidence (no tokens printed)"
+    capture_session_state "$evidence_dir/sign-in-session-state.txt"
+    grep -qx "supabase session present: true" "$evidence_dir/sign-in-session-state.txt" || {
+        die "no Supabase session stored after sign-in"
+    }
+    grep -qx "access_token: present (redacted)" "$evidence_dir/sign-in-session-state.txt" || {
+        die "stored Supabase session has no access token after sign-in"
+    }
+    note "PASS session state: stored Supabase session present with redacted token flags"
+
+    note "step 7/8: cold relaunch restores the signed-in session"
+    force_stop_and_confirm_dead
+    adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
+    require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+    assert_no_text_visible "Continue with Google"
+    capture_screenshot "$evidence_dir/sign-in-04-restored-session.png"
+    capture_dump "$evidence_dir/sign-in-04-restored-session.xml"
+    note "PASS session restore: cold relaunch opened the signed-in shell without the sign-in screen"
+
+    note "step 8/8: check device logcat buffer for token leaks (all processes; values redacted)"
+    capture_logcat_token_check "$evidence_dir/sign-in-logcat-token-check.txt"
+    note "PASS logcat token check: no token-like data in device logcat buffer"
+    note "journey complete: evidence written to ${evidence_dir#"$ROOT"/}"
 }
 
 run_settings_journey() {
     local evidence_dir="$1"
 
     cmd_doctor
-    note "journey: settings persistence"
+    note "journey: settings persistence through real sign-in"
     note "device: $(device_model), Android $(device_release) (API $(device_sdk)), serial $SERIAL"
     note "evidence: ${evidence_dir#"$ROOT"/}"
+    note "prerequisite: complete the Google account chooser on the device when it opens"
 
-    note "step 1/7: clear app data so settings start from defaults"
+    note "step 1/8: clear app data so settings start from defaults"
     local clear_output
     clear_output="$(adbs shell pm clear "$PACKAGE" 2>&1 || true)"
     [[ "$clear_output" == *Success* ]] || die "pm clear failed: $clear_output"
     note "app data cleared on $SERIAL"
 
-    note "step 2/7: cold launch without override -> signed-out sign-in screen"
+    note "step 2/8: cold launch -> signed-out sign-in screen"
     adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
     require_text "$WAIT_TIMEOUT" "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
     assert_no_text_visible "Routines are coming soon"
@@ -543,21 +871,20 @@ run_settings_journey() {
     capture_dump "$evidence_dir/signed-out-entry.xml"
     note "PASS signed-out entry: sign-in screen visible and no signed-in placeholder"
 
-    note "step 3/7: cold launch with debug signed-in override -> shell"
-    adbs shell am start -S -W -n "$MAIN_ACTIVITY" --ez "$SIGNED_IN_EXTRA" true >/dev/null
-    require_text "$WAIT_TIMEOUT" "Routines are coming soon" "Routines" "History" "Exercises" "Settings"
+    note "step 3/8: tap Continue with Google and complete the Google account chooser on the device"
+    sign_in_to_shell
     capture_screenshot "$evidence_dir/shell-routines.png"
     capture_dump "$evidence_dir/shell-routines.xml"
     note "PASS signed-in shell: Routines placeholder and four bottom-navigation labels visible"
 
-    note "step 4/7: navigate to Settings -> defaults visible"
+    note "step 4/8: navigate to Settings -> defaults visible"
     tap_text_with_mode "Settings" nav
     require_text "$WAIT_TIMEOUT" "Default rep style" "Hypertrophy" "Weight unit" "kg"
     capture_screenshot "$evidence_dir/settings-01-default-hypertrophy.png"
     capture_dump "$evidence_dir/settings-01-default-hypertrophy.xml"
     note "PASS settings defaults: Default rep style=Hypertrophy and fixed Weight unit=kg"
 
-    note "step 5/7: select Strength and inspect DataStore"
+    note "step 5/8: select Strength and inspect DataStore"
     tap_text_with_mode "Default rep style" any
     require_text "$WAIT_TIMEOUT" "Strength" "Endurance"
     tap_text_with_mode "Strength" any
@@ -572,19 +899,12 @@ run_settings_journey() {
     }
     note "PASS selection: UI shows Strength and DataStore stores STRENGTH"
 
-    note "step 6/7: force-stop the process and confirm it is gone"
-    adbs shell am force-stop "$PACKAGE" >/dev/null
-    local pid
-    if ! pid="$(wait_process_gone 10)"; then
-        if [[ -z "$pid" ]]; then
-            die "could not confirm app process death after force-stop"
-        fi
-        die "app process still running after force-stop: $pid"
-    fi
+    note "step 6/8: force-stop the process and confirm it is gone"
+    force_stop_and_confirm_dead
     note "PASS process death: pidof $PACKAGE returned nothing"
 
-    note "step 7/7: cold relaunch -> settings persisted across restart"
-    adbs shell am start -S -W -n "$MAIN_ACTIVITY" --ez "$SIGNED_IN_EXTRA" true >/dev/null
+    note "step 7/8: cold relaunch -> session restored and settings persisted"
+    adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
     require_text "$WAIT_TIMEOUT" "Routines are coming soon"
     tap_text_with_mode "Settings" nav
     require_text "$WAIT_TIMEOUT" "Default rep style" "Strength"
@@ -598,6 +918,12 @@ run_settings_journey() {
     note "datastore after select sha256:  $(sha256sum "$evidence_dir/settings-datastore-after-select.preferences_pb" | cut -d' ' -f1)"
     note "datastore after restart sha256: $(sha256sum "$evidence_dir/settings-datastore-after-restart.preferences_pb" | cut -d' ' -f1)"
     note "PASS persistence: cold relaunch restored Default rep style=Strength"
+
+    note "step 8/8: capture session-state evidence (no tokens printed)"
+    capture_session_state "$evidence_dir/settings-session-state.txt"
+    grep -qx "supabase session present: true" "$evidence_dir/settings-session-state.txt" || {
+        die "no Supabase session stored after restart"
+    }
     note "journey complete: evidence written to ${evidence_dir#"$ROOT"/}"
 }
 
@@ -631,7 +957,10 @@ main() {
         tap-nav) cmd_tap_nav "$@" ;;
         back) cmd_back "$@" ;;
         wait-text) cmd_wait_text "$@" ;;
+        wait-any-text) cmd_wait_any_text "$@" ;;
         assert-no-text) cmd_assert_no_text "$@" ;;
+        session-state) cmd_session_state "$@" ;;
+        assert-no-token-logs) cmd_assert_no_token_logs "$@" ;;
         journey) cmd_journey "$@" ;;
         cleanup) cmd_cleanup "$@" ;;
         help | -h | --help) usage ;;

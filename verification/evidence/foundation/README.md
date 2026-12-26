@@ -22,6 +22,11 @@ boolean intent extra `app.toprep.verification.SIGNED_IN`, gated by
 `BuildConfig.DEBUG`. The run drives the real Hilt graph, Compose UI, and
 DataStore through that shell; release builds ignore the extra.
 
+**Historical note:** this record predates the Task #49 bypass removal.
+`$V launch --signed-in`, the `app.toprep.verification.SIGNED_IN` extra, and
+`shell-routines.png`/`shell-routines.xml` are historical debug-shell artifacts,
+not auth proof.
+
 ## Commands and results
 
 Run from the repo root on the connected device:
@@ -82,8 +87,10 @@ lines:
 [verify-toprep] journey complete: evidence written to verification/evidence/foundation
 ```
 
-Navigation recipe check (not screenshot-captured separately; the journey's
-screenshots and dumps cover the signed-in shell and Settings):
+Navigation recipe check (historical; predates the Task #49 bypass removal, so
+`$V launch --signed-in` no longer exists and was not auth proof; not
+screenshot-captured separately, the journey's screenshots and dumps cover the
+signed-in shell and Settings):
 
 ```bash
 V=.agents/skills/verify-toprep/verify.sh
@@ -117,7 +124,7 @@ cleared (`run-as app.toprep ls files/datastore` reported no such directory).
 | Artifact | Proof |
 |---|---|
 | `signed-out-entry.png`, `signed-out-entry.xml` | Cold launch without the debug extra shows the TopRep app bar, `Sign in coming soon`, and the Google Sign-In message, with no bottom navigation. |
-| `shell-routines.png`, `shell-routines.xml` | Debug `--signed-in` launch shows the signed-in shell, Routines placeholder, and `Routines`/`History`/`Exercises`/`Settings` bottom-bar labels. |
+| `shell-routines.png`, `shell-routines.xml` | Debug `--signed-in` launch shows the signed-in shell, Routines placeholder, and `Routines`/`History`/`Exercises`/`Settings` bottom-bar labels. Predates Task #49 bypass removal; not auth proof. |
 | `settings-01-default-hypertrophy.png`, `.xml` | Settings reached from the bottom bar shows `Default rep style` = `Hypertrophy` on fresh data and read-only `Weight unit` = `kg`. |
 | `settings-02-selected-strength.png`, `.xml` | After selecting `Strength` in the selector, the Settings row shows `Strength` and `Hypertrophy` is no longer visible. |
 | `settings-datastore-after-select.preferences_pb`, `.strings.txt` | Stored DataStore value read through `run-as` contains `default_rep_style` and `STRENGTH`. |

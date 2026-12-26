@@ -1,0 +1,6 @@
+logcat lines scanned: 105006
+explicit grep check (values never printed):
+jwt-like token lines: 0
+token key name lines: 0
+service-role key marker lines: 0
+google oauth access token marker lines: 0

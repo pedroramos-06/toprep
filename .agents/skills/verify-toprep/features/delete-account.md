@@ -42,17 +42,21 @@ Preconditions:
 
 - `verify.sh doctor` passes on one authorized physical device with a fresh
   debuggable build installed by `$V install`.
-- Dialog, cancel, offline-disabled, and failure rendering can be driven through
-  the debug signed-in shell (`$V launch --signed-in`), which has no real session
-  and therefore fails the server call before any account can be deleted.
-- Real server deletion and the return-to-sign-in transition require a real
-  Google signed-in **test** account and valid local OAuth config. Confirming
-  deletes the account permanently; never use a personal account. Record the gap
-  when those prerequisites are unavailable.
+- All checks require a real signed-in session from real Google sign-in or a
+  restored session: valid local `GOOGLE_SERVER_CLIENT_ID`, `PRIVACY_POLICY_URL`,
+  `TERMS_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`, Google Play
+  services, and a real Google account. There is no auth bypass.
+- Confirming on a real account deletes the account permanently; use a dedicated
+  Google **test** account, never a personal account. Record the gap when those
+  prerequisites are unavailable.
+- For pre-deletion checks (dialog, cancel, offline-disabled, failure), a real
+  signed-in test account is required; the failure state can be induced by
+  dropping connectivity or by driving the repository tests, but never by faking
+  auth.
 - Use `V=.agents/skills/verify-toprep/verify.sh` from the repo root.
 
-- **Open Settings and dialog.** Run `$V cleanup`, `$V launch --signed-in`,
-  `$V tap-nav "Settings"`, and
+- **Open Settings and dialog.** Sign in with the real Google test account (or
+  `$V journey sign-in`), run `$V tap-nav "Settings"`, and
   `$V wait-text "Default rep style" "Weight unit" "Sign out" "Delete account"`.
   Capture `$V screenshot <dir>/delete-account-settings.png` and
   `$V dump <dir>/delete-account-settings.xml`. Run
@@ -77,22 +81,26 @@ Preconditions:
   disabled control opens no dialog. Disable airplane mode with
   `adb shell cmd connectivity airplane-mode disable` and force-stop/relaunch the
   app before continuing.
-- **Confirm failure leaves data intact (debug shell).** With the debug signed-in
-  shell online, run `$V tap-text "Delete account"`, `$V wait-text "Delete account?" "Cancel"`,
-  `$V tap-text "Delete account"`, and
+- **Confirm failure leaves data intact (real session, induced failure).** With a
+  real signed-in test account online, drop connectivity after opening the
+  dialog (the confirm disables) or use a session where the server rejects the
+  call; if the server failure path is not safely inducible, record the gap and
+  rely on the repository/UI tests. When driven, run `$V tap-text "Delete account"`,
+  `$V wait-text "Delete account?" "Cancel"`, confirm, and
   `$V wait-text "Couldn't delete your account. Try again."`. Capture
   `$V screenshot <dir>/delete-account-failure.png` and
   `$V dump <dir>/delete-account-failure.xml`; `$V datastore <dir>/datastore-after-failure`
   still shows the chosen rep style. `Retry` reopens the confirmation dialog and
   does not delete without confirm.
-- **Real success (destructive, test account only).** With a real signed-in test
-  account, open Settings, tap `Delete account`, confirm in the dialog, and wait
-  for `Continue with Google`. Confirm `$V assert-no-text "Routines"`,
-  `$V assert-no-text "History"`, `$V assert-no-text "Exercises"`, and
-  `$V assert-no-text "Settings"`, and run `$V datastore <dir>/datastore-after-delete`
-  to observe the cleared user-scoped keys. With the debug `--signed-in` override
-  the shell stays visible after session clear, so that override is not proof of
-  the return-to-sign-in transition.
+- **Real success (destructive, test account only).** Capture
+  `$V session-state <dir>/delete-account-session-before.txt`, open Settings, tap
+  `Delete account`, confirm in the dialog, and wait for `Continue with Google`.
+  Confirm `$V assert-no-text "Routines"`, `$V assert-no-text "History"`,
+  `$V assert-no-text "Exercises"`, and `$V assert-no-text "Settings"`; run
+  `$V datastore <dir>/datastore-after-delete` and `$V session-state
+  <dir>/delete-account-session-after.txt` to observe cleared user-scoped keys and
+  `supabase session present: false`; run `$V assert-no-token-logs
+  <dir>/delete-account-logcat-token-check.txt`.
 
 ## Gotchas
 
@@ -104,9 +112,9 @@ Preconditions:
 - Airplane mode disables the network callback's `NET_CAPABILITY_INTERNET`; wait
   for the offline copy to appear instead of tapping immediately after toggling,
   and restore airplane mode after the run.
-- The debug `--signed-in` override forces the signed-in shell and has no Supabase
-  session, so confirming there exercises the no-session failure path only; it
-  cannot prove server deletion or return-to-sign-in.
+- There is no auth bypass; deletion and failure paths must run from a real
+  signed-in test account (or be recorded as gaps when prerequisites are
+  unavailable).
 - The delete-account Edge Function uses `SERVICE_ROLE_KEY` only in its server
   environment; the app uses the publishable key plus the signed-in user's JWT and
   shows token-free generic errors for 401/403/network/server failures.
@@ -114,8 +122,12 @@ Preconditions:
   path against a personal account.
 - Exact copy comes from `app/src/main/res/values/strings.xml`; update this map
   and the commands above together when delete-account strings change.
-- Task #47 live evidence is in
+- Historical Task #47 live evidence is in
   `verification/evidence/identity/task47-*.{png,xml}` and the
-  `verification/evidence/identity/README.md` Task #47 run notes; the real
-  server-success/return-to-sign-in path remains a recorded gap until real OAuth
-  sign-in is available (Task #50 owns the live sign-in journey).
+  `verification/evidence/identity/README.md` Task #47 run notes; those earlier
+  runs predate the real-auth harness and are not auth proof. Task #50 now
+  provides real Google sign-in session evidence in
+  `verification/evidence/identity/sign-in-run-20261226T144328Z/`; the device UI
+  Delete account success/return-to-sign-in path has not been driven against a
+  real account in the recorded evidence (destructive; use a dedicated test
+  account). Task #48 records the hosted/backend deletion verification.
