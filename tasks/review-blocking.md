@@ -82,3 +82,22 @@
   - **Disposition:** fixed in `47065a60b63087f924f98bb2c5c65316cac45f50` — removed the 18 unused import lines, kept the four used imports; `./gradlew test spotlessCheck` and `npm run check:task` pass.
   - **Regression test:** `app/src/test/java/app/toprep/data/remote/SupabaseSyncRemoteDataSourceTest.kt::pushCallsSyncApplyWithExactParametersAndDecodesCanonicalRow`
   - **Structural:** scripts/check-review-blocking.mjs — 19eb5f9
+
+## Task #49 (4a4552a)
+
+- **F1 [Required] [class: correctness]** `.agents/skills/verify-toprep/verify.sh:585-592` — `cmd_launch` always requires `Continue with Google` + purpose line, but the updated feature map instructs `$V launch` for restored signed-in sessions; with a stored session `launch` timed out and died before downstream asserts.
+  - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — added `launch --restored` waiting for the signed-in shell, updated SKILL and all feature recipes; plain `launch` remains signed-out entry.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::launchRestoredWaitsForSignedInShell`
+  - **Structural:** node scripts/check-review-blocking.mjs
+- **F2 [Required] [class: correctness]** `.agents/skills/verify-toprep/verify.sh:690-693,731-732` — `journey sign-in` default wrote `sign-in-01-launch.png/.xml` over tracked historical evidence, and manual capture docs pointed at historical paths.
+  - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — journeys now default to fresh UTC-timestamped per-run directories; manual proof paths moved to `manual-run/`; historical artifacts untouched.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::journeySignInDefaultsToFreshRunDirectoryWithoutOverwritingHistoricalArtifacts`
+  - **Structural:** node scripts/check-review-blocking.mjs
+- **F3 [Required] [class: duplicated-logic]** `.agents/skills/verify-toprep/verify.sh:736-752` — sign-in step and force-stop/process-gone block were duplicated between `run_sign_in_journey` and `run_settings_journey`.
+  - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — extracted shared `sign_in_to_shell` and `force_stop_and_confirm_dead` helpers used by both journeys.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::sharedJourneyHelpersAreDefinedOnceAndUsedByBothJourneys`
+  - **Structural:** node scripts/check-review-blocking.mjs
+- **F4 [Required] [class: security]** `.agents/skills/verify-toprep/verify.sh:430` — logcat capture failure was swallowed into an empty file and treated as zero matches, so the token-leak check could pass without scanning logs.
+  - **Disposition:** fixed in `1942d305f7712d85e840d7bf2a9b580e5138452c` — `capture_logcat_token_check` fails closed on capture failure, empty capture, and read/write errors (exit 2), propagating match status.
+  - **Regression test:** `app/src/test/java/app/toprep/tooling/VerifyToprepHarnessTest.kt::assertNoTokenLogsFailsClosedOnLogcatCaptureFailure`
+  - **Structural:** node scripts/check-review-blocking.mjs
