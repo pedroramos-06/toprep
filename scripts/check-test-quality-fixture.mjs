@@ -235,9 +235,19 @@ runFilesFixture(
   false,
 );
 runFilesFixture(
+  'session-evidence test omitting refresh_token redaction fails',
+  {
+    [testPath]: sessionEvidenceTest(`        assertThat(sessionState).contains("access_token: present (redacted)")
+        assertThat(sessionState).doesNotContain("fake-access-value")
+        assertThat(sessionState).doesNotContain("fake-refresh-value")`),
+  },
+  false,
+);
+runFilesFixture(
   'session-evidence test asserting redaction and fixture-token absence passes',
   {
     [testPath]: sessionEvidenceTest(`        assertThat(sessionState).contains("access_token: present (redacted)")
+        assertThat(sessionState).contains("refresh_token: present (redacted)")
         assertThat(sessionState).doesNotContain("fake-access-value")
         assertThat(sessionState).doesNotContain("fake-refresh-value")`),
   },

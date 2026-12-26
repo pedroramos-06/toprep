@@ -488,16 +488,21 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 for (const file of files.sort()) {
   const relPath = relative(root, file).replaceAll('\\', '/');
   const content = readFileSync(file, 'utf8');
-  const fixtureTokens = [
-    ...content.matchAll(/"(?:access_token|refresh_token)"\s*:\s*"([^"]+)"/g),
-  ].map((match) => match[1]);
+  const fixtureEntries = [
+    ...content.matchAll(/"((?:access_token|refresh_token))"\s*:\s*"([^"]+)"/g),
+  ].map((match) => ({ field: match[1], token: match[2] }));
+  const fixtureFields = [...new Set(fixtureEntries.map((entry) => entry.field))];
+  if (fixtureFields.length === 0) fixtureFields.push('access_token', 'refresh_token');
+  const fixtureTokens = [...new Set(fixtureEntries.map((entry) => entry.token))];
   if (!content.includes('supabase session present: true')) continue;
   for (const block of testBlocksOf(content)) {
-    const body = block.lines.join('\n');
+    const body = block.code;
     if (!body.includes('supabase session present: true')) continue;
     const location = `${relPath}:${block.startLine}`;
-    if (!body.includes('access_token: present (redacted)')) {
-      failures.push(`${location}: session-evidence test does not assert access_token redaction`);
+    for (const field of fixtureFields) {
+      if (!body.includes(`${field}: present (redacted)`)) {
+        failures.push(`${location}: session-evidence test does not assert ${field} redaction`);
+      }
     }
     for (const token of fixtureTokens) {
       const assertionRe = new RegExp(`\\.doesNotContain\\(\\s*"${escapeRegExp(token)}"`);
