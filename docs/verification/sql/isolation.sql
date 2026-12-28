@@ -8,7 +8,6 @@ values
     ('00000000-0000-4000-8000-0000000000a1', 'task13-a@example.invalid', 'authenticated', 'authenticated'),
     ('00000000-0000-4000-8000-0000000000b1', 'task13-b@example.invalid', 'authenticated', 'authenticated');
 
--- ===== User A =====
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
 set local role authenticated;
 
@@ -65,17 +64,14 @@ begin
     raise notice 'A1 routines/sessions push: ok';
 end $$;
 
--- A2. User A selects own rows.
 select count(*) as a_custom_exercises from public.custom_exercises;
 select count(*) as a_routines from public.routines;
 select count(*) as a_sessions from public.sessions;
 
--- ===== User B =====
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000b1","role":"authenticated"}', true);
 set local role authenticated;
 
--- B1. Before B pushes, B cannot see any of A's rows.
 do $$
 declare
     v_custom integer;
@@ -93,7 +89,6 @@ begin
     raise notice 'B1 pre-push isolation: ok';
 end $$;
 
--- B2. User B cannot write tables directly (privileges revoked).
 do $$
 begin
     begin
@@ -159,8 +154,6 @@ begin
     end;
 end $$;
 
--- B3. User B cannot act as user A through sync_apply: same ids and A's device id
--- still create B's own rows.
 do $$
 declare
     v_row record;
@@ -210,7 +203,6 @@ begin
     raise notice 'B3 ownership separation: ok';
 end $$;
 
--- B sees only its own 1 row per table.
 do $$
 declare
     v_custom integer;
@@ -226,7 +218,6 @@ begin
     raise notice 'B1/B3 post-push isolation: ok';
 end $$;
 
--- Owner view: A and B rows are separate rows with the same ids.
 reset role;
 do $$
 declare

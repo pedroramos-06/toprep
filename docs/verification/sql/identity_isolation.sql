@@ -9,7 +9,6 @@ values
     ('00000000-0000-4000-8000-0000000000a8', 'task48-a@example.invalid', 'authenticated', 'authenticated'),
     ('00000000-0000-4000-8000-0000000000b8', 'task48-b@example.invalid', 'authenticated', 'authenticated');
 
--- ===== User A seeds one row per aggregate kind through sync_apply =====
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a8","role":"authenticated"}', true);
 set local role authenticated;
 
@@ -67,7 +66,6 @@ begin
     raise notice 'A1 A seed via sync_apply: ok';
 end $$;
 
--- A2. User A sees exactly its own one row per table.
 do $$
 declare
     v_custom integer;
@@ -83,12 +81,10 @@ begin
     raise notice 'A2 A own-row select: ok';
 end $$;
 
--- ===== User B: select isolation, direct write denial, sync_apply ownership =====
 reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000b8","role":"authenticated"}', true);
 set local role authenticated;
 
--- B1. Before B pushes, B cannot select any of A's rows (table or by owner/id).
 do $$
 declare
     v_table text;
@@ -111,8 +107,6 @@ begin
     raise notice 'B1 two-user select isolation: ok';
 end $$;
 
--- B2. Direct insert/update/delete is denied on all three aggregate tables,
--- including attempts targeting A's rows.
 do $$
 declare
     v_table text;
@@ -162,8 +156,6 @@ begin
     end loop;
 end $$;
 
--- B3. B cannot act as A through sync_apply: the same ids, a newer timestamp,
--- and A's device id still create rows owned by B; A's rows are untouched.
 do $$
 declare
     v_row record;
@@ -203,7 +195,6 @@ begin
     end loop;
 end $$;
 
--- B4. B still sees only its own row per table and no A-owned rows.
 do $$
 declare
     v_table text;
@@ -226,7 +217,6 @@ begin
     raise notice 'B4 post-push select isolation: ok';
 end $$;
 
--- Owner view: A and B rows are separate per id, and A's data is unchanged.
 reset role;
 do $$
 declare
@@ -270,7 +260,6 @@ begin
     raise notice 'owner view cross-user separation and A immutability: ok';
 end $$;
 
--- ===== Unauthenticated authenticated-role and anon rejection =====
 select set_config('request.jwt.claims', '', true);
 set local role authenticated;
 

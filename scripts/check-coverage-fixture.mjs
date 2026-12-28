@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture proving the data/{local,remote,sync} branch coverage gate blocks below 80%.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

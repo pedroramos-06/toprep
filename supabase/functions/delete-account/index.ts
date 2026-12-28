@@ -4,10 +4,6 @@ export const USER_DATA_TABLES = [
   "sessions",
 ] as const;
 
-// User-scoped storage uses the `<userId>/` prefix convention in every bucket
-// listed here. Add future user-scoped buckets to this list.
-export const USER_SCOPED_BUCKETS = ["exercise-media"] as const;
-
 export interface VerifiedUser {
   readonly userId: string;
 }
@@ -192,6 +188,31 @@ async function listStorageObjectPaths(
   return paths;
 }
 
+async function listStorageBucketIds(
+  params: Pick<ListStorageParams, "baseUrl" | "serviceHeaders" | "fetchImpl">,
+): Promise<string[]> {
+  const { baseUrl, serviceHeaders, fetchImpl } = params;
+  const response = await fetchImpl(`${baseUrl}/storage/v1/bucket`, {
+    method: "GET",
+    headers: serviceHeaders,
+  });
+  if (!response.ok) {
+    throw new Error("storage bucket listing failed");
+  }
+  const entries: unknown = await response.json();
+  if (!Array.isArray(entries)) {
+    throw new Error("malformed storage bucket listing");
+  }
+  const bucketIds: string[] = [];
+  for (const entry of entries) {
+    if (!isRecord(entry) || typeof entry.id !== "string" || entry.id === "") {
+      throw new Error("malformed storage bucket listing");
+    }
+    bucketIds.push(entry.id);
+  }
+  return bucketIds;
+}
+
 export function createSupabaseDeps(
   options: SupabaseDepsOptions,
 ): DeleteAccountDeps {
@@ -258,7 +279,12 @@ export function createSupabaseDeps(
       },
       async deleteStorageObjects(userId) {
         const prefix = `${userId}/`;
-        for (const bucket of USER_SCOPED_BUCKETS) {
+        const bucketIds = await listStorageBucketIds({
+          baseUrl,
+          serviceHeaders,
+          fetchImpl,
+        });
+        for (const bucket of bucketIds) {
           const paths = await listStorageObjectPaths({
             baseUrl,
             bucket,

@@ -42,11 +42,9 @@ const base = explicitBase
         : null);
 if (!base) bail('no base ref found (tried origin/main, main, master); pass --base <ref>');
 
-// Merge base; bail to exit 2 rather than pretending a shallow/rootless clone is clean.
 const mergeBase = git(['merge-base', base, 'HEAD'])?.trim();
 if (!mergeBase) bail('no merge base against ' + base);
 
-// Unified diff plus untracked files (git diff alone cannot see new files).
 const tracked = git(['diff', '--unified=0', mergeBase, '--']);
 if (tracked === null) bail('could not diff against ' + mergeBase);
 const untrackedFiles = git(['ls-files', '--others', '--exclude-standard']);
@@ -58,7 +56,6 @@ const untracked = untrackedFiles.split('\n').filter(Boolean).map((f) => {
 }).join('\n');
 const diff = tracked + '\n' + untracked;
 
-// `.constraintsignore`: one glob per line, for paths the guard should not scan for code patterns.
 const globToRe = (g) => new RegExp('^' + g.trim()
   .replace(/[.+^${}()|[\]\\]/g, '\\$&')
   .replace(/\*\*/g, '\u0000')
@@ -95,24 +92,19 @@ for (const line of diff.split('\n')) {
   }
   else if (line.startsWith('+')) added.push({ file, line: newLine++, text: line.slice(1) });
   else if (line.startsWith('-')) removed.push({ file, oldPath: oldFile, line: oldLine++, text: line.slice(1) });
-  else if (line.startsWith(' ')) { oldLine++; newLine++; } // context, e.g. from diff.interHunkContext
+  else if (line.startsWith(' ')) { oldLine++; newLine++; }
 }
 
-// A finding carries the file and line, never the line's text: a suppressed or TODO line is often
-// the one holding a secret-like value, and the report ends up in terminals and agent logs.
 const findings = [];
 const flag = (rule, where) => findings.push({ rule, where });
-const at = (l) => `${l.file}:${l.line}`; // added line, numbered in the new file
-const atBase = (l) => `${l.oldPath}:${l.line} (removed)`; // removed line, named and numbered as in the base
+const at = (l) => `${l.file}:${l.line}`;
+const atBase = (l) => `${l.oldPath}:${l.line} (removed)`;
 const isMarkdown = (f) => /\.(md|markdown)$/i.test(f);
 const isTest = (f) => /(?:Test|Tests|Spec)\.kt$|\.(test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:test|androidTest)\//.test(f) || /_test\.|test_/.test(f);
 const isConstraints = (f) => /CONSTRAINTS\.md$/.test(f);
 
-// 1. Silenced checker — Kotlin/Android, JS/TS, Python, and scanner-specific escapes.
 const SUPPRESSIONS = /@file:Suppress|@Suppress\b|@SuppressWarnings|@\w+:Suppress|@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|#\s*noqa|#\s*type:\s*ignore|istanbul\s+ignore|nosemgrep|gitleaks:allow|Stryker\s+disable|ktlint-disable|noinspection|jacoco:.*ignore|kover-disable/;
-// 4. Unfinished work.
 const STUBS = /\bTODO\s*\(\)|throw\s+NotImplementedError|throw\s+new\s+(?:Error|NotImplemented)[^\n]*[Nn]ot\s+implemented|catch\s*\([^)]*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|#\s*stub\b|pass\s*#\s*stub/;
-// 2. A test made easier (added skips).
 const SKIPS = /@Ignore\b|@Disabled\b|\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|\bt\.Skip\(/;
 
 for (const l of added) {
@@ -126,15 +118,9 @@ for (const l of added) {
   if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) flag('new-exception', at(l));
 }
 
-// 2b. A test file deleted, or an assertion removed from a test file that still exists.
 for (const f of deleted) {
   if (isTest(f) && !isIgnored(f)) flag('test-deleted', `${f} (file deleted)`);
 }
-// An assertion whose only edit is renaming a symbol declared by a paired declaration rename in
-// the same file (for example a constant rename) is preserved, not removed. Added assertions are
-// consumed 1:1, and declarations are only paired when the rename is unambiguous, so one added
-// line cannot hide multiple removed assertions and an unrelated declared symbol cannot satisfy
-// the carve-out. Other edits or deletions still flag.
 const assertionRe = /\b(expect|assert|assertThat|assertEquals|assertTrue|assertFalse|assertNull|assertNotNull|verify|should)\b/;
 const tokenRe = /[A-Za-z_][A-Za-z0-9_]*/g;
 const declarationInfo = (line) => {
@@ -151,6 +137,26 @@ const declarationInfo = (line) => {
     .trim();
   return { name, skeleton };
 };
+const declarationsBySkeleton = (declarations) => {
+  const groups = new Map();
+  for (const declaration of declarations) {
+    if (!groups.has(declaration.skeleton)) groups.set(declaration.skeleton, []);
+    groups.get(declaration.skeleton).push(declaration.name);
+  }
+  return groups;
+};
+const unambiguousDeclarationRenames = (removedDeclarations, addedDeclarations) => {
+  const removedGroups = declarationsBySkeleton(removedDeclarations);
+  const addedGroups = declarationsBySkeleton(addedDeclarations);
+  const renameMap = new Map();
+  for (const [skeleton, oldNames] of removedGroups) {
+    const newNames = addedGroups.get(skeleton);
+    if (oldNames.length === 1 && newNames?.length === 1 && oldNames[0] !== newNames[0]) {
+      renameMap.set(oldNames[0], newNames[0]);
+    }
+  }
+  return renameMap;
+};
 const addedAssertionsByFile = new Map();
 for (const l of added) {
   if (!isTest(l.file) || !assertionRe.test(l.text)) continue;
@@ -160,121 +166,103 @@ for (const l of added) {
 const renameMapByFile = new Map();
 const renameMapFor = (file) => {
   if (renameMapByFile.has(file)) return renameMapByFile.get(file);
-  const removedDecls = removed
+  const removedDeclarations = removed
     .filter((r) => r.file === file)
     .map(declarationInfo)
     .filter(Boolean);
-  const addedDecls = added
+  const addedDeclarations = added
     .filter((a) => a.file === file)
     .map(declarationInfo)
     .filter(Boolean);
-  const groupBySkeleton = (decls) => {
-    const groups = new Map();
-    for (const d of decls) {
-      if (!groups.has(d.skeleton)) groups.set(d.skeleton, []);
-      groups.get(d.skeleton).push(d.name);
-    }
-    return groups;
-  };
-  const removedGroups = groupBySkeleton(removedDecls);
-  const addedGroups = groupBySkeleton(addedDecls);
-  const renameMap = new Map();
-  for (const [skeleton, oldNames] of removedGroups) {
-    const newNames = addedGroups.get(skeleton);
-    // Pair only unambiguous 1:1 declaration renames.
-    if (oldNames.length === 1 && newNames?.length === 1 && oldNames[0] !== newNames[0]) {
-      renameMap.set(oldNames[0], newNames[0]);
-    }
-  }
+  const renameMap = unambiguousDeclarationRenames(removedDeclarations, addedDeclarations);
   renameMapByFile.set(file, renameMap);
   return renameMap;
+};
+const tokensOf = (text) => text.match(tokenRe) ?? [];
+const assertionSkeleton = (text) => text.replace(tokenRe, '\u0000');
+const isPreservedAssertionRename = (removedLine, addedLine, renameMap) => {
+  if (assertionSkeleton(removedLine.text) !== assertionSkeleton(addedLine.text)) return false;
+  const removedTokens = tokensOf(removedLine.text);
+  const addedTokens = tokensOf(addedLine.text);
+  if (removedTokens.length !== addedTokens.length) return false;
+  let changed = false;
+  for (let i = 0; i < removedTokens.length; i++) {
+    if (removedTokens[i] === addedTokens[i]) continue;
+    if (renameMap.get(removedTokens[i]) !== addedTokens[i]) return false;
+    changed = true;
+  }
+  return changed;
 };
 const usedAddedAssertions = new Set();
 for (const l of removed) {
   if (!isTest(l.file) || deleted.includes(l.file) || isIgnored(l.file) || !assertionRe.test(l.text)) continue;
   const renameMap = renameMapFor(l.file);
   const candidates = addedAssertionsByFile.get(l.file) ?? [];
-  const removedTokens = l.text.match(tokenRe) ?? [];
-  const removedSkeleton = l.text.replace(tokenRe, '\u0000');
-  let preserved = false;
-  for (const a of candidates) {
-    if (usedAddedAssertions.has(a)) continue;
-    if (removedSkeleton !== a.text.replace(tokenRe, '\u0000')) continue;
-    const addedTokens = a.text.match(tokenRe) ?? [];
-    if (removedTokens.length !== addedTokens.length) continue;
-    let changed = false;
-    let validRename = true;
-    for (let i = 0; i < removedTokens.length; i++) {
-      if (removedTokens[i] === addedTokens[i]) continue;
-      if (renameMap.get(removedTokens[i]) !== addedTokens[i]) {
-        validRename = false;
-        break;
-      }
-      changed = true;
-    }
-    if (validRename && changed) {
-      usedAddedAssertions.add(a);
-      preserved = true;
-      break;
-    }
-  }
-  if (!preserved) flag('assertion-removed', atBase(l));
+  const match = candidates.find(
+    (a) => !usedAddedAssertions.has(a) && isPreservedAssertionRename(l, a, renameMap),
+  );
+  if (match) usedAddedAssertions.add(match);
+  else flag('assertion-removed', atBase(l));
 }
 
-// 1b/2c. A rule in CONSTRAINTS.md weakened or removed. A rule is a floor bullet or a table row,
-// identified by the bullet's text before its first colon or by the row's first cell. Each number
-// carries a direction read from the words around it: a minimum (>=, at least, must not fall) is
-// loosened by going down, a maximum (<=, at most, under, must not grow) by going up. A number whose
-// direction cannot be read is reported whenever it changes, because the guard cannot tell
-// tightening from loosening and staying quiet is the wrong default. Numbers are paired within
-// their direction (the first minimum with the first minimum, and so on), so a number added
-// elsewhere in the text does not shift the pairing; a threshold with no counterpart after the
-// edit was removed, and an added one tightens.
 const ruleKey = (t) => {
   const s = t.trim();
   if (s.startsWith('|')) return s.split('|').map((c) => c.trim()).filter(Boolean)[0] ?? '';
   if (/^[-*] /.test(s)) return s.slice(2).split(':')[0].trim();
-  return null; // prose, headings, dates: not a rule
+  return null;
 };
 const isException = (t) => /^\| *(W|E)\d+ *\|/.test(t.trim());
 const MIN_BEFORE = /(>=|>|≥|at least|minimum|\bmin\b|no less than|not fall|not drop)\s*$/;
 const MAX_BEFORE = /(<=|<|≤|at most|maximum|\bmax\b|no more than|under|below|not grow|not exceed)\s*$/;
 const MIN_AFTER = /^\s*\S*\s*(?:\|\s*)?(or more|or higher|must not fall|must not drop)/;
 const MAX_AFTER = /^\s*\S*\s*(?:\|\s*)?(or less|or lower|must not grow|must not exceed)/;
+const isMinimumThreshold = (before, after) => MIN_BEFORE.test(before) || MIN_AFTER.test(after);
+const isMaximumThreshold = (before, after) => MAX_BEFORE.test(before) || MAX_AFTER.test(after);
+const thresholdDirection = (before, after) => {
+  if (isMinimumThreshold(before, after)) return 'min';
+  if (isMaximumThreshold(before, after)) return 'max';
+  return null;
+};
 const thresholds = (t) => {
   const out = [], re = /\d+(?:\.\d+)?/g;
   let m;
   while ((m = re.exec(t))) {
     const before = t.slice(Math.max(0, m.index - 24), m.index).toLowerCase();
     const after = t.slice(m.index + m[0].length, m.index + m[0].length + 40).toLowerCase();
-    const dir = MIN_BEFORE.test(before) || MIN_AFTER.test(after) ? 'min'
-      : MAX_BEFORE.test(before) || MAX_AFTER.test(after) ? 'max' : null;
-    out.push({ n: Number(m[0]), dir });
+    out.push({ n: Number(m[0]), dir: thresholdDirection(before, after) });
   }
   return out;
+};
+const thresholdsLoosened = (dir, before, after) => dir === 'min' ? after < before : dir === 'max' ? after > before : true;
+const thresholdVerdict = (beforeText, afterText) => {
+  const before = thresholds(beforeText), after = thresholds(afterText);
+  let verdict = null;
+  for (const dir of ['min', 'max', null]) {
+    const was = before.filter((x) => x.dir === dir), now = after.filter((x) => x.dir === dir);
+    for (let i = 0; i < was.length; i++) {
+      if (verdict) return verdict;
+      const b = was[i], n = now[i];
+      if (!n) {
+        verdict = 'threshold-removed';
+        continue;
+      }
+      if (n.n === b.n) continue;
+      if (thresholdsLoosened(dir, b.n, n.n)) {
+        verdict = dir ? 'threshold-loosened' : 'threshold-changed';
+      }
+    }
+  }
+  return verdict;
 };
 const removedRules = removed.filter((l) => isConstraints(l.file) && ruleKey(l.text) !== null);
 const addedRules = added.filter((l) => isConstraints(l.file) && ruleKey(l.text) !== null);
 for (const r of removedRules) {
   const a = addedRules.find((x) => ruleKey(x.text) === ruleKey(r.text));
   if (!a) {
-    if (!isException(r.text)) flag('rule-removed', atBase(r)); // dropping an exception tightens: silent
+    if (!isException(r.text)) flag('rule-removed', atBase(r));
     continue;
   }
-  const before = thresholds(r.text), after = thresholds(a.text);
-  let verdict = null;
-  for (const dir of ['min', 'max', null]) {
-    const was = before.filter((x) => x.dir === dir), now = after.filter((x) => x.dir === dir);
-    was.forEach((b, i) => {
-      const n = now[i];
-      if (verdict) return;
-      if (!n) verdict = 'threshold-removed';
-      else if (n.n === b.n) return;
-      else if (dir === 'min' ? n.n < b.n : dir === 'max' ? n.n > b.n : true) {
-        verdict = dir ? 'threshold-loosened' : 'threshold-changed';
-      }
-    });
-  }
+  const verdict = thresholdVerdict(r.text, a.text);
   if (verdict) flag(verdict, `${atBase(r)} -> ${at(a)}`);
 }
 

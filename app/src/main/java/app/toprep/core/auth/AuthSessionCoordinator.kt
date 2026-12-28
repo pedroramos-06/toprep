@@ -57,8 +57,6 @@ class AuthSessionCoordinator(
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {
-                        // A signed-out hook failure must not kill the collector; keep the same safe
-                        // state so a later auth emission can retry.
                         _authState.value = safeStateAfterFailure(state)
                     }
                 }
@@ -94,11 +92,7 @@ class AuthSessionCoordinator(
         try {
             val previousUserId = lastSignedInUserId ?: lastSignedInUserStore.lastSignedInUserId()
             if (previousUserId != null && previousUserId != state.userId) {
-                // Stop any pending retry for the previous user before clearing their local data so
-                // stale sync cannot be enqueued once the new user session starts.
                 invalidateEnqueueState()
-                // Hide the shell while the previous user's local data is cleared so none of it can be
-                // shown to the new user.
                 _authState.value = AuthState.Loading
                 localDataCleaner.clear()
             }
@@ -109,8 +103,6 @@ class AuthSessionCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            // Local clear/restore failed: keep the collector alive so a later auth emission can
-            // retry, and never deliver SignedIn over uncleared data.
             _authState.value = safeStateAfterFailure(state)
             return
         }

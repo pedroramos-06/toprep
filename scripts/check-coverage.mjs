@@ -95,7 +95,7 @@ const untracked = untrackedFiles.split('\n').filter(Boolean).map((f) => {
 const diff = tracked + '\n' + untracked;
 
 const pathOf = (s) => s.replace(/^[ab]\//, '').replace(/\t$/, '');
-const changed = new Map(); // file -> [{ line, text }]
+const changed = new Map();
 let file = '', oldFile = '', inHeader = false, oldLine = 0, newLine = 0;
 for (const line of diff.split('\n')) {
   if (line.startsWith('diff ')) inHeader = true;
@@ -175,8 +175,8 @@ if (!reportPath) {
   process.exit(2);
 }
 
-const coverage = new Map(); // key -> Map(line -> covered)
-const branchCoverage = new Map(); // key -> Map(line -> { covered, missed })
+const coverage = new Map();
+const branchCoverage = new Map();
 const sync = { covered: 0, missed: 0 };
 const content = readFileSync(reportPath, 'utf8');
 
@@ -282,7 +282,6 @@ for (const [f, lines] of changed) {
         }
       }
     } else if (lookup(f) === null && added.length > 0) {
-      // Fail closed: a changed data file missing from the report has no measured coverage.
       dataBranches.missed += added.length;
     }
   }

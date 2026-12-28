@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Proves the local .env allowlist in .gitleaks.toml does not hide leaks in tracked files
-// and that the narrowed build/ allowlist only covers generated outputs.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

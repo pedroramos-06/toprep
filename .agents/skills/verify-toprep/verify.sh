@@ -364,9 +364,6 @@ copy_datastore() {
     cat "$strings_file"
 }
 
-# Writes token-free Supabase session metadata from the app's shared preferences.
-# The raw session XML is streamed directly into Python; it is never written to a
-# host file, printed, or copied to host evidence.
 capture_session_state() {
     local out="$1"
     mkdir -p "$(dirname "$out")"
@@ -427,8 +424,6 @@ PY
     cat "$out"
 }
 
-# Scans the device logcat buffer (all processes since the last clear) for token-like data and
-# prints only counts/categories, never the matched text.
 capture_logcat_token_check() {
     local out="$1"
     mkdir -p "$(dirname "$out")"

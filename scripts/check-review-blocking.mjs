@@ -110,8 +110,6 @@ for (const entry of entries) {
   }
 }
 
-// Correctness/security invariants for the live-app harness: logcat scope must match the docs
-// and raw session prefs must never be written to a host temp file without cleanup.
 const verifyPath = join(top, '.agents', 'skills', 'verify-toprep', 'verify.sh');
 const functionBody = (source, header) => {
   const start = source.indexOf(header);

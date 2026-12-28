@@ -27,7 +27,6 @@ const walkKotlin = (dir, out) => {
   }
 };
 
-// Replace comments and string/char literals so braces and text inside them do not affect parsing.
 const stripCommentsAndStrings = (src) => {
   const out = [];
   let i = 0;

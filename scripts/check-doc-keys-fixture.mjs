@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture tests proving check-doc-keys.mjs catches active-doc key and contract drift.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

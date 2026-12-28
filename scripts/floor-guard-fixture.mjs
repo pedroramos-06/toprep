@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture tests for floor-guard's symbol-rename assertion preservation carve-out.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +26,15 @@ class SampleTest {
 const renameDeclaration = (body) =>
   body.replace('const val TEST_ANON_KEY = "test-anon-key"', 'const val TEST_PUBLISHABLE_KEY = "test-publishable-key"');
 
-const runFixture = (name, workingTest, expectPass) => {
+const writeFiles = (dir, files) => {
+  for (const [relPath, content] of Object.entries(files)) {
+    const target = join(dir, relPath);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+};
+
+const runGuardFixture = (name, baseFiles, workingFiles, expectPass, expectedRule) => {
   const dir = mkdtempSync(join(tmpdir(), 'toprep-floor-guard-'));
   try {
     const runGit = (args) => {
@@ -36,9 +43,7 @@ const runFixture = (name, workingTest, expectPass) => {
       return result;
     };
     runGit(['init', '-q', '--initial-branch=main']);
-    const target = join(dir, testPath);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, baseTest);
+    writeFiles(dir, baseFiles);
     runGit(['add', '-A']);
     runGit([
       '-c', 'user.name=Fixture',
@@ -48,7 +53,7 @@ const runFixture = (name, workingTest, expectPass) => {
       'commit', '-q', '-m', 'base',
     ]);
     const baseSha = runGit(['rev-parse', 'HEAD']).stdout.trim();
-    writeFileSync(target, workingTest);
+    writeFiles(dir, workingFiles);
     const result = spawnSync(process.execPath, [checker, '--base', baseSha], {
       cwd: dir,
       encoding: 'utf8',
@@ -60,14 +65,33 @@ const runFixture = (name, workingTest, expectPass) => {
       if (result.stderr) console.error(result.stderr.trim());
       process.exit(1);
     }
-    if (!expectPass && !`${result.stdout}\n${result.stderr}`.includes('assertion-removed')) {
-      console.error(`floor-guard-fixture: ${name} did not report assertion-removed`);
+    const output = `${result.stdout}\n${result.stderr}`;
+    if (!expectPass && expectedRule && !output.includes(expectedRule)) {
+      console.error(`floor-guard-fixture: ${name} did not report ${expectedRule}`);
       process.exit(1);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+const runFixture = (name, workingTest, expectPass) =>
+  runGuardFixture(
+    name,
+    { [testPath]: baseTest },
+    { [testPath]: workingTest },
+    expectPass,
+    'assertion-removed',
+  );
+
+const runConstraintsFixture = (name, baseConstraints, workingConstraints, expectPass, expectedRule) =>
+  runGuardFixture(
+    name,
+    { 'CONSTRAINTS.md': baseConstraints },
+    { 'CONSTRAINTS.md': workingConstraints },
+    expectPass,
+    expectedRule,
+  );
 
 const trueRename = renameDeclaration(baseTest)
   .replaceAll('isEqualTo(TEST_ANON_KEY)', 'isEqualTo(TEST_PUBLISHABLE_KEY)');
@@ -123,4 +147,52 @@ const removedAssertionWithoutRename = baseTest.replace(
 
 runFixture('ordinary assertion deletion still fails', removedAssertionWithoutRename, false);
 
-console.log('floor-guard-fixture: rename preservation is 1:1 and symbol-paired');
+const constraintsWith = (line) => `# Constraints\n\n${line}\n`;
+
+runConstraintsFixture(
+  'loosened minimum threshold fails',
+  constraintsWith('- Coverage floor: changed lines >= 80%.'),
+  constraintsWith('- Coverage floor: changed lines >= 70%.'),
+  false,
+  'threshold-loosened',
+);
+
+runConstraintsFixture(
+  'tightened minimum threshold passes',
+  constraintsWith('- Coverage floor: changed lines >= 70%.'),
+  constraintsWith('- Coverage floor: changed lines >= 80%.'),
+  true,
+);
+
+runConstraintsFixture(
+  'loosened maximum threshold fails',
+  constraintsWith('- Warning limit: at most 3 warnings.'),
+  constraintsWith('- Warning limit: at most 5 warnings.'),
+  false,
+  'threshold-loosened',
+);
+
+runConstraintsFixture(
+  'ambiguous threshold change fails',
+  constraintsWith('- Coverage floor: 80% changed lines.'),
+  constraintsWith('- Coverage floor: 70% changed lines.'),
+  false,
+  'threshold-changed',
+);
+
+runConstraintsFixture(
+  'removed threshold fails',
+  constraintsWith('- Coverage floor: changed lines >= 80%.'),
+  constraintsWith('- Coverage floor: changed lines reviewed by owner.'),
+  false,
+  'threshold-removed',
+);
+
+runConstraintsFixture(
+  'number added elsewhere keeps threshold pairing',
+  constraintsWith('- Coverage floor: changed lines >= 80%.'),
+  constraintsWith('- Coverage floor: 2 reviewers approve; changed lines >= 80%.'),
+  true,
+);
+
+console.log('floor-guard-fixture: rename preservation and threshold direction rules are enforced');

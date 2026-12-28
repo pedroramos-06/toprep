@@ -1,6 +1,6 @@
 package app.toprep.testing
 
-import android.content.Context
+import android.app.Activity
 import app.toprep.core.auth.AuthState
 import app.toprep.data.remote.auth.AuthNotice
 import app.toprep.data.remote.auth.AuthRepository
@@ -17,9 +17,9 @@ class FakeAuthRepository(
     override val authState: StateFlow<AuthState> = authStateFlow
     private val noticeFlow = MutableSharedFlow<AuthNotice>(extraBufferCapacity = noticeBufferSize)
     override val notices: Flow<AuthNotice> = noticeFlow
-    val signInContexts = mutableListOf<Context>()
+    val signInContexts = mutableListOf<Activity>()
     var signOutCalls = 0
-    var onSignIn: suspend (Context) -> SignInResult = { SignInResult.Success }
+    var onSignIn: suspend (Activity) -> SignInResult = { SignInResult.Success }
     var onSignOut: suspend () -> Unit = {}
 
     fun setAuthState(state: AuthState) {
@@ -30,7 +30,7 @@ class FakeAuthRepository(
         check(noticeFlow.tryEmit(notice)) { "notice collector was not ready" }
     }
 
-    override suspend fun signInWithGoogle(activityContext: Context): SignInResult {
+    override suspend fun signInWithGoogle(activityContext: Activity): SignInResult {
         signInContexts += activityContext
         return onSignIn(activityContext)
     }

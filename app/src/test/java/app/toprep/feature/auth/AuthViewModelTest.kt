@@ -1,7 +1,6 @@
 package app.toprep.feature.auth
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import android.app.Activity
 import app.toprep.R
 import app.toprep.data.remote.auth.AuthNotice
 import app.toprep.data.remote.auth.IdentityConfig
@@ -20,6 +19,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -28,8 +28,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AuthViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
-    private val context: Context
-        get() = ApplicationProvider.getApplicationContext()
+    private val context: Activity by lazy {
+        Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
     private lateinit var repository: FakeAuthRepository
 
     @Before

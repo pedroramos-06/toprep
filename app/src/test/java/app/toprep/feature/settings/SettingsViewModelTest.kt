@@ -1,5 +1,6 @@
 package app.toprep.feature.settings
 
+import android.app.Activity
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModel
@@ -670,7 +671,7 @@ class SettingsViewModelTest {
     private object UnusedGoogleTokenGateway : GoogleTokenGateway {
         override suspend fun getIdToken(
             serverClientId: String,
-            activityContext: Context,
+            activityContext: Activity,
         ): GoogleTokenResult = GoogleTokenResult.Success(GoogleIdToken(idToken = "unused", rawNonce = "unused"))
     }
 

@@ -11,12 +11,6 @@ import java.time.Instant
 
 private const val LOCAL_RECORDS_BATCH_SIZE = 500
 
-/**
- * The single place that maps between Room aggregate entities and domain/persistence models and
- * dispatches per-[AggregateKind] DAO calls. Repository and sync storage delegate here so entity
- * conversions and kind dispatch cannot drift between callers. Callers pass the database resolved
- * for the current unit of work so every call in a transaction uses the same connection.
- */
 internal class AggregateEntityMapper {
     fun observeActive(
         database: TopRepDatabase,

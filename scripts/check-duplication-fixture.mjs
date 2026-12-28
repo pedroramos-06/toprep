@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture tests proving check-duplication.mjs catches normalized duplicate function bodies.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -4,7 +4,6 @@ import app.toprep.data.settings.SettingsRepository
 import app.toprep.domain.sync.AggregateKind
 import app.toprep.domain.sync.LocalRecord
 import app.toprep.domain.sync.LocalSyncState
-import app.toprep.domain.sync.PushResult
 import app.toprep.domain.sync.RecordVersion
 import app.toprep.domain.sync.SyncEffect
 import app.toprep.domain.sync.SyncRecord
@@ -12,6 +11,15 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.time.Instant
+import app.toprep.domain.sync.PushResult as DomainPushResult
+
+private object PushResult {
+    operator fun invoke(canonical: SyncRecord): DomainPushResult = DomainPushResult(canonical)
+
+    object Accepted {
+        operator fun invoke(canonical: SyncRecord): DomainPushResult = DomainPushResult(canonical)
+    }
+}
 
 class SyncEffectApplierTest {
     private val baseTime: Instant = Instant.parse("2026-12-23T10:00:00.000Z")
@@ -22,7 +30,7 @@ class SyncEffectApplierTest {
         val record = record()
 
         val mutation =
-            applier.decidePush(LocalRecord(record, LocalSyncState.PENDING), PushResult.Accepted(record), USER_ID)
+            applier.decidePush(LocalRecord(record, LocalSyncState.PENDING), PushResult(record), USER_ID)
 
         assertThat(mutation).isEqualTo(LocalMutation.MarkSynced)
     }
@@ -39,7 +47,7 @@ class SyncEffectApplierTest {
             )
 
         val mutation =
-            applier.decidePush(LocalRecord(local, LocalSyncState.PENDING), PushResult.Rejected(canonical), USER_ID)
+            applier.decidePush(LocalRecord(local, LocalSyncState.PENDING), PushResult(canonical), USER_ID)
 
         assertThat(mutation).isEqualTo(
             LocalMutation.Save(
@@ -59,7 +67,7 @@ class SyncEffectApplierTest {
         val mutation =
             applier.decidePush(
                 LocalRecord(newerLocal, LocalSyncState.PENDING),
-                PushResult.Accepted(staleCanonical),
+                PushResult(staleCanonical),
                 USER_ID,
             )
 
@@ -73,7 +81,7 @@ class SyncEffectApplierTest {
 
         assertThat(applier.decidePush(null, PushResult.Accepted(record), USER_ID)).isEqualTo(LocalMutation.None)
         assertThat(
-            applier.decidePush(LocalRecord(record, LocalSyncState.SYNCED), PushResult.Accepted(record), USER_ID),
+            applier.decidePush(LocalRecord(record, LocalSyncState.SYNCED), PushResult(record), USER_ID),
         ).isEqualTo(LocalMutation.None)
     }
 

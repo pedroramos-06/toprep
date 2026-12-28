@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 
 const mode = process.argv[2];
 const TASKS = {
-  types: null, // computed from which modules exist
+  types: null,
   lint: ['spotlessCheck'],
   tests: ['test'],
   'android-lint': ['lintDebug'],
@@ -53,8 +53,6 @@ if (!existsSync('./gradlew')) {
   process.exit(2);
 }
 
-// Newly activated checks warn for their first 14 days (measured from the first commit that
-// touched app/ or domain/) instead of blocking immediately. See CONSTRAINTS.md.
 const warnWindowOpen = () => {
   try {
     const first = execFileSync('git', ['log', '--reverse', '--format=%ct', '--', 'app', 'domain'], {

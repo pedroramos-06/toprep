@@ -27,10 +27,10 @@ The function authenticates the bearer token with Supabase Auth (`GET /auth/v1/us
 Deletion runs in this order and stops at the first failure:
 
 1. Delete the caller's rows (`user_id = <verified user id>`) from `custom_exercises`, `routines`, and `sessions`.
-2. Delete storage objects under the caller's `<userId>/` prefix in every known user-scoped bucket (`USER_SCOPED_BUCKETS` in `index.ts`; currently `exercise-media`). Listing is recursive and paginated, deletion is batched, and buckets/folders with no objects are tolerated.
+2. Discover all storage buckets through the Storage API and delete objects under the caller's `<userId>/` prefix in each. Discovery fails closed when the bucket list cannot be read or is malformed. Listing is recursive and paginated, deletion is batched, and buckets/folders with no objects are tolerated.
 3. Delete the auth user through the Admin API (`DELETE /auth/v1/admin/users/<userId>`).
 
-Storage convention: user-scoped objects always live under `<userId>/...`. To add a future user-scoped bucket, store objects under the same prefix and add the bucket id to `USER_SCOPED_BUCKETS`; cleanup then applies automatically.
+Storage convention: user-scoped objects always live under `<userId>/...`, so new user-scoped buckets are cleaned up automatically without a separate bucket list.
 
 Failure semantics: rows and storage are deleted before the auth user, so an earlier failure leaves the auth user in place. A later failure can leave rows or storage partially deleted; retries are safe while the auth user remains because every delete tolerates already-missing rows and objects. Clients must clear local data and end the session only on a 2xx response and show an error otherwise.
 

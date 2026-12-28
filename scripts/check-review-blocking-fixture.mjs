@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture tests proving check-review-blocking.mjs catches missing and invalid references.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

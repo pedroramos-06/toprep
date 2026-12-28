@@ -30,17 +30,9 @@ data class SyncWatermarks(
     }
 }
 
-sealed interface PushResult {
-    val canonical: SyncRecord
-
-    data class Accepted(
-        override val canonical: SyncRecord,
-    ) : PushResult
-
-    data class Rejected(
-        override val canonical: SyncRecord,
-    ) : PushResult
-}
+data class PushResult(
+    val canonical: SyncRecord,
+)
 
 sealed interface SyncEffect {
     data class Push(

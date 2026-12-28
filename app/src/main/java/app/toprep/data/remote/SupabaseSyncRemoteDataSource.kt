@@ -71,7 +71,6 @@ class SupabaseSyncRemoteDataSource(
                     )
                     put("p_updated_by", record.version.deviceId)
                 }
-            // sync_apply is the only write path; it enforces ownership and LWW server-side.
             val rows = client.postgrest.rpc("sync_apply", parameters).decodeList<RemoteRow>()
             if (rows.size != 1) {
                 throw MalformedResponseException()

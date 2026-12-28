@@ -1,6 +1,6 @@
 package app.toprep.feature.auth
 
-import android.content.Context
+import android.app.Activity
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -68,7 +68,7 @@ class AuthViewModel
             }
         }
 
-        fun signIn(activityContext: Context?) {
+        fun signIn(activityContext: Activity?) {
             if (mutableUiState.value.status == SignInStatus.SigningIn) return
             if (activityContext == null) {
                 setStatus(SignInStatus.Error(R.string.sign_in_error_unavailable))
