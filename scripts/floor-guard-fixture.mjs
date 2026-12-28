@@ -195,4 +195,5 @@ runConstraintsFixture(
   true,
 );
 
-console.log('floor-guard-fixture: rename preservation and threshold direction rules are enforced');
+console.log('floor-guard-fixture: rename preservation is 1:1 and symbol-paired');
+console.log('floor-guard-fixture: threshold direction rules are enforced');
