@@ -229,6 +229,7 @@ tasks.withType<Test>().configureEach {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")
     }
+    inputs.dir(rootProject.layout.projectDirectory.dir("scripts"))
     systemProperty("toprep.repoRoot", rootProject.layout.projectDirectory.asFile.absolutePath)
     finalizedBy(jacocoTestReport)
 }

@@ -1,4 +1,3 @@
-// Plain-English statechart view for verification/SyncProtocol.tla.
 
 const deviceName = (device) => (device === 1 ? "A" : device === 2 ? "B" : "?");
 

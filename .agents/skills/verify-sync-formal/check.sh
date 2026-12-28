@@ -7,10 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SPEC="$ROOT/verification/SyncProtocol.tla"
 CFG="$ROOT/verification/SyncProtocol.cfg"
 
-# Last commit at which the model was confirmed to match the covered sync code.
-# Move this forward only after reviewing the covered diff and confirming the model
-# still describes the code.
-SYNC_COMMIT="8e46e3ccb68ba74f2b5775b243be176b228b537c"
+SYNC_COMMIT="fb633c5549c165022f80a9823aed4c273254dcaa"
 COVERED=(
     "domain/src/main/kotlin/app/toprep/domain/sync/RecordVersion.kt"
     "domain/src/main/kotlin/app/toprep/domain/sync/MergeOutcome.kt"

@@ -1,6 +1,6 @@
 package app.toprep.data.remote.auth
 
-import android.content.Context
+import android.app.Activity
 import app.toprep.core.auth.AuthState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,12 +21,7 @@ interface AuthRepository {
      */
     val notices: Flow<AuthNotice>
 
-    /**
-     * Runs the Google ID token flow and exchanges the token for a Supabase session.
-     *
-     * [activityContext] must be Activity-backed for Credential Manager's Play Services UI.
-     */
-    suspend fun signInWithGoogle(activityContext: Context): SignInResult
+    suspend fun signInWithGoogle(activityContext: Activity): SignInResult
 
     /**
      * Signs the user out locally even when the remote logout cannot be reached.

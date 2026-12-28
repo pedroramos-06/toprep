@@ -3,12 +3,6 @@ package app.toprep.testing
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 
-/**
- * Collects sanitized auth UI sources for the no-hard-coded-copy/no-raw-token tripwire.
- *
- * Removes comments, imports, test-tag declarations, testTag("...") arguments, and known
- * non-copy technical literals so any remaining string literal is user-facing copy.
- */
 object AuthUiSourceGuard {
     private val TEST_TAG_DECLARATION =
         Regex("""(?m)^\s*(?:internal|private|public)?\s*const\s+val\s+\w*TEST_TAG\w*\s*=\s*"[^"]*"\s*$""")

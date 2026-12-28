@@ -163,9 +163,7 @@ class SyncEngine(
                 SyncResult.Failure(SyncError.Remote(RemoteError.MalformedResponse())),
             )
         }
-        // The pure state machine compares canonical and local versions itself; the adapter does
-        // not decide accepted vs rejected.
-        val pushResult = PushResult.Accepted(canonical)
+        val pushResult = PushResult(canonical)
         val mutation =
             try {
                 localStore.mutate(record.kind, record.id) { current ->

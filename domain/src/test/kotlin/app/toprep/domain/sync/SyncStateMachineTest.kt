@@ -64,9 +64,9 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun pushAcceptedWithEqualCanonicalMarksSynced() {
+    fun pushResultWithEqualCanonicalMarksSynced() {
         val local = record()
-        val transition = applyPushResult(pending(local), PushResult.Accepted(local))
+        val transition = applyPushResult(pending(local), PushResult(local))
 
         assertThat(transition.effects).containsExactly(
             SyncEffect.MarkSynced(kind = local.kind, id = local.id),
@@ -75,11 +75,11 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun pushAcceptedWithNewerCanonicalOverwritesLocalAndMarksSynced() {
+    fun pushResultWithNewerCanonicalOverwritesLocalAndMarksSynced() {
         val local = record()
         val canonical =
             record(updatedAt = baseTime.plusSeconds(10), deviceId = "device-b", data = """{"name":"Bench"}""")
-        val transition = applyPushResult(pending(local), PushResult.Accepted(canonical))
+        val transition = applyPushResult(pending(local), PushResult(canonical))
 
         assertThat(transition.effects).containsExactly(
             SyncEffect.OverwriteLocal(canonical, markSynced = true),
@@ -88,21 +88,21 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun pushAcceptedWithOlderCanonicalKeepsLocalPendingAndRetries() {
+    fun pushResultWithOlderCanonicalKeepsLocalPendingAndRetries() {
         val local = record(updatedAt = baseTime.plusSeconds(10))
         val canonical = record(updatedAt = baseTime)
-        val transition = applyPushResult(pending(local), PushResult.Accepted(canonical))
+        val transition = applyPushResult(pending(local), PushResult(canonical))
 
         assertThat(transition.effects).containsExactly(SyncEffect.Push(local))
         assertThat(transition.localState).isEqualTo(LocalSyncState.PENDING)
     }
 
     @Test
-    fun pushRejectedServerWinsOverwritesLocalWithCanonicalAndMarksSynced() {
+    fun pushResultWithNewerTombstoneCanonicalOverwritesLocalAndMarksSynced() {
         val local = record()
         val canonical =
             record(updatedAt = baseTime.plusSeconds(10), deviceId = "device-b", deletedAt = baseTime.plusSeconds(10))
-        val transition = applyPushResult(pending(local), PushResult.Rejected(canonical))
+        val transition = applyPushResult(pending(local), PushResult(canonical))
 
         assertThat(transition.effects).containsExactly(
             SyncEffect.OverwriteLocal(canonical, markSynced = true),
@@ -111,10 +111,10 @@ class SyncStateMachineTest {
     }
 
     @Test
-    fun pushRejectedWithOlderCanonicalDoesNotOverwriteNewerLocalPendingWrite() {
+    fun pushResultWithOlderCanonicalPreservesNewerLocalPendingWrite() {
         val local = record(updatedAt = baseTime.plusSeconds(10))
         val canonical = record(updatedAt = baseTime)
-        val transition = applyPushResult(pending(local), PushResult.Rejected(canonical))
+        val transition = applyPushResult(pending(local), PushResult(canonical))
 
         assertThat(transition.effects).containsExactly(SyncEffect.Push(local))
         assertThat(transition.localState).isEqualTo(LocalSyncState.PENDING)
@@ -123,7 +123,7 @@ class SyncStateMachineTest {
     @Test
     fun pushResultOnAlreadySyncedRowIsNoOpIdempotent() {
         val local = record()
-        val transition = applyPushResult(synced(local), PushResult.Accepted(local))
+        val transition = applyPushResult(synced(local), PushResult(local))
 
         assertThat(transition.effects).isEmpty()
         assertThat(transition.localState).isEqualTo(LocalSyncState.SYNCED)
@@ -133,7 +133,7 @@ class SyncStateMachineTest {
     fun applyPushResultRetryAfterTransitionConvergesWithNoDuplicateEffects() {
         val local = record()
         val canonical = record(updatedAt = baseTime.plusSeconds(10), deviceId = "device-b")
-        val result = PushResult.Accepted(canonical)
+        val result = PushResult(canonical)
 
         val first = applyPushResult(pending(local), result)
         val retryState = LocalRecord(canonical, first.localState)
@@ -148,12 +148,11 @@ class SyncStateMachineTest {
     @Test
     fun crashBetweenRpcAndAckRetriesToSameSyncedDecision() {
         val local = record(updatedAt = baseTime.plusSeconds(5))
-        // Server accepted the write, but the app crashed before ack persisted.
         val serverCanonical = local
         val retryPlan = planPush(listOf(pending(local)))
         assertThat(retryPlan).containsExactly(SyncEffect.Push(local))
 
-        val transition = applyPushResult(pending(local), PushResult.Accepted(serverCanonical))
+        val transition = applyPushResult(pending(local), PushResult(serverCanonical))
 
         assertThat(transition).isEqualTo(
             SyncTransition(
@@ -161,9 +160,8 @@ class SyncStateMachineTest {
                 effects = listOf(SyncEffect.MarkSynced(kind = local.kind, id = local.id)),
             ),
         )
-        // Re-applying the ack after it already took effect is a no-op.
         val again =
-            applyPushResult(LocalRecord(serverCanonical, LocalSyncState.SYNCED), PushResult.Accepted(serverCanonical))
+            applyPushResult(LocalRecord(serverCanonical, LocalSyncState.SYNCED), PushResult(serverCanonical))
         assertThat(again.effects).isEmpty()
     }
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Fixture tests proving check-test-quality.mjs catches tautological test assertions.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

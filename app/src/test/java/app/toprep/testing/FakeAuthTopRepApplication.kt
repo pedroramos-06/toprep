@@ -1,18 +1,15 @@
 package app.toprep.testing
 
-import app.toprep.TopRepApplication
+import androidx.compose.runtime.Composable
 import app.toprep.core.auth.AuthState
+import app.toprep.domain.model.RepStyle
+import app.toprep.feature.auth.OnboardingScreen
+import app.toprep.feature.auth.OnboardingUiState
+import app.toprep.feature.auth.SignInScreen
+import app.toprep.feature.auth.SignInUiState
+import app.toprep.feature.settings.SettingsScreen
+import app.toprep.feature.settings.SettingsUiState
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-
-/**
- * Robolectric test application that replaces the app's auth state source with a controllable fake
- * while keeping the real Hilt graph, theme, and activity wiring.
- */
-class FakeAuthTopRepApplication : TopRepApplication() {
-    override val authState: StateFlow<AuthState>
-        get() = FakeAuthState.flow
-}
 
 object FakeAuthState {
     val flow: MutableStateFlow<AuthState> = MutableStateFlow(AuthState.Loading)
@@ -20,4 +17,36 @@ object FakeAuthState {
     fun reset(initial: AuthState = AuthState.Loading) {
         flow.value = initial
     }
+}
+
+@Composable
+internal fun FakeSignInScreen() {
+    SignInScreen(
+        uiState = SignInUiState(privacyPolicyUrl = "", termsUrl = ""),
+        onContinueWithGoogle = {},
+        onRetry = {},
+        onPrivacyPolicyClick = {},
+        onTermsClick = {},
+    )
+}
+
+@Composable
+internal fun FakeOnboardingScreen() {
+    OnboardingScreen(
+        uiState = OnboardingUiState.Content(selectedStyle = RepStyle.HYPERTROPHY),
+        onStyleSelected = {},
+        onContinue = {},
+        onRetry = {},
+    )
+}
+
+@Composable
+internal fun FakeSettingsScreen() {
+    SettingsScreen(
+        uiState = SettingsUiState.Content(defaultRepStyle = RepStyle.HYPERTROPHY),
+        onDefaultRepStyleSelected = {},
+        onRetry = {},
+        onConfirmSignOut = {},
+        onConfirmDeleteAccount = {},
+    )
 }

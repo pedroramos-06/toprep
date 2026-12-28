@@ -39,7 +39,6 @@ import {
   type FetchLike,
   handleDeleteAccount,
   USER_DATA_TABLES,
-  USER_SCOPED_BUCKETS,
 } from "./index.ts";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -47,14 +46,14 @@ const USER_B = "22222222-2222-4222-8222-222222222222";
 const TOKEN_A = "token-for-user-a";
 const TOKEN_B = "token-for-user-b";
 const INVALID_TOKEN = "invalid-or-expired-token";
+const BUCKET_IDS = ["exercise-media"] as const;
 
-Deno.test("user data tables and buckets match the identity deletion contract", () => {
+Deno.test("user data tables match the identity deletion contract", () => {
   assertDeepEqual([...USER_DATA_TABLES], [
     "custom_exercises",
     "routines",
     "sessions",
   ]);
-  assertDeepEqual([...USER_SCOPED_BUCKETS], ["exercise-media"]);
 });
 
 interface FakeState {
@@ -75,7 +74,7 @@ function createState(): FakeState {
     ];
   }
   const storage: Record<string, string[]> = {};
-  for (const bucket of USER_SCOPED_BUCKETS) {
+  for (const bucket of BUCKET_IDS) {
     storage[bucket] = [
       `${USER_A}/photo.jpg`,
       `${USER_A}/nested/clip.mp4`,
@@ -121,7 +120,7 @@ function createFakeDeps(
         if (state.failAt === "storage") {
           return Promise.reject(new Error("storage deletion failed"));
         }
-        for (const bucket of USER_SCOPED_BUCKETS) {
+        for (const bucket of BUCKET_IDS) {
           state.storage[bucket] = (state.storage[bucket] ?? []).filter(
             (path) => !path.startsWith(`${userId}/`),
           );
@@ -161,7 +160,7 @@ function assertNoDeletions(state: FakeState): void {
   for (const table of USER_DATA_TABLES) {
     assertEqual((state.rows[table] ?? []).length, 3);
   }
-  for (const bucket of USER_SCOPED_BUCKETS) {
+  for (const bucket of BUCKET_IDS) {
     assertEqual((state.storage[bucket] ?? []).length, 3);
   }
 }
@@ -183,7 +182,7 @@ Deno.test("valid JWT deletes caller rows, storage objects, then auth user", asyn
       ["row-b-1"],
     );
   }
-  for (const bucket of USER_SCOPED_BUCKETS) {
+  for (const bucket of BUCKET_IDS) {
     assertDeepEqual(state.storage[bucket], [`${USER_B}/photo.jpg`]);
   }
   assertDeepEqual(state.authUsers, [USER_B]);
@@ -294,7 +293,7 @@ Deno.test("request body cannot target another user's rows or storage", async () 
       `user A rows must be gone from ${table}`,
     );
   }
-  for (const bucket of USER_SCOPED_BUCKETS) {
+  for (const bucket of BUCKET_IDS) {
     assertDeepEqual(state.storage[bucket], [`${USER_B}/photo.jpg`]);
   }
   assertDeepEqual(state.authUsers, [USER_B]);
@@ -397,6 +396,16 @@ Deno.test("production deps delete only the verified user's rows, storage objects
       return new Response(null, { status: 204 });
     }
     if (
+      request.url === `${SUPABASE_URL}/storage/v1/bucket` &&
+      request.method === "GET"
+    ) {
+      assertEqual(
+        request.headers.get("Authorization"),
+        `Bearer ${SERVICE_ROLE_KEY}`,
+      );
+      return json([{ id: "exercise-media", name: "exercise-media" }]);
+    }
+    if (
       request.url ===
         `${SUPABASE_URL}/storage/v1/object/list/exercise-media` &&
       request.method === "POST"
@@ -429,7 +438,7 @@ Deno.test("production deps delete only the verified user's rows, storage objects
         prefixes?: string[];
       };
       for (const path of payload.prefixes ?? []) {
-        for (const bucket of USER_SCOPED_BUCKETS) {
+        for (const bucket of BUCKET_IDS) {
           state.storage[bucket] = (state.storage[bucket] ?? []).filter(
             (candidate) => candidate !== path,
           );
@@ -473,7 +482,7 @@ Deno.test("production deps delete only the verified user's rows, storage objects
       ["row-b-1"],
     );
   }
-  for (const bucket of USER_SCOPED_BUCKETS) {
+  for (const bucket of BUCKET_IDS) {
     assertDeepEqual(state.storage[bucket], [`${USER_B}/photo.jpg`]);
   }
   assertDeepEqual(state.authUsers, [USER_B]);
@@ -494,6 +503,9 @@ Deno.test("production deps tolerate a user with no storage objects", async () =>
     if (request.url.endsWith("/auth/v1/user")) return json({ id: USER_A });
     if (request.url.includes("/rest/v1/")) {
       return new Response(null, { status: 204 });
+    }
+    if (request.url === `${SUPABASE_URL}/storage/v1/bucket`) {
+      return json([{ id: "exercise-media", name: "exercise-media" }]);
     }
     if (request.url.includes("/storage/v1/object/list/exercise-media")) {
       return json([]);
@@ -525,6 +537,102 @@ Deno.test("production deps tolerate a user with no storage objects", async () =>
   );
 });
 
+Deno.test("production deps discover and delete from every storage bucket", async () => {
+  const listedBuckets: string[] = [];
+  const { fetchImpl } = createFetchStub((request) => {
+    if (request.url === `${SUPABASE_URL}/auth/v1/user`) {
+      return json({ id: USER_A });
+    }
+    if (request.url.startsWith(`${SUPABASE_URL}/rest/v1/`)) {
+      assertEqual(request.method, "DELETE");
+      return new Response(null, { status: 204 });
+    }
+    if (
+      request.url === `${SUPABASE_URL}/storage/v1/bucket` &&
+      request.method === "GET"
+    ) {
+      return json([
+        { id: "exercise-media", name: "exercise-media" },
+        { id: "progress-media", name: "progress-media" },
+      ]);
+    }
+    if (
+      request.url.startsWith(`${SUPABASE_URL}/storage/v1/object/list/`) &&
+      request.method === "POST"
+    ) {
+      const bucket = request.url.slice(
+        `${SUPABASE_URL}/storage/v1/object/list/`.length,
+      );
+      listedBuckets.push(decodeURIComponent(bucket));
+      return json([]);
+    }
+    if (request.url.endsWith(`/auth/v1/admin/users/${USER_A}`)) {
+      assertEqual(request.method, "DELETE");
+      return json({}, 200);
+    }
+    throw new Error(`unexpected request ${request.method} ${request.url}`);
+  });
+  const deps = createSupabaseDeps({
+    supabaseUrl: SUPABASE_URL,
+    serviceRoleKey: SERVICE_ROLE_KEY,
+    fetchImpl,
+  });
+
+  const response = await handleDeleteAccount(deleteRequest(TOKEN_A), deps);
+
+  assertEqual(response.status, 200);
+  assertDeepEqual(listedBuckets, ["exercise-media", "progress-media"]);
+});
+
+Deno.test("production deps fail closed when storage bucket discovery fails", async () => {
+  const calls: string[] = [];
+  const { fetchImpl } = createFetchStub((request) => {
+    calls.push(`${request.method} ${request.url}`);
+    if (request.url.endsWith("/auth/v1/user")) return json({ id: USER_A });
+    if (request.url.includes("/rest/v1/")) {
+      return new Response(null, { status: 204 });
+    }
+    if (request.url === `${SUPABASE_URL}/storage/v1/bucket`) {
+      return json({ message: "unavailable" }, 500);
+    }
+    throw new Error(`unexpected request ${request.method} ${request.url}`);
+  });
+  const deps = createSupabaseDeps({
+    supabaseUrl: SUPABASE_URL,
+    serviceRoleKey: SERVICE_ROLE_KEY,
+    fetchImpl,
+  });
+
+  const response = await handleDeleteAccount(deleteRequest(TOKEN_A), deps);
+
+  assertEqual(response.status, 500);
+  assertDeepEqual(await response.json(), { error: "deletion_failed" });
+  assertOk(!calls.some((call) => call.includes("/auth/v1/admin/users/")));
+});
+
+Deno.test("production deps fail closed on malformed storage bucket listing", async () => {
+  const { fetchImpl } = createFetchStub((request) => {
+    if (request.url.endsWith("/auth/v1/user")) return json({ id: USER_A });
+    if (request.url.includes("/rest/v1/")) {
+      return new Response(null, { status: 204 });
+    }
+    if (request.url === `${SUPABASE_URL}/storage/v1/bucket`) {
+      return json([{ name: "missing-id" }]);
+    }
+    throw new Error(`unexpected request ${request.method} ${request.url}`);
+  });
+  const deps = createSupabaseDeps({
+    supabaseUrl: SUPABASE_URL,
+    serviceRoleKey: SERVICE_ROLE_KEY,
+    fetchImpl,
+  });
+
+  const response = await handleDeleteAccount(deleteRequest(TOKEN_A), deps);
+
+  assertEqual(response.status, 500);
+  assertDeepEqual(await response.json(), { error: "deletion_failed" });
+});
+
 Deno.test("production deps page through storage listings and delete in batches", async () => {
   const objectNames = Array.from(
     { length: 102 },
@@ -540,6 +648,12 @@ Deno.test("production deps page through storage listings and delete in batches",
     if (request.url.startsWith(`${SUPABASE_URL}/rest/v1/`)) {
       assertEqual(request.method, "DELETE");
       return new Response(null, { status: 204 });
+    }
+    if (
+      request.url === `${SUPABASE_URL}/storage/v1/bucket` &&
+      request.method === "GET"
+    ) {
+      return json([{ id: "exercise-media", name: "exercise-media" }]);
     }
     if (
       request.url ===

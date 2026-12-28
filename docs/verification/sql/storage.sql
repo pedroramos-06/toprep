@@ -12,7 +12,6 @@ begin
     raise notice 'S1 public bucket: ok';
 end $$;
 
--- No write policy for anon/authenticated; direct inserts must fail RLS.
 select set_config('request.jwt.claims', '', true);
 set local role anon;
 do $$
@@ -39,7 +38,6 @@ begin
     end;
 end $$;
 
--- service_role can insert, and anon can read through the public-read policy.
 reset role;
 set local role service_role;
 insert into storage.objects (bucket_id, name)

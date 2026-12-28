@@ -2,12 +2,6 @@ package app.toprep.testing
 
 import java.io.File
 
-/**
- * Resolves the repository root for tests that read files outside the test working directory.
- *
- * The Gradle test tasks pass the root via the `toprep.repoRoot` system property; if a runner omits
- * it, this walks up from `user.dir` looking for the repository markers and fails clearly otherwise.
- */
 object RepoRoot {
     fun resolve(): File {
         val configured = System.getProperty("toprep.repoRoot")?.takeIf { it.isNotBlank() }

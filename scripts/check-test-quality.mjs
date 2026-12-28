@@ -255,7 +255,6 @@ for (const file of files.sort()) {
   const relPath = relative(root, file).replaceAll('\\', '/');
   const lines = readFileSync(file, 'utf8').split('\n');
 
-  // Split into declaration blocks so local names are scoped to their function/class.
   const blocks = [];
   let block = { lines: [], startLine: 1 };
   for (let index = 0; index < lines.length; index++) {
@@ -345,8 +344,6 @@ for (const file of files.sort()) {
   }
 }
 
-// Failure-path tests that assert an output contains a UI string are vacuous when the script's
-// timeout diagnostic echoes the wanted text: assert the diagnostic or a dump-derived signal instead.
 const diagnosticLiteralRe =
   /(?:timed out|waiting for text:|waiting for any of:|could not |\bfailed\b|is missing or empty|\bempty\b|\bunexpected\b|usage:|token-like data found|\bunknown\b|\bnot found\b)/i;
 for (const file of files.sort()) {
@@ -370,8 +367,6 @@ for (const file of files.sort()) {
   }
 }
 
-// SQL verification scripts: flag static PASS rows for post-transaction cleanup and NULL-unsafe
-// select-into comparisons that silently pass when no row is returned.
 const walkSql = (dir, out) => {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir)) {
@@ -469,8 +464,6 @@ for (const file of sqlFiles.sort()) {
   }
 }
 
-// Test-gap guards: keep the removed-bypass regression, redacted session-evidence assertions,
-// token-check branch fixtures, and reproducible evidence commands from disappearing.
 const mainActivityPath = join(root, 'app', 'src', 'main', 'java', 'app', 'toprep', 'MainActivity.kt');
 if (existsSync(mainActivityPath)) {
   const guardFound = files.some((file) =>
@@ -541,8 +534,6 @@ if (existsSync(verifyPath)) {
   }
 }
 
-// Test-gap guard: the checker fixture suites must keep the cases that pin harmless
-// /dev/null redirects and always-required access/refresh token redaction.
 const checkerFixtureExpectations = [
   [
     'scripts/check-review-blocking-fixture.mjs',

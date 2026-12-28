@@ -93,8 +93,8 @@ Run the project-local skill's one command from the repo root:
 .agents/skills/verify-sync-formal/check.sh
 ```
 
-Recorded output on 2026-12-25 (TLC 1.7.4, Temurin 25, at commit
-`8e46e3ccb68ba74f2b5775b243be176b228b537c` for the covered code):
+Recorded output on 2026-12-28 (TLC 1.7.4, Temurin 25, at commit
+`fb633c5549c165022f80a9823aed4c273254dcaa` for the covered code):
 
 ```text
 Model checking completed. No error has been found.
@@ -104,8 +104,8 @@ Model checking completed. No error has been found.
 22979 states generated, 9508 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 20.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 3).
-Finished in 01s at (2026-12-25 12:56:23)
-verify-sync-formal: covered sync code matches 8e46e3ccb68ba74f2b5775b243be176b228b537c.
+Finished in 02s at (2026-12-28 12:52:36)
+verify-sync-formal: covered sync code matches fb633c5549c165022f80a9823aed4c273254dcaa.
 ```
 
 The result was read with the `statechart` skill using
@@ -171,7 +171,7 @@ exit 0.
 ## Keeping the model aligned with `:domain/sync`
 
 The model was last confirmed against the covered code at commit
-`8e46e3ccb68ba74f2b5775b243be176b228b537c`:
+`fb633c5549c165022f80a9823aed4c273254dcaa`:
 
 - `domain/src/main/kotlin/app/toprep/domain/sync/RecordVersion.kt`
 - `domain/src/main/kotlin/app/toprep/domain/sync/MergeOutcome.kt`

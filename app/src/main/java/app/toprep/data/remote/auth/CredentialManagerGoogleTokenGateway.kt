@@ -1,5 +1,6 @@
 package app.toprep.data.remote.auth
 
+import android.app.Activity
 import android.content.Context
 import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
@@ -23,11 +24,9 @@ import java.util.UUID
  * Each call builds a [GetGoogleIdOption] for the supplied server client ID with a freshly generated
  * nonce. Only the SHA-256 hex digest of the nonce is sent to Google; the raw nonce is returned with
  * the ID token for Supabase's Google provider exchange. Neither value is logged or persisted here.
- * The Credential Manager instance is created from the application context, but each credential
- * request is made with the caller's Activity context so Credential Manager can launch its UI.
  */
 class CredentialManagerGoogleTokenGateway(
-    private val requestCredential: suspend (Context, GetCredentialRequest) -> GetCredentialResponse,
+    private val requestCredential: suspend (Activity, GetCredentialRequest) -> GetCredentialResponse,
     private val rawNonceGenerator: () -> String = { UUID.randomUUID().toString() },
 ) : GoogleTokenGateway {
     constructor(applicationContext: Context) : this(
@@ -36,7 +35,7 @@ class CredentialManagerGoogleTokenGateway(
 
     override suspend fun getIdToken(
         serverClientId: String,
-        activityContext: Context,
+        activityContext: Activity,
     ): GoogleTokenResult {
         val clientId = serverClientId.trim()
         if (clientId.isEmpty()) {
@@ -86,7 +85,7 @@ internal fun credentialManagerRequester(
     createCredentialManager: (Context) -> CredentialManager = { context ->
         CredentialManager.create(context)
     },
-): suspend (Context, GetCredentialRequest) -> GetCredentialResponse {
+): suspend (Activity, GetCredentialRequest) -> GetCredentialResponse {
     val credentialManager =
         lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             createCredentialManager(applicationContext)

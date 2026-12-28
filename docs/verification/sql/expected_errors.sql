@@ -59,7 +59,6 @@ begin
     end;
 end $$;
 
--- Authenticated role with empty claims has no auth.uid().
 reset role;
 select set_config('request.jwt.claims', '', true);
 set local role authenticated;
@@ -82,7 +81,6 @@ begin
     end;
 end $$;
 
--- Anon cannot execute sync_apply or read aggregate tables.
 reset role;
 set local role anon;
 do $$

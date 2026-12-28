@@ -39,7 +39,7 @@ import java.util.concurrent.Executor
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GoogleTokenGatewayTest {
-    private val activityContext: Context by lazy {
+    private val activityContext: Activity by lazy {
         Robolectric.buildActivity(Activity::class.java).setup().get()
     }
 

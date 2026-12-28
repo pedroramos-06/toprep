@@ -12,13 +12,6 @@ internal enum class SingleFlightOutcome {
     Failure,
 }
 
-/**
- * Runs one operation at a time in [scope] and exposes its idle, in-progress, and failed states.
- *
- * Repeated calls while an operation is in progress are ignored. A [SingleFlightOutcome.Failure]
- * or any non-cancellation exception marks the operation failed; cancellation is rethrown so the
- * caller's structured concurrency is preserved.
- */
 internal class SingleFlightCoordinator<S : Any>(
     private val scope: CoroutineScope,
     private val idle: S,

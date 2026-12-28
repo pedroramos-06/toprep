@@ -14,9 +14,6 @@ fun interface InMemoryCacheCleaner {
     fun clear()
 }
 
-/**
- * Clears Coil's in-memory image cache. Coil's disk cache is intentionally left in place.
- */
 class CoilMemoryCacheCleaner(
     private val imageLoaderProvider: () -> ImageLoader?,
 ) : InMemoryCacheCleaner {

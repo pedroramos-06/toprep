@@ -46,7 +46,6 @@ create table if not exists public.sessions (
     primary key (user_id, id)
 );
 
--- Pulls filter by owner and updated_at watermark.
 create index if not exists custom_exercises_user_updated_at_idx
     on public.custom_exercises (user_id, updated_at);
 
@@ -60,8 +59,6 @@ alter table public.custom_exercises enable row level security;
 alter table public.routines enable row level security;
 alter table public.sessions enable row level security;
 
--- Client roles get read-only access to their own rows; writes are revoked so
--- only public.sync_apply() (security definer) and service_role can mutate rows.
 revoke all on table public.custom_exercises from public, anon, authenticated;
 revoke all on table public.routines from public, anon, authenticated;
 revoke all on table public.sessions from public, anon, authenticated;

@@ -1,6 +1,6 @@
 package app.toprep.data.remote.auth
 
-import android.content.Context
+import android.app.Activity
 import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
@@ -77,7 +77,7 @@ class SupabaseAuthRepository(
         }
     }
 
-    override suspend fun signInWithGoogle(activityContext: Context): SignInResult {
+    override suspend fun signInWithGoogle(activityContext: Activity): SignInResult {
         val config = identityConfig.normalized()
         if (IdentityConfigError.MissingGoogleServerClientId in config.validationErrors()) {
             return SignInResult.Failure(SignInError.InvalidConfiguration)
@@ -178,7 +178,7 @@ class SupabaseAuthRepository(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: IOException) {
-            // A pending reset marker is retried on the next signed-out initialization.
+            return
         }
     }
 
@@ -198,7 +198,7 @@ class SupabaseAuthRepository(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: IOException) {
-            // Sign-out and session expiry must still complete when local settings cannot be rewritten.
+            return
         }
     }
 
@@ -210,7 +210,7 @@ class SupabaseAuthRepository(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: IOException) {
-            // A pending reset marker is retried on the next signed-out initialization.
+            return
         }
     }
 

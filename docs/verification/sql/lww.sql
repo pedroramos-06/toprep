@@ -23,7 +23,6 @@ begin
             v_id := '00000000-0000-4000-8000-000000000021';
         end if;
 
-        -- T10 d1 init.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A v1"}'::jsonb, 1,
@@ -34,7 +33,6 @@ begin
             raise exception '% init failed: %', v_kind, row_to_json(v_row);
         end if;
 
-        -- T12 d2 newer accepted.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A v2"}'::jsonb, 1,
@@ -46,7 +44,6 @@ begin
             raise exception '% L1 newer write failed: %', v_kind, row_to_json(v_row);
         end if;
 
-        -- T10 d1 older rejected, returning canonical v2.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A stale"}'::jsonb, 1,
@@ -58,7 +55,6 @@ begin
             raise exception '% L2 older write was not rejected: %', v_kind, row_to_json(v_row);
         end if;
 
-        -- Exact tie (T12, d2) is a no-op.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A tie"}'::jsonb, 1,
@@ -69,7 +65,6 @@ begin
             raise exception '% L3 tie changed canonical row: %', v_kind, row_to_json(v_row);
         end if;
 
-        -- Same timestamp, d3 > d2 wins.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A d3"}'::jsonb, 1,
@@ -80,7 +75,6 @@ begin
             raise exception '% L4 device tie-break d3 failed: %', v_kind, row_to_json(v_row);
         end if;
 
-        -- Same timestamp, d1 loses to d3.
         select * into v_row
         from public.sync_apply(
             v_kind, v_id, '{"name":"A d1"}'::jsonb, 1,
@@ -92,7 +86,6 @@ begin
         end if;
     end loop;
 
-    -- L5 tombstone for custom_exercises.
     select * into v_row
     from public.sync_apply(
         'custom_exercises',

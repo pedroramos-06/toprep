@@ -128,8 +128,6 @@ const readOptional = (rel) => {
   return existsSync(p) ? readFileSync(p, 'utf8') : null;
 };
 
-// Every verify-toprep feature preconditions section that lists any auth config key must list
-// all required auth config keys, so partial key lists cannot drift from the other features.
 const requiredAuthKeys = [...buildKeys].filter((key) =>
   /^(GOOGLE_SERVER_CLIENT_ID|PRIVACY_POLICY_URL|TERMS_URL|SUPABASE_URL|SUPABASE_PUBLISHABLE_KEY)$/.test(key),
 );
@@ -157,9 +155,6 @@ for (const file of featureFiles.sort()) {
   }
 }
 
-// Evidence READMEs must keep historical bypass artifacts labelled, must not repeat the same
-// review fix-round heading across task sections, and must not reference nonexistent repository
-// methods.
 const evidenceReadmes = [];
 walkMatching(join(root, 'verification', 'evidence'), (entry) => entry === 'README.md', evidenceReadmes);
 for (const file of evidenceReadmes.sort()) {
@@ -219,8 +214,6 @@ for (const file of [...new Set(docFiles)].sort()) {
   }
 }
 
-// A recorded hosted missing-JWT code that matches the delete-account function's own 401 body
-// must be attributed to the function handler rather than the Edge gateway.
 const deleteAccountSource = readOptional('supabase/functions/delete-account/index.ts');
 if (deleteAccountSource) {
   const functionCodes = new Set(

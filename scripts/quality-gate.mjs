@@ -32,7 +32,6 @@ try {
       .filter(finding => blocking.includes(finding?.extra?.severity))
       .map(finding => `${finding?.path ?? 'unknown'}:${finding?.start?.line ?? '?'} ${finding?.check_id ?? 'unknown rule'} (${finding?.extra?.severity})`);
   } else {
-    // A browser error page can otherwise look like a successful accessibility scan.
     if (!Array.isArray(report) || !report.length
         || report.some(page => !Array.isArray(page?.violations)
           || typeof page.url !== 'string' || !['http:', 'https:'].includes(new URL(page.url).protocol))) {

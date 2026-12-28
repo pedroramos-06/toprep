@@ -32,5 +32,6 @@ class FloorGuardFixtureTest {
             .that(process.exitValue())
             .isEqualTo(0)
         assertThat(output).contains("floor-guard-fixture: rename preservation is 1:1 and symbol-paired")
+        assertThat(output).contains("floor-guard-fixture: threshold direction rules are enforced")
     }
 }

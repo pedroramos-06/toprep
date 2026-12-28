@@ -1,10 +1,9 @@
 package app.toprep.data.remote.auth
 
-import android.content.Context
+import android.app.Activity
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.toprep.core.auth.AuthState
 import app.toprep.data.settings.SettingsRepository
@@ -32,6 +31,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
@@ -41,8 +41,9 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AuthRepositoryTest {
-    private val activityContext: Context
-        get() = ApplicationProvider.getApplicationContext()
+    private val activityContext: Activity by lazy {
+        Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
 
     @Test
     fun startsLoadingThenSignedOutWhenBackendReportsNoSession(): Unit = runTest(UnconfinedTestDispatcher()) {
@@ -806,12 +807,12 @@ class AuthRepositoryTest {
     ) : GoogleTokenGateway {
         var calls: Int = 0
         var lastServerClientId: String? = null
-        var lastContext: Context? = null
+        var lastContext: Activity? = null
         var exception: Exception? = null
 
         override suspend fun getIdToken(
             serverClientId: String,
-            activityContext: Context,
+            activityContext: Activity,
         ): GoogleTokenResult {
             calls += 1
             lastServerClientId = serverClientId

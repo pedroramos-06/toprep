@@ -2,6 +2,9 @@ package app.toprep
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -16,9 +19,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.toprep.core.auth.AuthState
 import app.toprep.core.navigation.AUTH_GATE_SPLASH_TEST_TAG
 import app.toprep.core.navigation.TopLevelDestination
+import app.toprep.data.sync.SyncStatus
 import app.toprep.testing.AndroidStartup
 import app.toprep.testing.FakeAuthState
-import app.toprep.testing.FakeAuthTopRepApplication
+import app.toprep.testing.FakeOnboardingScreen
+import app.toprep.testing.FakeSettingsScreen
+import app.toprep.testing.FakeSignInScreen
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = FakeAuthTopRepApplication::class)
+@Config(sdk = [35])
 class MainActivityTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
@@ -45,7 +52,7 @@ class MainActivityTest {
     fun loadingShowsSplashWithoutSignInOrShell() {
         FakeAuthState.reset(AuthState.Loading)
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchContent().use {
             composeRule.onNodeWithTag(AUTH_GATE_SPLASH_TEST_TAG).assertIsDisplayed()
             composeRule
                 .onNodeWithContentDescription(string(R.string.state_loading))
@@ -60,7 +67,7 @@ class MainActivityTest {
     fun signedOutShowsSignInScreenWithoutShellOrBottomNavigation() {
         FakeAuthState.reset(AuthState.SignedOut)
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchContent(signInContent = { FakeSignInScreen() }).use {
             waitForText(string(R.string.sign_in_purpose))
             composeRule.onNodeWithText(string(R.string.app_name)).assertIsDisplayed()
             composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).assertIsDisplayed()
@@ -77,7 +84,7 @@ class MainActivityTest {
     fun signedInShowsFourDestinationShell() {
         FakeAuthState.reset(AuthState.SignedIn(userId = "user-1", isNewUser = false))
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchContent().use {
             composeRule.onNodeWithText(string(R.string.routines_placeholder_title)).assertIsDisplayed()
             TopLevelDestination.entries.forEach { destination ->
                 composeRule
@@ -92,7 +99,7 @@ class MainActivityTest {
     fun settingsSignOutIsReachableOnlyInSignedInShell() {
         FakeAuthState.reset(AuthState.SignedIn(userId = "user-1", isNewUser = false))
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchContent(settingsContent = { FakeSettingsScreen() }).use {
             waitForText(string(R.string.routines_placeholder_title))
             composeRule
                 .onNode(hasText(string(R.string.nav_settings)) and hasClickAction())
@@ -107,7 +114,10 @@ class MainActivityTest {
     fun authStateChangesDriveGateTransitions() {
         FakeAuthState.reset(AuthState.Loading)
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchContent(
+            signInContent = { FakeSignInScreen() },
+            onboardingContent = { FakeOnboardingScreen() },
+        ).use {
             composeRule.onNodeWithTag(AUTH_GATE_SPLASH_TEST_TAG).assertIsDisplayed()
 
             composeRule.runOnIdle { FakeAuthState.flow.value = AuthState.SignedOut }
@@ -146,6 +156,26 @@ class MainActivityTest {
             composeRule.onNodeWithText(string(R.string.settings_sign_out)).assertDoesNotExist()
             assertNoBottomNavigation()
         }
+    }
+
+    private fun launchContent(
+        signInContent: @Composable () -> Unit = {},
+        onboardingContent: @Composable () -> Unit = {},
+        settingsContent: @Composable () -> Unit = {},
+    ): ActivityScenario<ComponentActivity> {
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        scenario.onActivity { activity ->
+            activity.setContent {
+                MainActivityContent(
+                    authStateFlow = FakeAuthState.flow,
+                    syncStatusFlow = flowOf(SyncStatus()),
+                    signInContent = signInContent,
+                    onboardingContent = onboardingContent,
+                    settingsContent = settingsContent,
+                )
+            }
+        }
+        return scenario
     }
 
     private fun assertNoBottomNavigation() {
