@@ -1,15 +1,15 @@
 # Sign-in
 
-The sign-in screen is the signed-out entry point: it shows the TopRep brand
-mark, a short purpose line, one primary "Continue with Google" button, and
-Privacy Policy and Terms links that open configured URLs in Custom Tabs. No
-email, password, or guest controls are offered.
+The sign-in screen is the signed-out entry point: it shows the TopRep wordmark
+and tagline, a short purpose line, one white "Continue with Google" button with
+the Google G mark, and quiet Privacy Policy and Terms links that open configured
+URLs in Custom Tabs. No email, password, or guest controls are offered.
 
 ## Sub-features
 
-- `sign-in-render` shows the brand mark and name, purpose line, one primary
-  `Continue with Google` button, and `Privacy Policy` and `Terms` links, with
-  no email, password, guest, or text-entry controls.
+- `sign-in-render` shows the wordmark, tagline, purpose line, one white
+  `Continue with Google` button with the Google G mark, and `Privacy Policy`
+  and `Terms` links, with no email, password, guest, or text-entry controls.
 - `sign-in-google` starts Google sign-in from the primary button; while the
   request is in flight the button shows a loading indicator and ignores repeat
   taps.
@@ -43,9 +43,9 @@ Preconditions:
   signed-out entry, while a restored session needs `$V launch --restored`.
 
 - **Render.** Run `$V launch` then
-  `$V wait-text "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"`.
-  The screen shows the brand mark, purpose line, one primary button, and both
-  policy links. Run `$V assert-no-text "Email"`, `$V assert-no-text "Password"`,
+  `$V wait-text "TopRep" "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"`.
+  The screen shows the wordmark, tagline, purpose line, one white button, and
+  both policy links. Run `$V assert-no-text "Email"`, `$V assert-no-text "Password"`,
   and `$V assert-no-text "Guest"`; none appears.
 - **Proof.** Capture into a fresh per-run directory, for example
   `$V screenshot verification/evidence/identity/manual-run/sign-in-01-launch.png`
@@ -59,9 +59,9 @@ Preconditions:
   chooser with a real Google account to reach onboarding or the signed-in shell
   (see [onboarding](./onboarding.md) and [session](./session.md); `$V journey
   sign-in` drives this path and saves screenshots, UI dumps, session state, and
-  the logcat token check). With missing config the screen shows `Sign-in is not
-  configured for this build. Check the app setup.` with `Retry`; record that
-  configuration error and the unmet OAuth prerequisite.
+  the logcat token check). With missing config the screen shows `Sign-in isn't
+  available right now. Try again later or update TopRep.` with `Retry`; record
+  that configuration error and the unmet OAuth prerequisite.
 - **Policy links.** Run `$V tap-text "Privacy Policy"` and check that a Custom
   Tab opens the configured privacy URL (focused `CustomTabActivity` plus a
   screenshot; browser page text is not in the app's `uiautomator` hierarchy);

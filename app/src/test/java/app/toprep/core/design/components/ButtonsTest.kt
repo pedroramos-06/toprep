@@ -71,6 +71,34 @@ class ButtonsTest {
     }
 
     @Test
+    fun textMutedButtonRendersAndInvokesOnClick() {
+        assertButtonStyleInvokesClick(TopRepButtonStyle.TextMuted)
+    }
+
+    @Test
+    fun googleButtonRendersAndInvokesOnClick() {
+        assertButtonStyleInvokesClick(TopRepButtonStyle.Google)
+    }
+
+    @Test
+    fun googleButtonWithLeadingIconRendersLabelAndInvokesOnClick() {
+        var clicks = 0
+        composeRule.setContent {
+            TopRepTheme {
+                TopRepButton(
+                    text = label,
+                    onClick = { clicks += 1 },
+                    style = TopRepButtonStyle.Google,
+                    leadingIconRes = R.drawable.ic_google_g,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(label).assertIsDisplayed().performClick()
+        assertThat(clicks).isEqualTo(1)
+    }
+
+    @Test
     fun destructiveButtonRendersAndInvokesOnClick() {
         assertButtonStyleInvokesClick(TopRepButtonStyle.Destructive)
     }
@@ -124,6 +152,36 @@ class ButtonsTest {
     }
 
     @Test
+    fun textMutedButtonTokensMatchDesignMapping() {
+        assertButtonTokens(
+            style = TopRepButtonStyle.TextMuted,
+            scheme = TopRepLightColorScheme,
+            expectedContainer = Color.Transparent,
+            expectedContent = Color(0xFF484D52),
+            expectedHorizontalPadding = 12.dp,
+            expectedDisabledContainer = Color.Transparent,
+        )
+    }
+
+    @Test
+    fun googleButtonTokensMatchDesignMapping() {
+        assertButtonTokens(
+            style = TopRepButtonStyle.Google,
+            scheme = TopRepLightColorScheme,
+            expectedContainer = Color(0xFFFFFFFF),
+            expectedContent = Color(0xFF1F1F1F),
+            expectedBorder =
+                TopRepButtonBorder(
+                    color = Color(0xFF73787D),
+                    disabledColor = Color(0xFF73787D).copy(alpha = 0.38f),
+                    width = 1.dp,
+                ),
+            expectedDisabledContainer = Color(0xFFFFFFFF).copy(alpha = 0.12f),
+            expectedDisabledContent = Color(0xFF1F1F1F).copy(alpha = 0.38f),
+        )
+    }
+
+    @Test
     fun destructiveButtonTokensMatchDesignMapping() {
         assertButtonTokens(
             style = TopRepButtonStyle.Destructive,
@@ -170,6 +228,28 @@ class ButtonsTest {
             expectedDisabledContainer = Color.Transparent,
         )
         assertButtonTokens(
+            style = TopRepButtonStyle.TextMuted,
+            scheme = scheme,
+            expectedContainer = Color.Transparent,
+            expectedContent = Color(0xFFC1C7CC),
+            expectedHorizontalPadding = 12.dp,
+            expectedDisabledContainer = Color.Transparent,
+        )
+        assertButtonTokens(
+            style = TopRepButtonStyle.Google,
+            scheme = scheme,
+            expectedContainer = Color(0xFFFFFFFF),
+            expectedContent = Color(0xFF1F1F1F),
+            expectedBorder =
+                TopRepButtonBorder(
+                    color = Color(0xFF8B9298),
+                    disabledColor = Color(0xFF8B9298).copy(alpha = 0.38f),
+                    width = 1.dp,
+                ),
+            expectedDisabledContainer = Color(0xFFFFFFFF).copy(alpha = 0.12f),
+            expectedDisabledContent = Color(0xFF1F1F1F).copy(alpha = 0.38f),
+        )
+        assertButtonTokens(
             style = TopRepButtonStyle.Destructive,
             scheme = scheme,
             expectedContainer = Color(0xFFFFB4AB),
@@ -206,7 +286,7 @@ class ButtonsTest {
         val sampleX = (6 * composeRule.density.density).roundToInt()
         styles.forEach { style ->
             val expectedContainer =
-                if (style == TopRepButtonStyle.Text) {
+                if (style == TopRepButtonStyle.Text || style == TopRepButtonStyle.TextMuted) {
                     background
                 } else {
                     topRepButtonTokens(style, TopRepLightColorScheme).containerColor
@@ -264,6 +344,7 @@ class ButtonsTest {
         expectedBorder: TopRepButtonBorder? = null,
         expectedHorizontalPadding: Dp = TopRepSpacing.xl,
         expectedDisabledContainer: Color = scheme.onSurface.copy(alpha = 0.12f),
+        expectedDisabledContent: Color = scheme.onSurface.copy(alpha = 0.38f),
     ) {
         val tokens = topRepButtonTokens(style, scheme)
 
@@ -274,7 +355,7 @@ class ButtonsTest {
             .isEqualTo(expectedDisabledContainer)
         assertWithMessage("$style disabledContentColor")
             .that(tokens.disabledContentColor)
-            .isEqualTo(scheme.onSurface.copy(alpha = 0.38f))
+            .isEqualTo(expectedDisabledContent)
         assertWithMessage("$style border").that(tokens.border).isEqualTo(expectedBorder)
         assertWithMessage("$style contentHorizontalPadding")
             .that(tokens.contentHorizontalPadding)

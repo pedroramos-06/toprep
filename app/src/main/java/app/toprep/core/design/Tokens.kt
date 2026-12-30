@@ -41,6 +41,11 @@ val TopRepDarkExtendedColors =
         onWarningContainer = Color(0xFFFFE08F),
     )
 
+object TopRepGoogleButtonColors {
+    val container: Color = Color(0xFFFFFFFF)
+    val content: Color = Color(0xFF1F1F1F)
+}
+
 object TopRepRadius {
     val xs: Dp = 4.dp
     val sm: Dp = 8.dp

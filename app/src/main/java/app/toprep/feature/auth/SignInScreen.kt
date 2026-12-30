@@ -7,18 +7,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,10 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.toprep.R
@@ -92,10 +89,12 @@ fun SignInScreen(
                 .systemBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = TopRepSpacing.lg)
-                .padding(top = TopRepSpacing.xl, bottom = TopRepSpacing.xl),
+                .padding(vertical = TopRepSpacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SignInBrandMark()
-        Spacer(Modifier.height(TopRepSpacing.lg))
+        Spacer(Modifier.height(TopRepSpacing.xl))
         HorizontalDivider(
             thickness = TopRepStroke.hairline,
             color = colors.outlineVariant,
@@ -104,7 +103,8 @@ fun SignInScreen(
         Text(
             text = stringResource(R.string.sign_in_purpose),
             style = MaterialTheme.typography.bodyLarge,
-            color = colors.onBackground,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(TopRepSpacing.xl))
         if (status is SignInStatus.Error) {
@@ -122,27 +122,25 @@ fun SignInScreen(
                 Modifier
                     .fillMaxWidth()
                     .testTag(SIGN_IN_CONTINUE_TEST_TAG),
+            style = TopRepButtonStyle.Google,
             loading = isSigningIn,
+            leadingIconRes = R.drawable.ic_google_g,
         )
-        Spacer(Modifier.height(TopRepSpacing.xl))
-        HorizontalDivider(
-            thickness = TopRepStroke.hairline,
-            color = colors.outlineVariant,
-        )
-        Spacer(Modifier.height(TopRepSpacing.sm))
+        Spacer(Modifier.height(TopRepSpacing.lg))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(TopRepSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(TopRepSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(TopRepSpacing.sm, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(TopRepSpacing.sm),
         ) {
             TopRepButton(
                 text = stringResource(R.string.sign_in_privacy_policy),
                 onClick = onPrivacyPolicyClick,
-                style = TopRepButtonStyle.Text,
+                style = TopRepButtonStyle.TextMuted,
             )
             TopRepButton(
                 text = stringResource(R.string.sign_in_terms),
                 onClick = onTermsClick,
-                style = TopRepButtonStyle.Text,
+                style = TopRepButtonStyle.TextMuted,
             )
         }
     }
@@ -152,25 +150,22 @@ fun SignInScreen(
 private fun SignInBrandMark(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
 
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TopRepSpacing.md),
+    Column(
+        modifier = modifier.testTag(SIGN_IN_BRAND_TEST_TAG),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(TopRepSpacing.xs),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_splash),
-            contentDescription = null,
-            tint = colors.onBackground,
-            modifier =
-                Modifier
-                    .size(TopRepSpacing.xxl)
-                    .testTag(SIGN_IN_BRAND_TEST_TAG),
-        )
         Text(
             text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.displayMedium,
             color = colors.onBackground,
             modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.app_tagline),
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.onBackground,
+            textAlign = TextAlign.Center,
         )
     }
 }

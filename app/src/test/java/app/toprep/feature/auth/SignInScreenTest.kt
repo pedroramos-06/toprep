@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.toprep.R
@@ -61,6 +62,7 @@ class SignInScreenTest {
 
         composeRule.onNodeWithTag(SIGN_IN_BRAND_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.app_name)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.app_tagline)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.sign_in_purpose)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.sign_in_continue_google)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.sign_in_privacy_policy)).assertIsDisplayed()
@@ -75,6 +77,30 @@ class SignInScreenTest {
                     .fetchSemanticsNodes(),
             ).isEmpty()
         }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun signInContentIsVerticallyCenteredAndLegalLinksAreSpaced() {
+        showSignIn()
+
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val brandBounds = composeRule.onNodeWithTag(SIGN_IN_BRAND_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val privacyBounds =
+            composeRule
+                .onNodeWithText(string(R.string.sign_in_privacy_policy))
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val termsBounds =
+            composeRule
+                .onNodeWithText(string(R.string.sign_in_terms))
+                .fetchSemanticsNode()
+                .boundsInRoot
+
+        val contentCenter = (brandBounds.top + termsBounds.bottom) / 2f
+        val rootCenter = (rootBounds.top + rootBounds.bottom) / 2f
+        assertThat(contentCenter).isWithin(4f).of(rootCenter)
+        assertThat(termsBounds.left - privacyBounds.right).isAtLeast(8f)
     }
 
     @Test
