@@ -23,8 +23,9 @@ From the repo root:
 
 `launch` is for the signed-out entry. It cold-starts `app.toprep/.MainActivity`
 with `am start -S -W` and waits until the stable signed-out sign-in screen is
-visible (`Continue with Google` and the purpose line `Sign in with Google to
-keep your lifts and progress in sync across devices.`), then prints
+visible (`Continue with Google` and the purpose line `TopRep tells you what to
+lift next. Continue with Google to keep your lifts and progress in sync across
+devices.`), then prints
 `ready: signed-out entry showing the sign-in screen`. A screenshot or UI dump
 taken before that line is not a usable launch. If a stored session is active,
 the app opens the shell instead and plain `launch` times out; use

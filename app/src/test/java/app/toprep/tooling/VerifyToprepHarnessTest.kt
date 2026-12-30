@@ -377,7 +377,7 @@ class VerifyToprepHarnessTest {
                 texts =
                     listOf(
                         "TopRep",
-                        "Sign in with Google to keep your lifts and progress in sync across devices.",
+                        "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices.",
                         "Continue with Google",
                         "Privacy Policy",
                         "Terms",

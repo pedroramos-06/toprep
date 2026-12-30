@@ -1,11 +1,14 @@
 package app.toprep.core.design.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -25,12 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import app.toprep.R
+import app.toprep.core.design.TopRepGoogleButtonColors
 import app.toprep.core.design.TopRepRadius
 import app.toprep.core.design.TopRepSpacing
 import app.toprep.core.design.TopRepStroke
@@ -41,6 +47,8 @@ enum class TopRepButtonStyle {
     Tonal,
     Outlined,
     Text,
+    TextMuted,
+    Google,
     Destructive,
 }
 
@@ -100,6 +108,32 @@ internal fun topRepButtonTokens(
         )
     }
 
+    TopRepButtonStyle.TextMuted -> {
+        buttonTokens(
+            colors = colors,
+            containerColor = Color.Transparent,
+            contentColor = colors.onSurfaceVariant,
+            contentHorizontalPadding = TopRepSpacing.md,
+            disabledContainerColor = Color.Transparent,
+        )
+    }
+
+    TopRepButtonStyle.Google -> {
+        buttonTokens(
+            colors = colors,
+            containerColor = TopRepGoogleButtonColors.container,
+            contentColor = TopRepGoogleButtonColors.content,
+            border =
+                TopRepButtonBorder(
+                    color = colors.outline,
+                    disabledColor = colors.outline.copy(alpha = DISABLED_CONTENT_ALPHA),
+                    width = TopRepStroke.hairline,
+                ),
+            disabledContainerColor = TopRepGoogleButtonColors.container.copy(alpha = DISABLED_CONTAINER_ALPHA),
+            disabledContentColor = TopRepGoogleButtonColors.content.copy(alpha = DISABLED_CONTENT_ALPHA),
+        )
+    }
+
     TopRepButtonStyle.Destructive -> {
         buttonTokens(colors, colors.error, colors.onError)
     }
@@ -132,6 +166,7 @@ fun TopRepButton(
     style: TopRepButtonStyle = TopRepButtonStyle.Filled,
     enabled: Boolean = true,
     loading: Boolean = false,
+    @DrawableRes leadingIconRes: Int? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = topRepButtonTokens(style, colors)
@@ -173,7 +208,12 @@ fun TopRepButton(
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
-                ButtonLabel(text = text, loading = loading, indicatorColor = indicatorColor)
+                ButtonLabel(
+                    text = text,
+                    loading = loading,
+                    indicatorColor = indicatorColor,
+                    leadingIconRes = leadingIconRes,
+                )
             }
         }
 
@@ -193,11 +233,16 @@ fun TopRepButton(
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
-                ButtonLabel(text = text, loading = loading, indicatorColor = indicatorColor)
+                ButtonLabel(
+                    text = text,
+                    loading = loading,
+                    indicatorColor = indicatorColor,
+                    leadingIconRes = leadingIconRes,
+                )
             }
         }
 
-        TopRepButtonStyle.Outlined -> {
+        TopRepButtonStyle.Outlined, TopRepButtonStyle.Google -> {
             OutlinedButton(
                 onClick = handleClick,
                 modifier = buttonModifier,
@@ -220,11 +265,16 @@ fun TopRepButton(
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
-                ButtonLabel(text = text, loading = loading, indicatorColor = indicatorColor)
+                ButtonLabel(
+                    text = text,
+                    loading = loading,
+                    indicatorColor = indicatorColor,
+                    leadingIconRes = leadingIconRes,
+                )
             }
         }
 
-        TopRepButtonStyle.Text -> {
+        TopRepButtonStyle.Text, TopRepButtonStyle.TextMuted -> {
             TextButton(
                 onClick = handleClick,
                 modifier = buttonModifier,
@@ -240,7 +290,12 @@ fun TopRepButton(
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
-                ButtonLabel(text = text, loading = loading, indicatorColor = indicatorColor)
+                ButtonLabel(
+                    text = text,
+                    loading = loading,
+                    indicatorColor = indicatorColor,
+                    leadingIconRes = leadingIconRes,
+                )
             }
         }
 
@@ -260,7 +315,12 @@ fun TopRepButton(
                 contentPadding = contentPadding,
                 interactionSource = interactionSource,
             ) {
-                ButtonLabel(text = text, loading = loading, indicatorColor = indicatorColor)
+                ButtonLabel(
+                    text = text,
+                    loading = loading,
+                    indicatorColor = indicatorColor,
+                    leadingIconRes = leadingIconRes,
+                )
             }
         }
     }
@@ -271,17 +331,30 @@ private fun ButtonLabel(
     text: String,
     loading: Boolean,
     indicatorColor: Color,
+    @DrawableRes leadingIconRes: Int?,
 ) {
     Box(contentAlignment = Alignment.Center) {
-        val labelModifier =
-            Modifier
-                .alpha(if (loading) 0f else 1f)
-                .then(if (loading) Modifier.clearAndSetSemantics {} else Modifier)
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = labelModifier,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .alpha(if (loading) 0f else 1f)
+                    .then(if (loading) Modifier.clearAndSetSemantics {} else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TopRepSpacing.sm),
+        ) {
+            if (leadingIconRes != null) {
+                Icon(
+                    painter = painterResource(leadingIconRes),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(TopRepSpacing.xl),
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
         if (loading) {
             val loadingDescription = stringResource(R.string.action_loading)
             CircularProgressIndicator(

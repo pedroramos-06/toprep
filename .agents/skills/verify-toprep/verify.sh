@@ -627,7 +627,7 @@ cmd_launch() {
         assert_no_text_visible "Continue with Google"
         note "ready: signed-in shell restored from the stored session"
     else
-        require_text "$WAIT_TIMEOUT" "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
+        require_text "$WAIT_TIMEOUT" "Continue with Google" "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices."
         note "ready: signed-out entry showing the sign-in screen"
     fi
 }
@@ -799,7 +799,7 @@ run_sign_in_journey() {
 
     note "step 2/8: cold launch -> signed-out sign-in screen"
     adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
-    require_text "$WAIT_TIMEOUT" "TopRep" "Sign in with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
+    require_text "$WAIT_TIMEOUT" "TopRep" "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices." "Continue with Google" "Privacy Policy" "Terms"
     assert_no_text_visible "Routines are coming soon"
     local label
     for label in "Routines" "History" "Exercises" "Settings"; do
@@ -860,7 +860,7 @@ run_settings_journey() {
 
     note "step 2/8: cold launch -> signed-out sign-in screen"
     adbs shell am start -S -W -n "$MAIN_ACTIVITY" >/dev/null
-    require_text "$WAIT_TIMEOUT" "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."
+    require_text "$WAIT_TIMEOUT" "Continue with Google" "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices."
     assert_no_text_visible "Routines are coming soon"
     capture_screenshot "$evidence_dir/signed-out-entry.png"
     capture_dump "$evidence_dir/signed-out-entry.xml"

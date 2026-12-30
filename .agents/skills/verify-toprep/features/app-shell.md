@@ -11,9 +11,9 @@ real Google sign-in or a restored stored session.
 
 - `shell-splash` shows the splash while auth state is `Loading`; neither sign-in
   nor the shell appears.
-- `shell-signed-out` shows the sign-in screen (brand mark, purpose line,
-  `Continue with Google`, policy links) with no bottom navigation or data
-  destinations.
+- `shell-signed-out` shows the sign-in screen (wordmark, tagline, purpose line,
+  white `Continue with Google` button with the Google G mark, policy links) with
+  no bottom navigation or data destinations.
 - `shell-onboarding` shows onboarding before the shell for signed-in new users
   (`isNewUser = true`); see [onboarding](./onboarding.md).
 - `shell-signed-in` shows the signed-in shell (`Routines` placeholder, top app
@@ -52,7 +52,7 @@ Preconditions:
   the tracked historical `verification/evidence/identity/sign-in-01-launch.*`
   files.
 - **Confirm signed-out gate blocks data destinations.** Run
-  `$V wait-text "Continue with Google" "Sign in with Google to keep your lifts and progress in sync across devices."`,
+  `$V wait-text "Continue with Google" "TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices."`,
   then `$V assert-no-text "Routines are coming soon"` and
   `$V assert-no-text "Routines"` (or each bottom-bar label). None is visible
   while signed out.

@@ -1555,3 +1555,15 @@ the recorded commands).
 - Recorded the Custom Tab `wait-text` limitation in `features/sign-in.md` and
   `SKILL.md` for future policy-link runs.
 - No product behavior defects were found during the live run.
+
+## Sign-in redesign run (2026-12-30)
+
+Live evidence for the centered sign-in layout, wordmark/tagline header, white
+Google button with the Google G mark, muted policy links with 8dp spacing, and
+updated copy is in
+[`sign-in-redesign-20261230T154647Z/`](./sign-in-redesign-20261230T154647Z/README.md).
+Device: Samsung SM-A155M (serial `RX8X901H63M`), Android 16 / API 36, debug
+`app.toprep` 0.1.0 (1). The run captured the signed-out launch screenshot and
+UI dump, both profile/terms Custom Tab screenshots, and the cancelled-chooser
+error/Retry state. Real Google authorization was not completed in this run;
+the selector was cancelled intentionally to verify the error path and Retry.

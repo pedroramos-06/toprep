@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TopRep</string>
+    <string name="app_tagline">Hit the top. Add the weight.</string>
     <string name="navigate_back">Back</string>
     <string name="action_loading">Loading</string>
     <string name="action_retry">Retry</string>
@@ -46,14 +47,14 @@
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_load_error">Couldn\'t load your rep style choices.</string>
     <string name="onboarding_save_error">Couldn\'t save your choice. Try again.</string>
-    <string name="sign_in_purpose">Sign in with Google to keep your lifts and progress in sync across devices.</string>
+    <string name="sign_in_purpose">TopRep tells you what to lift next. Continue with Google to keep your lifts and progress in sync across devices.</string>
     <string name="sign_in_continue_google">Continue with Google</string>
     <string name="sign_in_privacy_policy">Privacy Policy</string>
     <string name="sign_in_terms">Terms</string>
     <string name="sign_in_error_cancelled">Sign-in was cancelled. Try again to continue.</string>
     <string name="sign_in_error_play_services">Google Play services is unavailable. Update it, then try again.</string>
     <string name="sign_in_error_no_account">No Google account found on this device. Add one, then try again.</string>
-    <string name="sign_in_error_configuration">Sign-in is not configured for this build. Check the app setup.</string>
+    <string name="sign_in_error_configuration">Sign-in isn\'t available right now. Try again later or update TopRep.</string>
     <string name="sign_in_error_network">Could not reach sign-in. Check your connection and try again.</string>
     <string name="sign_in_error_token_rejected">Google sign-in was rejected. Try again or pick another account.</string>
     <string name="sign_in_error_unexpected">Something went wrong while signing in. Try again.</string>
